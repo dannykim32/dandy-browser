@@ -1,0 +1,112 @@
+# Connect Codex or Claude Code to Dandy
+
+Dandy keeps the existing `personal_chromium` MCP server name so a paired host can reconnect after a browser upgrade.
+
+## Pair from Settings
+
+1. Select the space you want to share. Open **Settings** with **⌘,** and select **Model access** in the Settings navigation. You can also enter `chrome://settings/modelAccess` or search the command bar for **Model access**.
+2. For browsing from chat, select **Browse in assistant tabs** under **Page actions**. For questions about a tab you already have open, select **Read current page** or choose one of the listed sites to allow clicks on that site.
+3. Click **Connect** beside **Codex** or **Claude Code**. Start a new chat in that assistant. For example, ask “Open the Python tutorial at https://docs.python.org/3/tutorial/ and tell me which chapter covers errors.” The browser must be running with the paired space selected. You can leave your foreground tab on another page or in Settings.
+4. To end access, return to the same settings page and click **Revoke** beside the host. To change site permissions, revoke the old pairing and connect with the new selection.
+
+C92 testers use **⌘T → Model access** and the site checkbox in the earlier preview. Existing seven-day approvals carry over to the Settings version. The connector requires Python 3.9 or newer (Python.org, Homebrew, or an installed Apple developer toolchain) and a locally discoverable Codex or Claude Code executable. A fresh Mac still needs qualification for this integration.
+
+The Connect button installs a local MCP server named `personal_chromium` through the host’s own settings. The host must be installed on this Mac. The normal chat uses your host’s selected model. If Codex reports an unsupported model before any tool runs, choose a model available to your account. A host may still ask before using tools according to its own approval settings.
+
+Pairing lasts seven days from the time you click Connect. You can quit and reopen the browser or the assistant during that week. Keep the paired space selected when asking about a page. In current-page mode the browser supplies the active tab’s main document, including signed-in content visible there. In assistant-tab mode the chat opens its own background tab in the paired space. Each host can point at one profile at a time. To stop access early, open **Model access** in the paired profile and click **Revoke** for that host. After expiry, click **Connect** again. To stop loading the integration in new chats, remove `personal_chromium` in the host’s MCP settings.
+
+## Browsing from a chat
+
+Each `open_page` request opens a new temporary tab through Chromium and waits for the main document. New tabs use the paired profile’s existing sign-ins. Reads, clicks and field entry in this mode act on the last tab opened by that chat’s connection. You can use other tabs in the same space while it works. The tabs remain available in the sidebar afterward. Another chat starts with no task tab. After a disconnect or browser restart, the assistant can open a new one under the same unexpired pairing.
+
+The assistant can find accessible controls by name, fill ordinary single-line text and search inputs, click a search button, and read the results. For example, give it a travel site, dates and two airports and ask it to report options. A button click can submit information or make changes with your account. Supply nonsecret search terms. Date widgets, autocomplete menus, CAPTCHAs, third-party sign-in and airline-specific flows can require manual interaction. If a tab leaves the origin originally opened, the assistant must explicitly open the intended new destination to continue. Closing the task tab or moving it to another space ends its use by that connection.
+
+Existing pairings keep their original access. To enable assistant tabs on an existing pairing, **Revoke**, choose **Browse in assistant tabs**, and **Connect** again.
+
+## One-time access
+
+Use a one-time connection for a temporary session or to share tabs, folders or bookmarks. Each connection path belongs to one open panel and one client. If it expires, open the command again, copy the new path and start a fresh client with that path.
+
+1. Open the browser and select a regular tab with an HTTP or HTTPS page. For a first run, choose a public page such as the Python tutorial.
+2. Press **⌘T**, type **One-time model connection**, and select the matching command. Leave the consent panel open.
+3. For a reading session, uncheck **Tabs and folders** and check **Read the selected web page**. For an interaction session, choose **Read pages and activate links and buttons on this site in this tab**. A button can submit a form or change site data with the account already signed into this tab.
+4. Click **Copy connection path**. Use the copied path in one of the commands below. The bundled adapter requires Python 3.9 or later. Each recipe starts a new local CLI session using your existing host login.
+5. When the browser shows the client you just started, click **Allow selected access**. Closing this panel ends the connection. Reopen the one-time connection for a new session or a different site.
+
+The panel shows the selected origin. A local process supplies its own display name. The browser grants access to one client over a private Unix socket. Page content and website labels are input from the website. Any returned content becomes visible to your chosen model host under its own data-handling settings.
+
+## Codex
+
+In Terminal, run the following. Replace the first path with the complete path to the app you opened. Paste the copied connection path when prompted. For an interactive session, Codex can request confirmation for an action.
+
+```sh
+APP="/Applications/Dandy.app"
+ADAPTER="$APP/Contents/Resources/personal_model_bridge_mcp.py"
+printf 'Paste the connection path and press Return: '
+IFS= read -r ENDPOINT
+ARGS="$(python3 -c 'import json,sys; print(json.dumps([sys.argv[1],"--endpoint",sys.argv[2],"--client-name","Codex browser session"]))' "$ADAPTER" "$ENDPOINT")"
+codex --sandbox read-only \
+  -c 'mcp_servers.personal_chromium.command="python3"' \
+  -c "mcp_servers.personal_chromium.args=$ARGS" \
+  -c 'mcp_servers.personal_chromium.enabled_tools=["outline_page","find_controls","read_section","activate_control"]' \
+  -c 'mcp_servers.personal_chromium.tool_timeout_sec=150' \
+  'Use the personal_chromium tools. Find a section or link named Data Structures on the open Python tutorial and tell me what you found.'
+```
+
+Use **codex exec** with read tools for noninteractive lookups. A noninteractive host can decline actions that require confirmation. The browser has its own consent check in both modes.
+
+## Claude Code
+
+1. In a temporary directory, save the following in **browser-mcp.json**. Replace the app location and the socket path with the values from your Mac.
+
+```json
+{
+  "mcpServers": {
+    "personal_chromium": {
+      "type": "stdio",
+      "command": "python3",
+      "args": [
+        "/Applications/Dandy.app/Contents/Resources/personal_model_bridge_mcp.py",
+        "--endpoint", "REPLACE_WITH_COPIED_PATH",
+        "--client-name", "Claude browser session"
+      ]
+    }
+  }
+}
+```
+
+2. In that directory, run the following and approve the matching connection in the browser.
+
+```sh
+claude --restricted --tools '' --strict-mcp-config \
+  --mcp-config ./browser-mcp.json --setting-sources '' \
+  --allowedTools 'mcp__personal_chromium__outline_page,mcp__personal_chromium__find_controls,mcp__personal_chromium__read_section' \
+  'Use the personal_chromium tools. Find a section or link named Data Structures on the open Python tutorial and tell me what you found.'
+```
+
+3. For a navigation task, select the site interaction checkbox when connecting. Allow the named **activate_control** operation in Claude when you want it to click. For either host, session-scoped MCP settings leave your other projects’ configurations alone.
+
+## Available operations
+
+| Operation | What the model receives or can do | Browser permission |
+|---|---|---|
+| `open_page` | Open an HTTP(S) URL in a fresh background tab in the paired space. | Browse in assistant tabs |
+| `fill_field` | Set an ordinary text or search input by a fresh control reference. | Browse in assistant tabs |
+| `outline_page` | Headings, landmarks, forms and tables with references. Optional name filter. | Selected page or site interaction |
+| `find_controls` | Labeled links, buttons and fields, including role, region and available state. A link to another origin can include its destination origin. | Selected page or site interaction |
+| `read_section` | A query alone searches text and table rows across the page. A section reference restricts the read to that section. | Selected page or site interaction |
+| `activate_control` | Dispatch the default action on a link or button returned by the latest control search. | Site interaction |
+| `list_tabs`, `activate_tab` | List and select a live tab in the approved space. Switching uses a fresh reference from the list. | List and switch between open tabs |
+| `get_space`, `list_tabs`, `list_folders` | Space identity, tabs including saved tabs, and folder hierarchy. | Tabs and folders |
+| `search_bookmarks` | Matching bookmarks in the account group backing the space. | Search this account’s bookmarks |
+| `get_selected_page` | The earlier bounded text-extraction operation for the originally approved document. | Read the selected web page |
+
+Add the exact names of any extra tools you want to the host’s tool list above. Site interaction includes structured page reading. It stays with the original tab through same-origin page changes. A different origin, including a single sign-on provider, ends that grant. Switching tabs never transfers page permission. Selected-document reading expires on a change of primary document, including reload. Internal pages, file URLs and private windows are outside the page tools.
+
+## Working with results
+
+- For a content question, try `read_section({"query":"Standard"})`. When several tables contain that row, use the returned region names and column labels to choose the right value.
+- Start with a targeted name, such as `find_controls({"query":"sign in"})`. Compare roles, regions, state and destination origins before choosing a control. English login variants match one another. Search other labels in the site's own language.
+- Pass a reference exactly as returned. A new search or navigation may invalidate it. After an action returns `dispatched`, inspect the new page state before taking another action. Some links open a new tab or cross to a different origin.
+- Pass `next_offset` to the same read or search for more records. Output is bounded. A `scan_limited` response means the scan hit a known limit. A failed lookup can also reflect missing accessible labels. Repeat after a loading or expanding page settles.
+- The structured tools read the primary web frame and omit editor values. Cross-frame controls, canvas-only widgets, typing credentials, file pickers and arbitrary JavaScript are outside this interface. The user can finish sign-in directly in the browser and open a fresh grant afterward.

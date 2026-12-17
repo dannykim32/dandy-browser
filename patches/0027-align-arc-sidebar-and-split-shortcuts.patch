@@ -1,0 +1,108 @@
+--- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
++++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
+@@ -46,7 +46,7 @@
+     {IDC_PASTE, ui::EF_COMMAND_DOWN, ui::VKEY_V},
+     {IDC_PRINT, ui::EF_COMMAND_DOWN, ui::VKEY_P},
+     {IDC_RESTORE_TAB, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_T},
+-    {IDC_SAVE_PAGE, ui::EF_COMMAND_DOWN, ui::VKEY_S},
++    {IDC_SAVE_PAGE, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_S},
+     {IDC_SHOW_BOOKMARK_BAR, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN,
+      ui::VKEY_B},
+     {IDC_SHOW_BOOKMARK_MANAGER, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN,
+@@ -114,9 +114,8 @@
+      ui::VKEY_I},
+ #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
+     {IDC_TAB_SEARCH, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_A},
+-    {IDC_TOGGLE_VERTICAL_TABS_COLLAPSE, ui::EF_COMMAND_DOWN | ui::EF_SHIFT_DOWN,
+-     ui::VKEY_L},
+-    {IDC_NEW_SPLIT_TAB, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN, ui::VKEY_N},
++    {IDC_TOGGLE_VERTICAL_TABS_COLLAPSE, ui::EF_COMMAND_DOWN, ui::VKEY_S},
++    {IDC_NEW_SPLIT_TAB, ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN, ui::VKEY_OEM_PLUS},
+ };
+ 
+ ui::Accelerator AcceleratorForCloseWindow() {
+--- a/chrome/browser/ui/cocoa/main_menu_builder.mm
++++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
+@@ -312,7 +312,7 @@
+                    .command_id(IDC_TOGGLE_VERTICAL_TABS),
+               Item(IDS_VERTICAL_TABS_VIEW_MENU_TOGGLE_COLLAPSE)
+                   .command_id(IDC_TOGGLE_VERTICAL_TABS_COLLAPSE)
+-                  .key_equivalent(@"L", NSEventModifierFlagCommand),
++                  .key_equivalent(@"s", NSEventModifierFlagCommand),
+               Item(IDS_CUSTOMIZE_TOUCH_BAR)
+                   .tag(IDC_CUSTOMIZE_TOUCH_BAR)
+                   .action(@selector(toggleTouchBarCustomizationPalette:))
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -724,6 +724,9 @@
+       ToggleVerticalTabs(browser_);
+       break;
+     case IDC_TOGGLE_VERTICAL_TABS_COLLAPSE:
++      if (personal::RunTabShortcutIfRegistered(
++              browser_, personal::TabShortcutAction::kToggleSidebar))
++        break;
+ #if !BUILDFLAG(IS_MAC)
+       // On Mac, the logging for both the keyboard shortcut and the view menu
+       // is handled in BrowserNativeWidgetMac::ExecuteCommand to correctly
+@@ -876,6 +879,9 @@
+       MoveActiveTabToNewWindow(browser_);
+       break;
+     case IDC_NEW_SPLIT_TAB:
++      if (personal::RunTabShortcutIfRegistered(
++              browser_, personal::TabShortcutAction::kAddSplit))
++        break;
+       if (!browser_->tab_strip_model()->GetActiveTab()->IsSplit()) {
+         NewSplitTab(browser_, split_tabs::SplitTabLayout::kSideBySide,
+                     split_tabs::SplitTabCreatedSource::kKeyboardShortcut);
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -1174,6 +1174,9 @@
+                   // The controller is only instantiated for normal browsers.
+                   return;
+                 }
++                if (personal::RunTabShortcutIfRegistered(
++                        bwi, personal::TabShortcutAction::kToggleSidebar))
++                  return;
+                 bool collapse = controller->GetCollapseState() ==
+                                 tabs::VerticalTabStripCollapseState::kExpanded;
+                 controller->RequestCollapse(collapse);
+@@ -1193,8 +1196,12 @@
+               },
+               bwi))
+           .SetActionId(kActionToggleCollapseVertical)
++#if BUILDFLAG(IS_MAC)
++          .SetAccelerator(ui::Accelerator(ui::VKEY_S, ui::EF_PLATFORM_ACCELERATOR))
++#else
+           .SetAccelerator(ui::Accelerator(
+               ui::VKEY_L, ui::EF_SHIFT_DOWN | ui::EF_PLATFORM_ACCELERATOR))
++#endif
+           .SetEnabled(false)
+           .Build());
+ 
+@@ -2635,6 +2642,9 @@
+           base::BindRepeating(
+               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                  actions::ActionInvocationContext context) {
++                if (personal::RunTabShortcutIfRegistered(
++                        bwi, personal::TabShortcutAction::kAddSplit))
++                  return;
+                 if (!bwi->GetTabStripModel()->GetActiveTab()->IsSplit()) {
+                   chrome::NewSplitTab(
+                       bwi, split_tabs::SplitTabLayout::kSideBySide,
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+@@ -582,6 +582,14 @@
+       break;
+     }
+     case IDC_TOGGLE_VERTICAL_TABS_COLLAPSE: {
++      if (personal::UseShell(browser)) {
++        result->set_hidden_state = true;
++        result->new_hidden_state = browser->GetWindow()->IsFullscreen();
++        result->new_toggle_state = false;
++        result->new_title = browser_view_->GetProperty(personal::kShellCollapsedKey)
++                                ? u"Show Sidebar" : u"Hide Sidebar";
++        break;
++      }
+       if (auto* vertical_tab_strip_state_controller =
+               tabs::VerticalTabStripStateController::From(browser)) {
+         result->set_hidden_state = true;

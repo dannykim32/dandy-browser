@@ -1,0 +1,238 @@
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index 4d70dcc51931db85172aa7c2d0f196eec5c1cec1..dba7e9f39622ebab30a55a6ccd184fab11ddb10c 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1781,6 +1781,7 @@ std::string GetCountry() {
+ }
+ 
+ void RegisterLocalState(PrefRegistrySimple* registry) {
++  registry->RegisterDictionaryPref("personal.spaces");
+   // Call outs to individual subsystems that register Local State (browser-wide)
+   // prefs en masse. See RegisterProfilePrefs for per-profile prefs. Please
+   // keep this list alphabetized.
+diff --git a/chrome/browser/ui/tabs/tab_strip_prefs.cc b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+index eeeedf3aaa5b20a284e7bdb1a9d15111e96947b5..33cdaad9d20d06bd94c9ec0c701178b54f10bc32 100644
+--- a/chrome/browser/ui/tabs/tab_strip_prefs.cc
++++ b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+@@ -21,6 +21,7 @@
+ namespace tabs {
+ 
+ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
++  registry->RegisterDictionaryPref("personal.organization");
+   registry->RegisterBooleanPref(prefs::kTabSearchPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kOrganizerPanelPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kEverythingMenuPinnedToTabstrip, true);
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..df95704b8cacdc9eef0b5af5d0b82f397e35b166 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -546,6 +546,8 @@ source_set("vertical_tab_strip_region_view") {
+     "//ui/views",
+   ]
+   deps = [
++    "//personal:identity",
++    "//personal:sidebar",
+     ":browser_view_header",
+     ":custom_corners_background",
+     ":frame",
+@@ -753,6 +755,7 @@ source_set("browser_view") {
+   sources = [ "browser_view.cc" ]
+   public_deps = [ ":browser_view_header" ]
+   deps = [
++    "//personal:workspace",
+     ":app_menu_button",
+     ":browser_frame_view",
+     ":browser_native_widget",
+diff --git a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d2949500161e94e109 100644
+--- a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+@@ -299,6 +299,7 @@ const tabs::TabData& BaseTabStripRegionView::GetTabData(
+ 
+ views::View* BaseTabStripRegionView::GetTabAnchorView(
+     const tabs::TabHandle& tab) {
++  if (tab_strip_view_ && !tab_strip_view_->GetVisible()) return this;
+   if (!root_node_) {
+     return nullptr;
+   }
+@@ -308,6 +309,7 @@ views::View* BaseTabStripRegionView::GetTabAnchorView(
+ 
+ views::View* BaseTabStripRegionView::GetTabGroupAnchorView(
+     const tab_groups::TabGroupId& group) {
++  if (tab_strip_view_ && !tab_strip_view_->GetVisible()) return this;
+   if (!tab_strip_model_->SupportsTabGroups() || !root_node_) {
+     return nullptr;
+   }
+@@ -334,6 +336,7 @@ TabDragContext* BaseTabStripRegionView::GetDragContext() {
+ 
+ std::optional<BrowserRootView::DropIndex> BaseTabStripRegionView::GetDropIndex(
+     const ui::DropTargetEvent& event) {
++  if (tab_strip_view_ && !tab_strip_view_->GetVisible()) return std::nullopt;
+   // Check pinned tabs.
+   PinnedTabContainerView* pinned_container = GetPinnedTabsContainer();
+   if (pinned_container && !pinned_container->children().empty()) {
+@@ -398,7 +401,8 @@ std::optional<BrowserRootView::DropIndex> BaseTabStripRegionView::GetDropIndex(
+ 
+ BrowserRootView::DropTarget* BaseTabStripRegionView::GetDropTarget(
+     gfx::Point loc_in_local_coords) {
+-  if (!IsDrawn() || !tab_strip_view_ || !IsTabStripEditable()) {
++  if (!IsDrawn() || !tab_strip_view_ || !tab_strip_view_->GetVisible() ||
++      !IsTabStripEditable()) {
+     return nullptr;
+   }
+ 
+@@ -415,6 +419,7 @@ views::View* BaseTabStripRegionView::GetViewForDrop() {
+ }
+ 
+ bool BaseTabStripRegionView::CanDrop(const OSExchangeData& data) {
++  if (tab_strip_view_ && !tab_strip_view_->GetVisible()) return false;
+   if (drag_handler_ && drag_handler_->GetDragContext()) {
+     return drag_handler_->GetDragContext()->CanDrop(data);
+   }
+@@ -424,6 +429,7 @@ bool BaseTabStripRegionView::CanDrop(const OSExchangeData& data) {
+ bool BaseTabStripRegionView::GetDropFormats(
+     int* formats,
+     std::set<ui::ClipboardFormatType>* format_types) {
++  if (tab_strip_view_ && !tab_strip_view_->GetVisible()) return false;
+   if (drag_handler_ && drag_handler_->GetDragContext()) {
+     return drag_handler_->GetDragContext()->GetDropFormats(formats,
+                                                            format_types);
+@@ -466,7 +472,8 @@ TabHoverCardController* BaseTabStripRegionView::GetHoverCardController() {
+ }
+ 
+ bool BaseTabStripRegionView::TraverseUsingUpDownKeys() {
+-  return orientation_ == TabStripOrientation::kVertical;
++  return orientation_ == TabStripOrientation::kVertical &&
++         (!tab_strip_view_ || tab_strip_view_->GetVisible());
+ }
+ 
+ std::unique_ptr<ExpandOnHoverLock> BaseTabStripRegionView::GetExpandOnHoverLock(
+@@ -495,6 +502,7 @@ gfx::Rect BaseTabStripRegionView::GetLinkDropBoundsForTesting(
+ 
+ TabDragTarget* BaseTabStripRegionView::GetTabDragTarget(
+     const gfx::Point& point_in_screen) {
++  if (tab_strip_view_ && !tab_strip_view_->GetVisible()) return nullptr;
+   if (!drag_handler_) {
+     return nullptr;
+   }
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 0dabb7764594611945a317120e64a8cfa50f2751..f1efeda7db616818b8129a2915f051c7107a14ed 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "personal/workspace.h"
+ 
+ #include <stdint.h>
+ 
+@@ -1650,6 +1651,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+ // BrowserView, BrowserWindow implementation:
+ 
+ void BrowserView::Show() {
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+   // Attempts to show closed windows should no-op.
+   if (browser_widget_->IsClosed()) {
+     return;
+@@ -1715,6 +1717,7 @@ void BrowserView::Show() {
+ }
+ 
+ void BrowserView::ShowInactive() {
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), false)) return;
+   if (!browser_widget_->IsVisible()) {
+     browser_widget_->ShowInactive();
+   }
+@@ -1758,6 +1761,7 @@ void BrowserView::Close() {
+ }
+ 
+ void BrowserView::Activate() {
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+   if (browser_widget_->IsClosed()) {
+     // Since the activation is asynchronous, it's possible that the browser has
+     // been closed before the activation is ready, in this case, we don't have
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 6aab2644ff83c3301010734cc6d2797d8fbf671b..af3c425728f1a250528a0a0b38f251e51b60236d 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
++#include "personal/identity.h"
++#include "personal/sidebar.h"
+ 
+ #include <algorithm>
+ #include <optional>
+@@ -445,7 +447,8 @@ views::ProposedLayout VerticalTabStripRegionView::CalculateProposedLayout(
+   const gfx::Size button_size =
+       top_button_container_->GetPreferredSize(button_available_size);
+   const gfx::Size tab_strip_size =
+-      tab_strip_view() ? tab_strip_view()->GetPreferredSize() : gfx::Size();
++      personal_sidebar_ ? gfx::Size(250, 300)
++                        : (tab_strip_view() ? tab_strip_view()->GetPreferredSize() : gfx::Size());
+   const gfx::Size organizer_panel_size =
+       organizer_panel_view_ ? organizer_panel_view_->GetPreferredSize()
+                             : gfx::Size();
+@@ -522,6 +525,13 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+   }
+ }
+ 
++views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
++  if (personal_sidebar_) {
++    return personal_sidebar_;
++  }
++  return BaseTabStripRegionView::GetDefaultFocusableChild();
++}
++
+ gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
+   auto min_size = BaseTabStripRegionView::GetMinimumSize();
+   min_size.set_width((state_controller_->IsCollapsed() || IsAnimatingSize())
+@@ -877,7 +887,19 @@ void VerticalTabStripRegionView::AddTabStripView(
+   std::optional<size_t> separator_index =
+       content_parent->GetIndexOf(top_button_separator_);
+   CHECK(separator_index.has_value());
++  views::View* upstream_tabs = view.get();
+   content_parent->AddChildViewAt(std::move(view), separator_index.value() + 1);
++  if (!personal::SpaceIdentity::GetId(browser_view()->browser()).empty()) {
++    upstream_tabs->SetVisible(false);
++    if (!personal_sidebar_) {
++      personal_sidebar_ = content_parent->AddChildViewAt(
++          personal::CreateSidebar(browser_view()->browser()), separator_index.value() + 2);
++      personal_sidebar_->SetProperty(views::kFlexBehaviorKey,
++          views::FlexSpecification(views::MinimumFlexSizeRule::kScaleToMinimum,
++                                   views::MaximumFlexSizeRule::kUnbounded));
++    }
++    bottom_button_container_->SetVisible(false);
++  }
+ 
+   // Pre-set the animation values to the appropriate state.
+   auto* const animation_controller =
+@@ -956,6 +978,7 @@ bool VerticalTabStripRegionView::IsCollapseButtonHovered() const {
+ }
+ 
+ gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
++  if (personal_sidebar_) return gfx::Rect();
+   // Tabs should be draggable from the top of the tab strip to the bottom of the
+   // tab strip's max size, saving space for the bottom button container and
+   // padding.
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..581ccbe4223a9ba2405687472920f0f2762e8b01 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
+@@ -102,6 +102,7 @@ class VerticalTabStripRegionView final
+   void AddedToWidget() override;
+   void RemovedFromWidget() override;
+   void Layout(PassKey) override;
++  views::View* GetDefaultFocusableChild() override;
+   gfx::Size GetMinimumSize() const override;
+   gfx::Size CalculatePreferredSize(
+       const views::SizeBounds& available_size) const override;
+@@ -227,6 +228,7 @@ class VerticalTabStripRegionView final
+   raw_ptr<views::View> organizer_panel_view_ = nullptr;
+   double organizer_panel_show_percent_ = 0.0;
+ 
++  raw_ptr<views::View> personal_sidebar_ = nullptr;
+   raw_ptr<views::View> content_area_view_ = nullptr;
+   raw_ptr<VerticalTabStripTopContainer> top_button_container_ = nullptr;
+   raw_ptr<views::Separator> top_button_separator_ = nullptr;

@@ -1,0 +1,16 @@
+{
+  "chromium": {
+    "url": "https://chromium.googlesource.com/chromium/src.git",
+    "version": "159.0.8154.108",
+    "revision": "f26d35916422bec2c3e3f8447eb6ecd068c43095",
+    "channel": "stable",
+    "platform": "mac_arm64",
+    "verified_on": "2026-12-16",
+    "release_source": "https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64/channels/stable/versions/all/releases?filter=endtime=none&order_by=version%20desc",
+    "selection": "Highest version reported with fraction=1 and pinnable=true at verification time."
+  },
+  "depot_tools": {
+    "url": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
+    "revision": "5873083667e444d5e2e7788da08a638d8f60adf3"
+  }
+}

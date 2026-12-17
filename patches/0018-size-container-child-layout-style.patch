@@ -1,0 +1,110 @@
+diff --git a/third_party/blink/renderer/controller/BUILD.gn b/third_party/blink/renderer/controller/BUILD.gn
+index 0a8db62080..831541d310 100644
+--- a/third_party/blink/renderer/controller/BUILD.gn
++++ b/third_party/blink/renderer/controller/BUILD.gn
+@@ -338,3 +338,27 @@ if (is_ios) {
+     outputs = [ "{{bundle_resources_dir}}/content_shell.pak" ]
+   }
+ }
++
++# Focused regression for deferred size-container style recalculation.
++test("size_container_style_tests") {
++  sources = [ "tests/run_all_tests.cc", "tests/size_container_style_test.cc" ]
++  deps = [
++    ":controller",
++    "//base", "//base:i18n", "//base/test:test_support",
++    "//content/test:test_support", "//gpu:test_support",
++    "//testing/gmock", "//testing/gtest",
++    "//third_party/blink/renderer/core:testing",
++    "//third_party/blink/renderer/core:unit_test_support",
++    "//third_party/blink/renderer/modules",
++    "//third_party/blink/renderer/modules/exported:test_support",
++    "//third_party/blink/renderer/platform",
++    "//third_party/blink/renderer/platform:test_support",
++    "//third_party/blink/renderer/platform/wtf", "//url", "//v8",
++  ]
++  data_deps = [ "//content/shell:pak" ]
++  configs += [
++    "//third_party/blink/renderer:config",
++    "//third_party/blink/renderer:inside_blink",
++    "//third_party/blink/renderer/core:blink_core_pch",
++  ]
++}
+diff --git a/third_party/blink/renderer/core/dom/element.cc b/third_party/blink/renderer/core/dom/element.cc
+index 755950af16..014f16a84a 100644
+--- a/third_party/blink/renderer/core/dom/element.cc
++++ b/third_party/blink/renderer/core/dom/element.cc
+@@ -625,10 +625,10 @@ void EnqueueAutofocus(Element& element) {
+ }
+ 
+ bool WillUpdateSizeContainerDuringLayout(const LayoutObject& layout_object) {
+-  // When a size-container LayoutObject is marked as needs layout,
+-  // BlockNode::Layout() will resume style recalc with an up-to-date size in
+-  // StyleEngine::UpdateStyleAndLayoutTreeForSizeContainer().
+-  return layout_object.NeedsLayout() &&
++  // Child-only layout may reuse a cached result before BlockNode::Layout()
++  // resumes skipped style recalc. Require a full layout of the container
++  // itself so StyleEngine::UpdateStyleAndLayoutTreeForSizeContainer() runs.
++  return layout_object.SelfNeedsFullLayout() &&
+          layout_object.IsEligibleForSizeContainment();
+ }
+ 
+diff --git a/third_party/blink/renderer/controller/tests/size_container_style_test.cc b/third_party/blink/renderer/controller/tests/size_container_style_test.cc
+new file mode 100644
+index 0000000000..028389c560
+--- /dev/null
++++ b/third_party/blink/renderer/controller/tests/size_container_style_test.cc
+@@ -0,0 +1,53 @@
++// Copyright 2026 The Personal Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "testing/gtest/include/gtest/gtest.h"
++#include "third_party/blink/renderer/core/css/style_engine.h"
++#include "third_party/blink/renderer/core/dom/document.h"
++#include "third_party/blink/renderer/core/frame/local_frame_view.h"
++#include "third_party/blink/renderer/core/html_names.h"
++#include "third_party/blink/renderer/core/layout/layout_object.h"
++#include "third_party/blink/renderer/core/layout/layout_object_inlines.h"
++#include "third_party/blink/renderer/core/testing/page_test_base.h"
++
++namespace blink {
++
++class SizeContainerStyleTest : public PageTestBase {};
++
++TEST_F(SizeContainerStyleTest, ChildOnlyLayoutDoesNotDeferStyleRecalc) {
++  SetBodyInnerHTML(R"HTML(
++    <style>
++      #header { container-type:inline-size;display:flex;width:500px }
++      #header.changed { color:red }
++      #flex { display:flex;flex-shrink:0 }
++      .tip { display:none }
++      .tip[popover] { position:absolute;width:max-content;inset:auto }
++    </style>
++    <div id=header><button id=button>Files changed</button>
++      <div id=flex><span id=tip class=tip>Tooltip</span></div>
++    </div>
++  )HTML");
++
++  Element* header = GetElementById("header");
++  Element* button = GetElementById("button");
++  Element* tooltip = GetElementById("tip");
++  button->GetLayoutObject()->SetNeedsLayout("test");
++  ASSERT_TRUE(header->GetLayoutObject()->NeedsLayout());
++  ASSERT_FALSE(header->GetLayoutObject()->SelfNeedsFullLayout());
++  ASSERT_TRUE(header->GetLayoutObject()->IsEligibleForSizeContainment());
++  ASSERT_FALSE(GetDocument().View()->HasSubtreeLayoutRoots());
++
++  tooltip->setAttribute(html_names::kPopoverAttr, AtomicString("auto"));
++  header->setAttribute(html_names::kClassAttr, AtomicString("changed"));
++  ASSERT_TRUE(tooltip->NeedsStyleRecalc());
++  ASSERT_TRUE(header->ChildNeedsStyleRecalc());
++
++  GetDocument().UpdateStyleAndLayoutTreeForThisDocument();
++  EXPECT_FALSE(GetDocument().GetStyleEngine().SkippedContainerRecalc());
++  EXPECT_FALSE(tooltip->NeedsStyleRecalc());
++  GetDocument().elementFromPoint(10, 10);
++  UpdateAllLifecyclePhasesForTest();
++}
++
++}  // namespace blink

@@ -1,6 +1,8 @@
 # Source and binary notices
 
-Original Personal Chromium code is licensed under the BSD 3-Clause license in LICENSE, consistent with its source headers. Chromium-derived changes retain their upstream notices; Chromium's license is reproduced in licenses/CHROMIUM.txt.
+Dandy's original code is covered by the Mozilla Public License version 2.0 (MPL-2.0), reproduced in LICENSE. Copyright 2026 Personal Chromium Authors. This covers the local browser overlay, Dandy's original contributions to the integration patches, the local assistant connector, and the project's build and test tooling. Chromium code, patch context from upstream files and third-party assets retain their original notices. Chromium's license is in licenses/CHROMIUM.txt. The GitHub mark in personal/github_mark.h has the MIT notice below.
+
+Recipients of an MPL build can obtain its covered source at https://github.com/dannykim32/dandy-browser using the source_commit recorded in Dandy.app/Contents/Resources/personal-build.json, or from the matching source archive supplied with that distribution. The Chromium revision and patch series identify the upstream files used to build it. Earlier copies distributed under BSD-3-Clause, including the signed beta built from 04192a181e92, retain that license for Dandy's original code.
 
 The browser also contains third-party components under their own licenses. The root license does not replace those terms. Preserve Chromium's generated credits and notices in distributed binaries and verify chrome://credits in the final artifact. The pinned source and complete integration patch series are recorded in chromium.lock.json and patches/.
 

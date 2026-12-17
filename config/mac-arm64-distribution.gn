@@ -1,0 +1,15 @@
+# Standalone preview. Keep development output and caches in out/Personal.
+# No Google branding, paid remote compute, or personal signing identity.
+target_os = "mac"
+target_cpu = "arm64"
+is_debug = false
+is_component_build = false
+is_chrome_branded = false
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+use_remoteexec = false
+generate_about_credits = true
+
+# Ship declared feature defaults, not Chromium's synthetic startup experiments.
+disable_fieldtrial_testing_config = true

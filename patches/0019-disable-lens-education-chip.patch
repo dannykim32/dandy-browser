@@ -1,0 +1,12 @@
+diff --git a/components/lens/lens_features.cc b/components/lens/lens_features.cc
+--- a/components/lens/lens_features.cc
++++ b/components/lens/lens_features.cc
+@@ -84,5 +84,7 @@ BASE_FEATURE(kLensSearchProtectedPage,
+ #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
+ 
+-BASE_FEATURE(kLensOverlayEduActionChip, base::FEATURE_ENABLED_BY_DEFAULT);
++// Keep the unsolicited "Ask" promotion out of the focused location bar.
++// User-initiated Lens entrypoints retain their upstream behavior.
++BASE_FEATURE(kLensOverlayEduActionChip, base::FEATURE_DISABLED_BY_DEFAULT);
+ 
+ BASE_FEATURE(kLensOverlayKeyboardSelection, base::FEATURE_ENABLED_BY_DEFAULT);

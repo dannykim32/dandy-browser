@@ -1,0 +1,365 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index df95704b8cacdc9eef0b5af5d0b82f397e35b166..d787b2e1d295a55dcd538809779c8519909f6302 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -755,6 +755,7 @@ source_set("browser_view") {
+   sources = [ "browser_view.cc" ]
+   public_deps = [ ":browser_view_header" ]
+   deps = [
++    "//personal:shell_style",
+     "//personal:workspace",
+     ":app_menu_button",
+     ":browser_frame_view",
+@@ -1989,6 +1990,7 @@ if (is_mac) {
+     sources = [ "browser_native_widget_mac.mm" ]
+     public_deps = [ ":browser_native_widget_mac" ]
+     deps = [
++      "//personal:shell_style",
+       ":browser_frame_view",
+       ":browser_widget",
+       ":glass_frame_service",
+@@ -2894,6 +2896,8 @@ source_set("browser_view_layout_core_impl") {
+   sources = [ "layout/browser_view_layout.cc" ]
+   public_deps = [ ":browser_view_layout" ]
+   deps = [
++    "//personal:shell_layout",
++    "//personal:shell_style",
+     ":browser_view_app_layout_impl",
+     ":browser_view_layout_delegate",
+     ":browser_view_popup_layout_impl",
+diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+index 261d99025282d4150b4a158a76e4f343ffa8df45..b1ded06a78593ced13b1ba12f81b5664c7c3dc1c 100644
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #import "chrome/browser/ui/views/frame/browser_native_widget_mac.h"
++#include "personal/shell_style.h"
+ 
+ #include <array>
+ 
+@@ -276,6 +277,14 @@ - (NSTouchBar*)makeTouchBar {
+ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
+     bool* override_titlebar_height,
+     float* titlebar_height) {
++  if (browser_view_ && personal::UseShell(browser_view_->browser()) &&
++      browser_view_->ShouldDrawVerticalTabStrip() &&
++      !browser_view_->IsFullscreen()) {
++    // Caption buttons align with the navigation row, not the two-row toolbar.
++    *override_titlebar_height = true;
++    *titlebar_height = 52;
++    return;
++  }
+   if (browser_view_ && browser_view_->browser_widget() &&
+       browser_view_->browser_widget()->GetFrameView()) {
+     *override_titlebar_height = true;
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index f10fc8208ea14a852bd546cd269fe4c0d0017f37..2296732d4565c66b30e4eb7bb351d12641b0f818 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "personal/shell_style.h"
+ #include "personal/workspace.h"
+ 
+ #include <stdint.h>
+@@ -1656,7 +1657,6 @@ void BrowserView::Show() {
+     return;
+   }
+ 
+-
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+             &BrowserView::Show, weak_ptr_factory_.GetWeakPtr()))) {
+@@ -1664,7 +1664,8 @@ void BrowserView::Show() {
+     }
+   }
+ 
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true))
++    return;
+ 
+ #if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_CHROMEOS)
+   // The Browser associated with this browser window must become the active
+@@ -1719,7 +1720,8 @@ void BrowserView::Show() {
+ }
+ 
+ void BrowserView::ShowInactive() {
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), false)) return;
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), false))
++    return;
+   if (!browser_widget_->IsVisible()) {
+     browser_widget_->ShowInactive();
+   }
+@@ -1770,7 +1772,6 @@ void BrowserView::Activate() {
+     return;
+   }
+ 
+-
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+             &BrowserView::Activate, weak_ptr_factory_.GetWeakPtr()))) {
+@@ -1778,7 +1779,8 @@ void BrowserView::Activate() {
+     }
+   }
+ 
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true))
++    return;
+ 
+ #if BUILDFLAG(IS_LINUX)
+   // Ozone platform windows ignore activation requests while unmapped, so
+@@ -2426,6 +2428,11 @@ PinnedToolbarActions* BrowserView::GetPinnedToolbarActions() {
+ }
+ 
+ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
++  if (personal::UseShell(browser()) &&
++      GetProperty(personal::kShellCollapsedKey)) {
++    personal::SetShellCollapsed(this, false);
++    DeprecatedLayoutImmediately();
++  }
+   // On Windows, changing focus to the location bar causes the browser window to
+   // become active. This can steal focus if the user has another window open
+   // already. On Chrome OS, changing focus makes a view believe it has a focus
+@@ -3169,6 +3176,10 @@ bool BrowserView::IsToolbarShowing() const {
+ }
+ 
+ bool BrowserView::IsLocationBarVisible() const {
++  // Cmd-L is available in the collapsed rail and reveals the canonical bar.
++  if (personal::UseShell(browser_.get()) &&
++      GetProperty(personal::kShellCollapsedKey))
++    return true;
+   return WindowFeatureController::From(browser_)->SupportsWindowFeature(
+              WindowFeatureController::WindowFeature::kFeatureLocationBar) &&
+          GetLocationBar()->IsVisible();
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_layout.cc b/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
+index 08df6d9f5521d2c36f1e25c15ee7f6f6054c74fb..3be44fc74f89712519934081cc6b5ee28f6224be 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_layout.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/layout/browser_view_layout.h"
++#include "personal/shell_layout.h"
++#include "personal/shell_style.h"
+ 
+ #include <memory>
+ 
+@@ -142,6 +144,10 @@ std::unique_ptr<BrowserViewLayout> BrowserViewLayout::CreateLayout(
+   if (browser) {
+     switch (browser->GetType()) {
+       case BrowserWindowInterface::Type::TYPE_NORMAL:
++        if (personal::UseShell(browser)) {
++          return std::make_unique<personal::ShellLayout>(
++              std::move(delegate), std::move(views), browser);
++        }
+         return std::make_unique<BrowserViewTabbedLayoutImpl>(
+             std::move(delegate), std::move(views));
+       case BrowserWindowInterface::Type::TYPE_APP:
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index af3c425728f1a250528a0a0b38f251e51b60236d..6cdc050c18c413e0a4edb376618ad6687e0b61ce 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -423,6 +423,16 @@ void VerticalTabStripRegionView::RemovedFromWidget() {
+ views::ProposedLayout VerticalTabStripRegionView::CalculateProposedLayout(
+     const views::SizeBounds& size_bounds) const {
+   views::ProposedLayout layout;
++  if (personal_sidebar_) {
++    layout.host_size = gfx::Size(size_bounds.width().value_or(276),
++                                 size_bounds.height().value_or(400));
++    layout.child_layouts.push_back(
++        {.child_view = top_button_container_.get(), .visible = false});
++    layout.child_layouts.push_back({.child_view = content_area_view_.get(),
++                                    .visible = true,
++                                    .bounds = gfx::Rect(layout.host_size)});
++    return layout;
++  }
+ 
+   // Get some constants that will be used for calculations.
+   const auto horizontal_padding =
+@@ -447,8 +457,10 @@ views::ProposedLayout VerticalTabStripRegionView::CalculateProposedLayout(
+   const gfx::Size button_size =
+       top_button_container_->GetPreferredSize(button_available_size);
+   const gfx::Size tab_strip_size =
+-      personal_sidebar_ ? gfx::Size(250, 300)
+-                        : (tab_strip_view() ? tab_strip_view()->GetPreferredSize() : gfx::Size());
++      personal_sidebar_
++          ? gfx::Size(250, 300)
++          : (tab_strip_view() ? tab_strip_view()->GetPreferredSize()
++                              : gfx::Size());
+   const gfx::Size organizer_panel_size =
+       organizer_panel_view_ ? organizer_panel_view_->GetPreferredSize()
+                             : gfx::Size();
+@@ -533,6 +545,8 @@ views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
+ }
+ 
+ gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
++  if (personal_sidebar_)
++    return gfx::Size(276, 200);
+   auto min_size = BaseTabStripRegionView::GetMinimumSize();
+   min_size.set_width((state_controller_->IsCollapsed() || IsAnimatingSize())
+                          ? tabs::kVerticalTabStripCollapsedWidth
+@@ -542,6 +556,8 @@ gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
+ 
+ gfx::Size VerticalTabStripRegionView::CalculatePreferredSize(
+     const views::SizeBounds& available_size) const {
++  if (personal_sidebar_)
++    return gfx::Size(276, 400);
+   auto size = BaseTabStripRegionView::CalculatePreferredSize(available_size);
+   const auto* controller =
+       BrowserAnimationController::From(browser_view()->browser());
+@@ -893,12 +909,16 @@ void VerticalTabStripRegionView::AddTabStripView(
+     upstream_tabs->SetVisible(false);
+     if (!personal_sidebar_) {
+       personal_sidebar_ = content_parent->AddChildViewAt(
+-          personal::CreateSidebar(browser_view()->browser()), separator_index.value() + 2);
+-      personal_sidebar_->SetProperty(views::kFlexBehaviorKey,
++          personal::CreateSidebar(browser_view()->browser()),
++          separator_index.value() + 2);
++      personal_sidebar_->SetProperty(
++          views::kFlexBehaviorKey,
+           views::FlexSpecification(views::MinimumFlexSizeRule::kScaleToMinimum,
+                                    views::MaximumFlexSizeRule::kUnbounded));
+     }
+     bottom_button_container_->SetVisible(false);
++    top_button_separator_->SetVisible(false);
++    resize_area_->SetVisible(false);
+   }
+ 
+   // Pre-set the animation values to the appropriate state.
+@@ -978,7 +998,8 @@ bool VerticalTabStripRegionView::IsCollapseButtonHovered() const {
+ }
+ 
+ gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
+-  if (personal_sidebar_) return gfx::Rect();
++  if (personal_sidebar_)
++    return gfx::Rect();
+   // Tabs should be draggable from the top of the tab strip to the bottom of the
+   // tab strip's max size, saving space for the bottom button container and
+   // padding.
+diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
+index 211453abc0698ca68de9105b653eb773de6955f2..242a7cfff1064adc5da1915c48dd7c2f0982e552 100644
+--- a/chrome/browser/ui/views/toolbar/BUILD.gn
++++ b/chrome/browser/ui/views/toolbar/BUILD.gn
+@@ -228,6 +228,7 @@ source_set("impl") {
+   }
+ 
+   deps = [
++    "//personal:shell_style",
+     ":toolbar",
+     "//base:i18n",
+     "//build:branding_buildflags",
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+index 92f0a46aa4976d206b03b5552c710d4217fe177c..0cf7109852ab5fe2216d489bb1b1c3db4c88ea03 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
++#include "personal/shell_style.h"
++#include "ui/views/controls/button/label_button.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -679,6 +681,22 @@ void ToolbarView::Init() {
+     UpdateGlicButtonVisibility();
+   }
+ 
++  if (personal::UseShell(browser_)) {
++    auto toggle = std::make_unique<views::LabelButton>(
++        base::BindRepeating(
++            [](BrowserView* view) {
++              personal::SetShellCollapsed(
++                  view, !view->GetProperty(personal::kShellCollapsedKey));
++            },
++            browser_view_),
++        u"");
++    toggle->SetImageModel(views::Button::STATE_NORMAL,
++                          ui::ImageModel::FromVectorIcon(
++                              kDockToLeftIcon, kColorToolbarButtonIcon, 18));
++    toggle->GetViewAccessibility().SetName(u"Toggle sidebar");
++    toggle->SetTooltipText(u"Toggle sidebar");
++    personal_sidebar_toggle_ = AddChildView(std::move(toggle));
++  }
+   InitLayout();
+ 
+   for (auto* button : std::array<views::Button*, 5>{back_, forward_, reload_,
+@@ -1414,6 +1432,9 @@ bool ToolbarView::GetAcceleratorForCommandId(
+ 
+ gfx::Size ToolbarView::CalculatePreferredSize(
+     const views::SizeBounds& available_size) const {
++  if (personal::UseShell(browser_) && !browser_view_->IsFullscreen() &&
++      should_display_vertical_tabs_)
++    return gfx::Size(personal::kSidebarWidth, personal::kShellToolbarHeight);
+   gfx::Size size;
+   switch (display_mode_) {
+     case DisplayMode::kCustomTab:
+@@ -1442,6 +1463,9 @@ gfx::Size ToolbarView::CalculatePreferredSize(
+ }
+ 
+ gfx::Size ToolbarView::GetMinimumSize() const {
++  if (personal::UseShell(browser_) && !browser_view_->IsFullscreen() &&
++      should_display_vertical_tabs_)
++    return gfx::Size(100, personal::kShellToolbarHeight);
+   gfx::Size size;
+   switch (display_mode_) {
+     case DisplayMode::kCustomTab:
+@@ -1498,7 +1522,9 @@ void ToolbarView::Layout(PassKey) {
+     LayoutCommon();
+   }
+ 
+-  if (toolbar_controller_) {
++  if (toolbar_controller_ &&
++      !(personal::UseShell(browser_) && !browser_view_->IsFullscreen() &&
++        should_display_vertical_tabs_)) {
+     // Need to determine whether the overflow button should be visible, and only
+     // update it if the visibility changes.
+     const bool was_overflow_button_visible =
+@@ -1592,7 +1618,30 @@ void ToolbarView::InitLayout() {
+                                views::MaximumFlexSizeRule::kUnbounded)
+           .WithOrder(location_bar_flex_order);
+ 
+-  layout_manager_ = SetLayoutManager(std::make_unique<views::FlexLayout>());
++  if (personal::UseShell(browser_)) {
++    layout_manager_ =
++        SetLayoutManager(std::make_unique<personal::ShellToolbarLayout>(
++            browser_view_,
++            personal::ToolbarControls{
++                back_, forward_, reload_, location_bar_view_,
++                extensions_container_, pinned_toolbar_actions_container_,
++                media_button_
++                    ? static_cast<MediaToolbarButtonView*>(media_button_.get())
++                    : nullptr,
++                app_menu_button_, personal_sidebar_toggle_,
++                extensions_container_
++                    ? extensions_container_->GetAnimatingLayoutManager()
++                          ->target_layout_manager()
++                    : nullptr},
++            base::BindRepeating(
++                [](ToolbarView* view) {
++                  return !view->browser_view_->IsFullscreen() &&
++                         view->should_display_vertical_tabs_;
++                },
++                base::Unretained(this))));
++  } else {
++    layout_manager_ = SetLayoutManager(std::make_unique<views::FlexLayout>());
++  }
+ 
+   layout_manager_->SetOrientation(views::LayoutOrientation::kHorizontal)
+       .SetCrossAxisAlignment(views::LayoutAlignment::kCenter)
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.h b/chrome/browser/ui/views/toolbar/toolbar_view.h
+index be2907861d483b48576a7c7e87f8c9cc59840afc..b601bc9b832b4431d39f4f0c3145a9854195a357 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_view.h
++++ b/chrome/browser/ui/views/toolbar/toolbar_view.h
+@@ -469,6 +469,7 @@ class ToolbarView : public views::AccessiblePaneView,
+                               base::Unretained(this)));
+ 
+   // Whether this toolbar has been initialized.
++  raw_ptr<views::View> personal_sidebar_toggle_ = nullptr;
+   bool initialized_ = false;
+ 
+   // A chevron button that indicates some toolbar elements have overflowed

@@ -1,0 +1,51 @@
+name: Browser bug
+description: Report a reproducible problem in an experimental preview.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe one problem with a small example. Include the preview/version you tested.
+        Please omit credentials, private page contents and whole browser profiles.
+  - type: input
+    id: browser_version
+    attributes:
+      label: Browser version or preview cut
+      description: The app version is in Dandy → About Dandy. Add the preview cut if known.
+      placeholder: e.g. 157.0.8103.79 / C70
+    validations:
+      required: true
+  - type: input
+    id: macos_version
+    attributes:
+      label: macOS version
+      placeholder: e.g. macOS version and Apple Silicon model; no serial number needed
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use a public or local test page where possible. Mention whether the tab was pinned, temporary, a Favorite or in a split.
+      placeholder: |
+        1. Open …
+        2. Select …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected and actual behavior
+      description: A small sanitized screenshot or the relevant error message can help. Include whether it also happens after a clean restart.
+    validations:
+      required: true
+  - type: dropdown
+    id: accounts
+    attributes:
+      label: Does the affected space share accounts with another space?
+      options:
+        - Not sure or not relevant
+        - It uses separate accounts
+        - It intentionally shares accounts
+    validations:
+      required: true

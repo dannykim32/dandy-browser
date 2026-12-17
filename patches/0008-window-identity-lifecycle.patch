@@ -1,0 +1,77 @@
+diff --git a/chrome/browser/prefs/session_startup_pref.cc b/chrome/browser/prefs/session_startup_pref.cc
+index d2398c5a1909d869e5e140bb6b12e48c2baf7b14..bd23d0844027b7186f25cf9af1d00381e196f192 100644
+--- a/chrome/browser/prefs/session_startup_pref.cc
++++ b/chrome/browser/prefs/session_startup_pref.cc
+@@ -59,14 +59,17 @@ void SessionStartupPref::RegisterProfilePrefs(
+     user_prefs::PrefRegistrySyncable* registry) {
+   uint32_t flags = user_prefs::PrefRegistrySyncable::SYNCABLE_PREF;
+   registry->RegisterIntegerPref(prefs::kRestoreOnStartup,
+-                                TypeToPrefValue(SessionStartupPref::LAST),
++                                TypeToPrefValue(GetDefaultStartupType()),
+                                 flags);
+   registry->RegisterListPref(prefs::kURLsToRestoreOnStartup, flags);
+ }
+ 
+ // static
+ SessionStartupPref::Type SessionStartupPref::GetDefaultStartupType() {
+-#if BUILDFLAG(IS_CHROMEOS)
++#if BUILDFLAG(IS_MAC)
++  // Keep spaces' browsing sessions across ordinary app relaunches.
++  return SessionStartupPref::LAST;
++#elif BUILDFLAG(IS_CHROMEOS)
+   return SessionStartupPref::LAST;
+ #else
+ #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+diff --git a/chrome/browser/sessions/session_service.cc b/chrome/browser/sessions/session_service.cc
+index 4d8cb288980824fe4f054925a64709c78c24716d..91b7451a1d6ea09f530eedb0cc3f3f0c92b2cc21 100644
+--- a/chrome/browser/sessions/session_service.cc
++++ b/chrome/browser/sessions/session_service.cc
+@@ -424,6 +424,10 @@ void SessionService::WindowOpened(BrowserWindowInterface* browser) {
+ 
+   RestoreIfNecessary(StartupTabs(), browser, /* restore_apps */ false);
+   SetWindowType(browser->GetSessionID(), browser->GetType());
++  const auto space_id = personal::SpaceIdentity::GetId(browser);
++  if (!space_id.empty()) {
++    AddWindowExtraData(browser->GetSessionID(), personal::kSpaceIdKey, space_id);
++  }
+   SetWindowAppName(browser->GetSessionID(),
+                    BrowserInitState::From(browser)->create_params().app_name);
+   SetWindowUserTitle(browser->GetSessionID(),
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 616022252edf806ff9e6414e8361d3116d02f07d..f10fc8208ea14a852bd546cd269fe4c0d0017f37 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1656,7 +1656,6 @@ void BrowserView::Show() {
+     return;
+   }
+ 
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+ 
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+@@ -1665,6 +1664,8 @@ void BrowserView::Show() {
+     }
+   }
+ 
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
++
+ #if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_CHROMEOS)
+   // The Browser associated with this browser window must become the active
+   // browser at the time |Show()| is called. This is the natural behavior under
+@@ -1769,7 +1770,6 @@ void BrowserView::Activate() {
+     return;
+   }
+ 
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+ 
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+@@ -1778,6 +1778,8 @@ void BrowserView::Activate() {
+     }
+   }
+ 
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
++
+ #if BUILDFLAG(IS_LINUX)
+   // Ozone platform windows ignore activation requests while unmapped, so
+   // activating a window that was never shown would leave the previously active
