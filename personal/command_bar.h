@@ -32,6 +32,7 @@ enum class CommandBarAction {
   kReplacePin,
   kNewFolder,
   kNewSpace,
+  kImportBrowser,
   kAddSplit,
   kRemoveSplit,
   kModelAccess,

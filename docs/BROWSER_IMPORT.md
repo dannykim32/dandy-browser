@@ -1,0 +1,34 @@
+# Move from Chrome or Arc on macOS
+
+The Beta 2 candidate includes this importer. Beta 1 does not. Both builds use the same app name and Chromium version. Check the release tag when downloading.
+
+1. Quit Chrome or Arc with **⌘Q** while the tabs you want are still open. Closing windows first can remove them from the saved session.
+2. On a fresh install, click **From Arc** or **From Chrome** under **Welcome to Dandy** in the sidebar. To skip setup, click **Start fresh**. On an upgrade or anytime later, open **Space options (…) → Import from Chrome or Arc…** and choose the browser. You can also press **⌘T**, type **>Import from Chrome or Arc** and press Return.
+3. Choose one local profile. For Arc, look for the Space names beside the profile. Check **Include recent history** only if you want that browsing history copied.
+4. Click **Preview**. Check the Space names, counts and warnings. Cancel here to make no changes. If a source was busy, quit it and preview again.
+5. Click **Import**, then **Open first Space**. Find the other Spaces in the sidebar. Repeat for each separate profile you want to bring over.
+
+After importing, quit Dandy with **⌘Q**, reopen the same app and check the imported Spaces before retiring the source browser.
+
+Each import creates a new Chromium profile, even on a repeat import. Dandy never merges the import into an existing Work or Personal profile. Arc Spaces that shared a profile still share sign-ins with each other after you sign in again. Importing a different profile keeps its accounts separate.
+
+## Where things go
+
+| Source | Destination |
+| --- | --- |
+| Chrome profile | One Space. Pins stay pinned. Other tabs become saved links under **Open tabs**, grouped by window and tab group where available. |
+| Arc local sidebar | Spaces in stored order for that profile. Includes nested and empty folders, collapsed state when available, aliases, pins and a copy of profile Favorites in each Space. Unpinned tabs become saved links under **Open tabs**. Dandy approximates recognized colors. |
+| Local and account bookmarks | A folder named for the import in the new profile’s bookmark manager. Account bookmarks have their own subfolder. |
+| Compatible preferences | Home page and home button, bookmark bar visibility, font sizes, language lists, spellcheck, keyboard link navigation and Do Not Track, when present and allowed by the destination. |
+| Startup pages and Chrome Web Store extensions | Saved links under **Startup pages** and **Reinstall extensions** in the first Space. Open store links to review permissions and install each extension yourself. |
+| Optional history | Up to 25,000 visible URLs from the last 90 days, with titles, counts and the most recent visit per URL. This does not recreate every visit. |
+
+Open tabs are saved without loading their sites. Dandy does not resume back/forward history, unsaved forms, active tabs or split layouts. Favorites can diverge after import. Arc archives, Easels, Boosts, live providers, custom icons, exact themes, keyboard mappings and custom search engines stay behind.
+
+## Privacy and limits
+
+Dandy reads the selected local files on this Mac. It does not sign into the source browser, copy its profile directory, or transfer cookies, site storage, permissions, autofill, payments, extension code or extension data. Sign in again where needed. Use your password manager separately. If you use Password Manager’s CSV import, treat the CSV as plaintext and remove it securely afterward.
+
+The picker looks for standard Default and numbered profiles in the stable Chrome and Arc locations under macOS Application Support. Arc requires a readable local sidebar with a recognized profile mapping. Chrome uses only the newest session snapshot. If that snapshot is encrypted or incomplete, Dandy can still recover pins stored separately. It never falls back to a stale session. A profile with only encrypted bookmark stores requires a separate HTML export and import. Only HTTP and HTTPS links without embedded usernames or passwords transfer. URLs and titles can still contain sensitive information.
+
+The importer bounds individual JSON and session files at 32 MiB. The preview reports skipped entries it encounters, not a count of every unsupported feature. Only confirm if the preview matches your expectations. Keep the original browser until you verify the result. The importer does not offer a one-click rollback.

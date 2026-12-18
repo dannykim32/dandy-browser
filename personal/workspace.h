@@ -55,6 +55,9 @@ class WorkspaceController : public BrowserCollectionObserver {
                               const GURL& url,
                               base::OnceCallback<void(bool)> done);
   void Create(BrowserWindowInterface* source, std::string name, bool isolated);
+  // Publish all spaces for one newly populated profile with one catalog write.
+  bool PublishImportedSpaces(Profile* profile,
+                             const std::vector<Space>& spaces);
   void Rename(BrowserWindowInterface* browser, const std::string& name);
   void SetTheme(BrowserWindowInterface* browser, const std::string& theme);
   void SetIcon(BrowserWindowInterface* browser, const std::string& icon);

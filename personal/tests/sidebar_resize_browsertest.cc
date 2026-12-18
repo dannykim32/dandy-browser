@@ -1,5 +1,6 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
+#include "base/command_line.h"
 #include "base/run_loop.h"
 #include "base/test/run_until.h"
 #include "base/time/time.h"
@@ -89,6 +90,57 @@ views::LabelButton* FindSidebarButton(views::View* root,
       return found;
   }
   return nullptr;
+}
+
+class ImportWelcomeBrowserTest : public SidebarResizeBrowserTest {
+ public:
+  void SetUpCommandLine(base::CommandLine* command) override {
+    SidebarResizeBrowserTest::SetUpCommandLine(command);
+    // The browser test launcher suppresses first run. Force it even on
+    // restart to verify that the existing Space catalog takes precedence.
+    command->AppendSwitch("force-first-run");
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_WelcomeAppearsOnce) {
+  WideWindow();
+  const auto spaces = WorkspaceController::Get().Spaces();
+  ASSERT_EQ(1u, spaces.size());
+  for (int width : {kSidebarWidth, kSidebarMaxWidth}) {
+    if (width != Region()->width())
+      Widen(width - Region()->width(), true);
+    ASSERT_EQ(width, Region()->width());
+    for (auto name :
+         {u"Import from Arc", u"Import from Chrome", u"Start fresh"}) {
+      SCOPED_TRACE(testing::Message() << name << " at " << width);
+      auto* button = FindSidebarButton(Region(), name);
+      ASSERT_TRUE(button);
+      EXPECT_TRUE(button->IsDrawn());
+      EXPECT_GE(button->height(), 32);
+      EXPECT_TRUE(
+          Region()->GetBoundsInScreen().Contains(button->GetBoundsInScreen()));
+      EXPECT_EQ(gfx::ALIGN_CENTER, button->GetHorizontalAlignment());
+      EXPECT_GE(button->width(), button->GetPreferredSize().width());
+    }
+    EXPECT_NEAR(FindSidebarButton(Region(), u"Import from Arc")->width(),
+                FindSidebarButton(Region(), u"Import from Chrome")->width(), 1);
+  }
+  ui::AXActionData press;
+  press.action = ax::mojom::Action::kDoDefault;
+  ASSERT_TRUE(FindSidebarButton(Region(), u"Start fresh")
+                  ->HandleAccessibleAction(press));
+  Layout();
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Import from Arc"));
+  EXPECT_TRUE(FindSidebarButton(Region(), u"Space options"));
+  EXPECT_EQ(spaces.size(), WorkspaceController::Get().Spaces().size());
+}
+
+IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, WelcomeAppearsOnce) {
+  WideWindow();
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Import from Chrome"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Start fresh"));
+  EXPECT_TRUE(FindSidebarButton(Region(), u"Space options"));
+  EXPECT_EQ(1u, WorkspaceController::Get().Spaces().size());
 }
 
 IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,

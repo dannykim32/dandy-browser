@@ -270,6 +270,7 @@ test("workspace_browser_tests") {
   sources = [
     "//chrome/test/base/browser_tests_main.cc",
     "tests/browser_accessibility.h",
+    "tests/browser_import_browsertest.cc",
     "tests/arc_shortcut_browsertest.cc",
     "tests/command_bar_browsertest.cc",
     "tests/github_folder_browsertest.cc",
@@ -286,6 +287,9 @@ test("workspace_browser_tests") {
   ]
   deps = [
     ":external_link_preview",
+    ":browser_import",
+    "//components/tab_groups",
+    "//sql",
     ":browser_snapshot",
     ":command_bar",
     ":command_bar_navigation",
@@ -305,6 +309,7 @@ test("workspace_browser_tests") {
     "//chrome/app:command_ids",
     "//chrome/browser/bookmarks:bookmarks",
     "//chrome/browser/content_settings:content_settings_factory",
+    "//chrome/browser/history",
     "//chrome/browser/extensions:test_support",
     "//chrome/browser/extensions/api/messaging:test_support",
     "//chrome/browser/prefs:util",
@@ -518,6 +523,38 @@ source_set("split_view") {
   ]
 }
 
+source_set("browser_import") {
+  sources = [
+    "browser_import.cc",
+    "browser_import.h",
+    "browser_import_commit.cc",
+    "browser_import_mac.mm",
+  ]
+  public_deps = [
+    ":organization",
+    "//base",
+    "//components/history/core/browser",
+    "//url",
+  ]
+  deps = [
+    ":workspace",
+    "//chrome/browser/bookmarks:bookmarks",
+    "//chrome/browser/history",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/profiles/keep_alive",
+    "//chrome/browser/ui/browser_window",
+    "//components/bookmarks/browser",
+    "//components/prefs",
+    "//components/sessions",
+    "//components/tab_groups",
+    "//sql",
+    "//ui/base",
+    "//ui/gfx",
+  ]
+  frameworks = [ "AppKit.framework" ]
+}
+
 source_set("sidebar") {
   sources = [
     "recent_tab_navigation.cc",
@@ -527,6 +564,8 @@ source_set("sidebar") {
   ]
   public_deps = [ "//ui/views" ]
   deps = [
+    ":browser_import",
+    "//chrome/browser/first_run",
     ":command_bar",
     ":github_folder",
     ":github_folder_view",

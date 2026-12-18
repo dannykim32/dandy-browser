@@ -25,6 +25,7 @@
 #include "base/uuid.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
+#include "chrome/browser/first_run/first_run.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/chrome_pages.h"
@@ -38,6 +39,7 @@
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
+#include "personal/browser_import.h"
 #include "personal/command_bar.h"
 #include "personal/github_folder.h"
 #include "personal/github_folder_view.h"
@@ -97,6 +99,7 @@ enum SavedPageMenuCommand {
   kReplaceSavedPage = 34,
 };
 constexpr int kSplitWithNewTab = 35;
+constexpr int kImportBrowser = 36;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -218,7 +221,7 @@ class Sidebar final : public views::View,
                                     base::Unretained(this))));
     space_options_->SetLabelStyle(views::style::STYLE_BODY_1_BOLD);
     space_options_->SetMinSize(gfx::Size(34, 34));
-    space_options_->SetTooltipText(u"Space color, icon, and smart folders");
+    space_options_->SetTooltipText(u"Space options and browser import");
     space_options_->GetViewAccessibility().SetName(u"Space options");
     editor_ = AddChildView(std::make_unique<SidebarEditor>(
         base::BindRepeating(
@@ -237,6 +240,13 @@ class Sidebar final : public views::View,
     auto* contents = scroll_->SetContents(std::make_unique<views::View>());
     contents->SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical, gfx::Insets(), 5));
+    // Chromium's first-run sentinel handles restarts. A populated catalog
+    // also excludes upgrades, later windows and profile switches in this run.
+    if (first_run::IsChromeFirstRun() && UseShell(browser_) &&
+        browser_->GetProfile()->GetPath().BaseName().value() == "Default" &&
+        WorkspaceController::Get().Spaces().empty()) {
+      AddWelcome(contents);
+    }
     auto* pinned_heading_row =
         contents->AddChildView(std::make_unique<views::View>());
     auto* pinned_heading_layout = pinned_heading_row->SetLayoutManager(
@@ -543,6 +553,13 @@ class Sidebar final : public views::View,
   }
   void OnSplitTabChanged(const SplitTabChange&) override { QueueRefresh(); }
   void ExecuteCommand(int command, int) override {
+    if (command == kImportBrowser) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, base::BindOnce([](base::WeakPtr<BrowserWindowInterface> owner) {
+            if (owner) migration::ShowImport(owner.get());
+          }, browser_->GetWeakPtr()));
+      return;
+    }
     if (command == 13) {
       ToggleSidebar();
       return;
@@ -722,6 +739,80 @@ class Sidebar final : public views::View,
     if (auto* shell = BrowserView::GetBrowserViewForBrowser(browser_))
       SetShellCollapsed(shell, !shell->GetProperty(kShellCollapsedKey));
   }
+  void AddWelcome(views::View* contents) {
+    welcome_ = contents->AddChildView(std::make_unique<views::View>());
+    welcome_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(8, 9), 8));
+    welcome_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
+    welcome_->GetViewAccessibility().SetName(u"Browser setup");
+    welcome_title_ = welcome_->AddChildView(
+        std::make_unique<views::Label>(u"Welcome to Dandy"));
+    welcome_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    welcome_title_->SetFontList(
+        gfx::FontList().DeriveWithSizeDelta(4).DeriveWithWeight(
+            gfx::Font::Weight::SEMIBOLD));
+    welcome_detail_ = welcome_->AddChildView(std::make_unique<views::Label>(
+        u"Review tabs and bookmarks first."));
+    welcome_detail_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
+    welcome_detail_->SetMultiLine(true);
+    welcome_detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    auto* sources = welcome_->AddChildView(std::make_unique<views::View>());
+    auto* layout = sources->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 8));
+    for (auto source : {migration::Source::kArc, migration::Source::kChrome}) {
+      const bool arc = source == migration::Source::kArc;
+      auto* button = sources->AddChildView(
+          MakeButton(arc ? u"From Arc" : u"From Chrome",
+                     base::BindRepeating(
+                         [](base::WeakPtr<BrowserWindowInterface> owner,
+                            migration::Source source) {
+                           if (owner)
+                             migration::ShowProfilePicker(owner.get(), source);
+                         },
+                         browser_->GetWeakPtr(), source)));
+      button->SetLabelStyle(views::style::STYLE_BODY_3_BOLD);
+      button->SetMinSize(gfx::Size(0, 36));
+      button->GetViewAccessibility().SetName(arc ? u"Import from Arc"
+                                                 : u"Import from Chrome");
+      layout->SetFlexForView(button, 1);
+      welcome_sources_.push_back(button);
+    }
+    gfx::Size source_size;
+    for (const auto& button : welcome_sources_)
+      source_size.SetToMax(button->GetPreferredSize());
+    for (auto& button : welcome_sources_)
+      button->SetPreferredSize(source_size);
+    welcome_skip_ = welcome_->AddChildView(MakeButton(
+        u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
+                                            weak_factory_.GetWeakPtr())));
+    welcome_skip_->SetTooltipText(u"Import later from Space options");
+  }
+
+  void DismissWelcome() {
+    welcome_->SetVisible(false);
+    new_tab_->RequestFocus();
+    SetStatus("Import later from Space options (···).");
+  }
+
+  void UpdateWelcome() {
+    if (!welcome_ || !welcome_->GetVisible())
+      return;
+    if (WorkspaceController::Get().Spaces().size() > 1) {
+      welcome_->SetVisible(false);
+      return;
+    }
+    welcome_title_->SetEnabledColor(palette_.ink);
+    welcome_title_->SetBackgroundColor(palette_.surface);
+    welcome_detail_->SetEnabledColor(palette_.muted);
+    welcome_detail_->SetBackgroundColor(palette_.surface);
+    for (auto& button : welcome_sources_) {
+      button->SetBackground(
+          views::CreateRoundedRectBackground(palette_.selected, 9));
+      button->SetEnabledTextColors(palette_.ink);
+    }
+    welcome_skip_->SetEnabledTextColors(palette_.muted);
+  }
+
   void OpenSpaceOptions() { SpaceMenu(space_options_, false); }
   std::unique_ptr<views::LabelButton> MakeButton(
       std::u16string_view title,
@@ -1564,6 +1655,7 @@ class Sidebar final : public views::View,
                                   ui::NativeTheme::PreferredColorScheme::kDark);
     SetBackground(views::CreateSolidBackground(palette_.surface));
     scroll_->SetBackgroundColor(palette_.surface);
+    UpdateWelcome();
     saved_rows_->SetBackground(views::CreateSolidBackground(palette_.surface));
     temporary_rows_->SetBackground(
         views::CreateSolidBackground(palette_.surface));
@@ -1801,6 +1893,9 @@ class Sidebar final : public views::View,
       case CommandBarAction::kNewFolder:
         NewFolder(false);
         return;
+      case CommandBarAction::kImportBrowser:
+        ExecuteCommand(kImportBrowser, 0);
+        return;
       case CommandBarAction::kNewSpace:
         OpenSpaceEditor(true);
         return;
@@ -1981,6 +2076,7 @@ class Sidebar final : public views::View,
                             ? u"Hide GitHub PR folder"
                             : u"Add GitHub PR folder…");
     menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_->AddItem(kImportBrowser, u"Import from Chrome or Arc…");
     menu_->AddItem(13, u"Toggle sidebar");
     RunMenu(anchor->GetBoundsInScreen(), ui::mojom::MenuSourceType::kMouse);
   }
@@ -2081,6 +2177,11 @@ class Sidebar final : public views::View,
   raw_ptr<views::View> pins_ = nullptr;
   raw_ptr<views::View> dock_ = nullptr;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> welcome_ = nullptr;
+  raw_ptr<views::Label> welcome_title_ = nullptr;
+  raw_ptr<views::Label> welcome_detail_ = nullptr;
+  std::vector<raw_ptr<views::LabelButton>> welcome_sources_;
+  raw_ptr<views::LabelButton> welcome_skip_ = nullptr;
   raw_ptr<views::Label> saved_heading_ = nullptr;
   raw_ptr<views::Label> empty_saved_ = nullptr;
   raw_ptr<views::Label> temporary_heading_ = nullptr;

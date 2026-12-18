@@ -2,6 +2,12 @@
 
 Dandy Browser is an experimental preview for Apple Silicon Macs. The new browser controls are in English. Updates are manual. Check [Releases](https://github.com/dannykim32/dandy-browser/releases) for available builds and [installation instructions](PUBLIC_RELEASE.md) before testing.
 
+## Beta 2 candidate
+
+This source adds optional first-launch setup and reviewed [imports from Chrome and Arc](BROWSER_IMPORT.md). The Chromium pin and macOS app identity are unchanged. Beta 1 users can import from Space options. The candidate requires its own signature, notarization and installation checks. Use the release tag and checksums to distinguish builds.
+
+## Beta 1
+
 The beta 1 [source snapshot](https://github.com/dannykim32/dandy-browser/tree/3348a6431a90885f63f338cb9cd2b1d81f229c78) targets Chromium 159.0.8154.113. Google reported 16 security fixes in its [December 17 desktop release](https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html). The previous signed ZIP at `aa61232d5f3c` also uses .113 but predates the changes to splits, Clear, pull requests, assistant permissions and layout.
 
 ## Evidence and limits

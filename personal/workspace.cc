@@ -5,8 +5,10 @@
 #include <algorithm>
 #include <limits>
 #include <optional>
+#include <set>
 
 #include "base/check_op.h"
+#include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/no_destructor.h"
@@ -93,7 +95,7 @@ bool OpenExternalTab(BrowserWindowInterface* browser, const GURL& url) {
                                 ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
   return browser->OpenURL(params, {}) != nullptr;
 }
-void SaveSpace(const Space& space) {
+void SaveSpaces(base::span<const Space> spaces) {
   const auto& saved = g_browser_process->local_state()->GetDict(kSpacesPref);
   auto dict = saved.Clone();
   // Normalize existing ordering in one transaction. Legacy entries retain
@@ -112,19 +114,51 @@ void SaveSpace(const Space& space) {
     if (auto* entry = dict.FindDict(id))
       entry->Set("order", next++);
   }
-  const auto* previous = dict.FindDict(space.id);
-  auto value = previous ? previous->Clone() : base::DictValue();
-  value.Set("name", space.name);
-  value.Set("profile", space.profile_directory);
-  value.Set("theme", space.theme);
-  value.Set("icon", space.icon);
-  if (!value.FindInt("order"))
-    value.Set("order", next);
-  dict.Set(space.id, std::move(value));
+  for (const Space& space : spaces) {
+    const auto* previous = dict.FindDict(space.id);
+    auto value = previous ? previous->Clone() : base::DictValue();
+    value.Set("name", space.name);
+    value.Set("profile", space.profile_directory);
+    value.Set("theme", space.theme);
+    value.Set("icon", space.icon);
+    if (!value.FindInt("order"))
+      value.Set("order", next++);
+    dict.Set(space.id, std::move(value));
+  }
   if (dict != saved)
     g_browser_process->local_state()->SetDict(kSpacesPref, std::move(dict));
 }
+void SaveSpace(const Space& space) {
+  SaveSpaces(base::span_from_ref(space));
+}
 }  // namespace
+
+bool WorkspaceController::PublishImportedSpaces(
+    Profile* profile,
+    const std::vector<Space>& spaces) {
+  if (shutting_down_ || !profile || !profile->IsRegularProfile() ||
+      spaces.empty())
+    return false;
+  auto directory = profile->GetPath().BaseName().value();
+  const auto& catalog = g_browser_process->local_state()->GetDict(kSpacesPref);
+  for (const auto [id, entry] : catalog) {
+    if (entry.is_dict() && entry.GetDict().FindString("profile") &&
+        *entry.GetDict().FindString("profile") == directory)
+      return false;
+  }
+  std::set<std::string> ids;
+  for (const auto& space : spaces) {
+    if (space.profile_directory != directory || !IsValidSpaceName(space.name) ||
+        !ValidTheme(space.theme) || !ValidIcon(space.icon) ||
+        !base::Uuid::ParseLowercase(space.id).is_valid() ||
+        catalog.contains(space.id) || !ids.insert(space.id).second ||
+        !profile->GetPrefs()->GetDict(kOrganizationPref).contains(space.id))
+      return false;
+  }
+  SaveSpaces(spaces);
+  changed_.Notify();
+  return true;
+}
 
 bool CanChangeTabLayout(BrowserWindowInterface* browser) {
   return Eligible(browser) && browser->GetWindow() &&

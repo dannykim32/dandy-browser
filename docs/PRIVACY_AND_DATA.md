@@ -6,6 +6,10 @@ This describes the project-owned features in the source snapshot. It is not a cl
 
 The browser stores space names, colors, icons and their profile mapping in Chromium's local browser state. Folder structure, saved URLs and page titles live in the owning profile's preferences. Chromium continues to own website cookies, passwords, history and extension storage. Spaces with separate profiles have separate website sign-ins; spaces you deliberately configure to share a profile also share those sign-ins. Removing a space from the interface is not a verified secure erase of its data on disk.
 
+## Optional browser import
+
+The [Chrome and Arc importer](BROWSER_IMPORT.md) reads local profile metadata for the picker. Preview reads the selected profile and, for Arc, the shared sidebar file. Only confirmed imports create a destination profile. Recent history is opt-in. Saved URLs, titles and history can be sensitive. Credentials, cookies, site storage and model permissions do not transfer.
+
 ## GitHub pull-request folder
 
 Adding the GitHub folder enables it for that space. Using the signed-in website session in that space's regular Chromium profile, the browser visits GitHub search pages for open pull requests you authored, are assigned to, or have been asked to review. GitHub receives ordinary website requests and cookies. The browser reads page metadata and PR links; it does not require a personal access token or read cookies into a separate project credential store.

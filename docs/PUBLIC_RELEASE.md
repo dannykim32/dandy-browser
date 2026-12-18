@@ -14,6 +14,10 @@ Use Dandy as a second browser for testing. Updates are manual and production Saf
 4. Eject **Install Dandy** in Finder. Open **Applications** with **⇧⌘A** in Finder and double-click **Dandy** there.
 5. Confirm the app name if macOS asks whether to open it. Stop if macOS says it is damaged or the developer cannot be verified. Do not disable Gatekeeper or remove quarantine.
 
+## First launch in Beta 2
+
+Choose **From Arc** or **From Chrome** in the sidebar, or **Start fresh** to browse immediately. You can review what transfers before confirming. If you are upgrading from Beta 1, your existing Spaces stay in place. Open **Space options (…) → Import from Chrome or Arc…** for the same choices. [Transfer guide and limitations](BROWSER_IMPORT.md)
+
 ## Update or remove
 
 For updates, check [Releases](https://github.com/dannykim32/dandy-browser/releases) regularly. Read the notes, quit Dandy, back up your profile and repeat the installation steps. Choose **Replace** when Finder asks. Dandy reuses Personal Chromium profiles, spaces and Keychain entries. Avoid running both applications or opening an upgraded profile in an older build.

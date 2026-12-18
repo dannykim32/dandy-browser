@@ -191,6 +191,14 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest,
   selected.reset();
   bar = show();
   ASSERT_TRUE(bar);
+  bar->SetQueryForTesting(u">import from chrome or arc");
+  ASSERT_TRUE(Named(bar.get(), u"Import from Chrome or Arc"));
+  bar->SubmitForTesting();
+  EXPECT_EQ(selected, CommandBarAction::kImportBrowser);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !bar; }));
+  selected.reset();
+  bar = show();
+  ASSERT_TRUE(bar);
   const int before_partial = browser()->GetTabStripModel()->count();
   bar->SetQueryForTesting(u"new");
   ASSERT_TRUE(Named(bar.get(), u"New folder"));
