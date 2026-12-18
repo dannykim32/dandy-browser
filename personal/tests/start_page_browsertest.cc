@@ -41,6 +41,8 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
   EXPECT_EQ(
       "New tab",
       content::EvalJs(contents, "document.querySelector('h1').textContent"));
+  EXPECT_EQ(3, content::EvalJs(
+                   contents, "document.querySelectorAll('main li kbd').length"));
   EXPECT_EQ(0, content::EvalJs(contents, "document.scripts.length"));
   EXPECT_EQ(0, content::EvalJs(
                    contents,

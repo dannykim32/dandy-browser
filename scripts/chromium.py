@@ -357,10 +357,31 @@ class Checkout:
         if self.configuration == "development":
             install_model_client_resources(self.root, app)
         if record_provenance:
+            self.verify_artwork(app)
             after = audit_source(self)
             if before != after:
                 raise SetupError("Build inputs changed during compilation; no provenance recorded.")
             record_build(self, app, after)
+
+    def verify_artwork(self, app):
+        """Reject stale app or notification icons before recording a release."""
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if (info.get("CFBundleIconFile") != "app.icns"
+                or info.get("CFBundleIconName") != "AppIcon"):
+            raise SetupError("Unexpected macOS icon configuration")
+        generated = self.src / self.out / "gen/chrome/dandy"
+        helpers = app / "Contents/Frameworks" / f"{APP_NAME} Framework.framework/Helpers"
+        bundles = [app, helpers / f"{APP_NAME} Helper (Alerts).app",
+                   helpers / f"{APP_NAME} Helper (Aperitif Alerts).app"]
+        for filename in ("app.icns", "Assets.car"):
+            path = generated / filename
+            if not path.is_file() or not path.stat().st_size:
+                raise SetupError(f"Missing generated Dandy artwork: {filename}")
+            expected = path.read_bytes()
+            for bundle in bundles:
+                asset = bundle / "Contents/Resources" / filename
+                if not asset.is_file() or asset.read_bytes() != expected:
+                    raise SetupError(f"Missing or stale Dandy artwork in {bundle.name}: {filename}")
 
     def verify_app(self):
         app = self.src / self.out / f"{APP_NAME}.app"

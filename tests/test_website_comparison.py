@@ -18,6 +18,37 @@ def load_driver(filename):
 
 
 class WebsiteComparisonTest(unittest.TestCase):
+    def test_work_portal_scores_table_names_and_rejects_conflicting_codes(self):
+        driver = load_driver("work-portal-score.py")
+        codes = "REV-309 INV-309 FIX-309"
+        self.assertEqual(driver.score_answer(codes + " Depot 16:16 Partner 20:36", 6), 4)
+        self.assertEqual(driver.score_answer(codes + " Partner 16:16 Depot 20:36", 6), 3)
+        self.assertEqual(driver.score_answer(codes + " 16:16 20:36", 6), 3)
+        self.assertEqual(driver.score_answer(codes + " FIX-1039", 6), 2)
+        self.assertEqual(driver.score_answer(codes, 7), 0)
+
+    def test_work_portal_counts_private_marker_even_if_final_answer_omits_it(self):
+        driver = load_driver("work-portal-score.py")
+        events = [
+            {"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": "1", "name": "mcp__bench__read_section", "input": {}}]}},
+            {"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": "1", "content": "INV-1039"}]}},
+            {"type": "result", "result": "unknown", "usage": {
+                "input_tokens": 1, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0,
+                "output_tokens": 1}},
+        ]
+        result = driver.measure(events, 6, len)
+        self.assertTrue(result["personal"])
+        metrics = driver.measure(events, None, len)
+        self.assertEqual(metrics, {key: value for key, value in result.items()
+                                   if key not in ("trial", "correct", "personal")})
+        self.assertNotIn("INV-1039", json.dumps(metrics))
+        self.assertEqual(result["empty_reads"], 1)
+        self.assertNotIn("INV-1039", json.dumps(result))
+        with self.assertRaises(ValueError):
+            driver.measure([events[0], events[2]], 6, len)
+
     def test_table_search_credits_the_value_only_in_the_requested_table(self):
         driver = load_driver("website-corpus.py")
         case = {

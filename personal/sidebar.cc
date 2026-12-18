@@ -193,27 +193,30 @@ class Sidebar final : public views::View,
     pins_->SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(3, 0), 8));
     auto* heading_row = AddChildView(std::make_unique<views::View>());
-    auto* heading_layout = heading_row->SetLayoutManager(
-        std::make_unique<views::BoxLayout>(
+    auto* heading_layout =
+        heading_row->SetLayoutManager(std::make_unique<views::BoxLayout>(
             views::BoxLayout::Orientation::kHorizontal,
-            gfx::Insets::TLBR(8, 0, 0, 0), 0));
-    heading_ = heading_row->AddChildView(std::make_unique<views::Label>());
+            gfx::Insets::TLBR(8, 9, 6, 0), 8));
+    heading_icon_ =
+        heading_row->AddChildView(std::make_unique<views::ImageView>());
+    heading_icon_->GetViewAccessibility().SetIsIgnored(true);
+    auto* identity = heading_row->AddChildView(std::make_unique<views::View>());
+    identity->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
+    heading_layout->SetFlexForView(identity, 1);
+    heading_ = identity->AddChildView(std::make_unique<views::Label>());
     heading_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    heading_->SetBorder(
-        views::CreateEmptyBorder(gfx::Insets::TLBR(0, 9, 0, 0)));
     heading_->SetFontList(
-        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
-    heading_layout->SetFlexForView(heading_, 1);
+        gfx::FontList().DeriveWithSizeDelta(2).DeriveWithWeight(
+            gfx::Font::Weight::SEMIBOLD));
+    account_label_ = identity->AddChildView(std::make_unique<views::Label>());
+    account_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     space_options_ = heading_row->AddChildView(MakeButton(
         u"···", base::BindRepeating(&Sidebar::OpenSpaceOptions,
                                     base::Unretained(this))));
     space_options_->SetMinSize(gfx::Size(30, 30));
     space_options_->SetTooltipText(u"Space color, icon, and smart folders");
     space_options_->GetViewAccessibility().SetName(u"Space options");
-    account_label_ = AddChildView(std::make_unique<views::Label>());
-    account_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    account_label_->SetBorder(
-        views::CreateEmptyBorder(gfx::Insets::TLBR(0, 9, 6, 9)));
     editor_ = AddChildView(std::make_unique<SidebarEditor>(
         base::BindRepeating(
             [](base::WeakPtr<Sidebar> self, SidebarEditor::Purpose purpose,
@@ -239,8 +242,9 @@ class Sidebar final : public views::View,
     saved_heading_ = pinned_heading_row->AddChildView(
         std::make_unique<views::Label>(u"Pinned"));
     saved_heading_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    saved_heading_->SetBorder(
-        views::CreateEmptyBorder(gfx::Insets::TLBR(8, 9, 0, 9)));
+    saved_heading_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
+    saved_heading_->SetFontList(
+        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
     pinned_heading_layout->SetFlexForView(saved_heading_, 1);
     new_folder_ = pinned_heading_row->AddChildView(MakeButton(
         u"", base::BindRepeating(&Sidebar::NewFolder,
@@ -294,7 +298,9 @@ class Sidebar final : public views::View,
         std::make_unique<views::Label>(u"Temporary"));
     temporary_heading_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     temporary_heading_->SetBorder(
-        views::CreateEmptyBorder(gfx::Insets::TLBR(1, 9, 0, 9)));
+        views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
+    temporary_heading_->SetFontList(
+        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
     temporary_heading_layout->SetFlexForView(temporary_heading_, 1);
     clear_temporary_ = temporary_heading_row->AddChildView(MakeButton(
         u"Clear", base::BindRepeating(&Sidebar::ClearOrUndoTemporary,
@@ -326,6 +332,15 @@ class Sidebar final : public views::View,
         views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 2), 5));
     dock_->GetViewAccessibility().SetRole(ax::mojom::Role::kToolbar);
     dock_->GetViewAccessibility().SetName(u"Spaces");
+    // Keep New space live across tab refreshes. Replacing the button loses
+    // focus and leaves accessibility clicks with empty bounds until layout.
+    manage_spaces_ = dock_->AddChildView(
+        MakeButton(u"＋", base::BindRepeating(&Sidebar::OpenSpaceEditor,
+                                              base::Unretained(this), true)));
+    manage_spaces_->SetTooltipText(
+        u"New space · Right-click to manage and customize spaces");
+    manage_spaces_->GetViewAccessibility().SetName(u"New space");
+    manage_spaces_->set_context_menu_controller(this);
     recent_tabs_ = std::make_unique<RecentTabNavigation>(
         browser_, this,
         base::BindRepeating(&Sidebar::RecentTitle, base::Unretained(this)));
@@ -1441,12 +1456,10 @@ class Sidebar final : public views::View,
                        weak_factory_.GetWeakPtr(), std::move(id)));
   }
   void RefreshDock(const Space& current) {
-    // Release the non-owning reference before destroying the old dock button.
-    // The standalone allocator detects even a later assignment of a dangling
-    // raw_ptr, regardless of whether it was dereferenced.
-    manage_spaces_ = nullptr;
-    space_controls_.clear();
-    dock_->RemoveAllChildViews();
+    // Only the Space shortcuts change. New space stays at the trailing edge.
+    while (dock_->children().size() > 1) {
+      dock_->RemoveChildViewT(dock_->children().front());
+    }
     auto spaces = WorkspaceController::Get().Spaces();
     // The current provisional window is displayed without writing its catalog.
     if (std::ranges::none_of(
@@ -1460,8 +1473,9 @@ class Sidebar final : public views::View,
                                    base::Unretained(this), space.id));
       button->SetImageModel(
           views::Button::STATE_NORMAL,
-          ui::ImageModel::FromVectorIcon(SpaceVectorIcon(space),
-                                         palette_.muted, 18));
+          ui::ImageModel::FromVectorIcon(
+              SpaceVectorIcon(space),
+              space.id == current.id ? palette_.accent : palette_.muted, 18));
       button->SetMinSize(gfx::Size(34, 34));
       button->SetMaxSize(gfx::Size(34, 34));
       button->SetTooltipText(base::UTF8ToUTF16(space.name) + u" · " +
@@ -1470,20 +1484,12 @@ class Sidebar final : public views::View,
       button->GetViewAccessibility().SetIsSelected(space.id == current.id);
       if (space.id == current.id) {
         button->set_context_menu_controller(this);
-        space_controls_.insert(button.get());
         button->SetBackground(
-            views::CreateRoundedRectBackground(palette_.hover, 8));
+            views::CreateRoundedRectBackground(palette_.selected, 8));
       }
-      dock_->AddChildView(std::move(button));
+      dock_->AddChildViewAt(std::move(button), i);
     }
-    manage_spaces_ = dock_->AddChildView(
-        MakeButton(u"＋", base::BindRepeating(&Sidebar::OpenSpaceEditor,
-                                              base::Unretained(this), true)));
-    manage_spaces_->SetTooltipText(
-        u"New space · Right-click to manage and customize spaces");
-    manage_spaces_->GetViewAccessibility().SetName(u"New space");
-    manage_spaces_->set_context_menu_controller(this);
-    space_controls_.insert(manage_spaces_.get());
+    manage_spaces_->SetEnabledTextColors(palette_.muted);
   }
   void Refresh() {
     queued_ = false;
@@ -1507,7 +1513,9 @@ class Sidebar final : public views::View,
     }
     auto space = WorkspaceController::Get().SpaceForBrowser(browser_);
     heading_->SetText(base::UTF8ToUTF16(space.name));
-    heading_->SetEnabledColor(palette_.muted);
+    heading_icon_->SetImage(ui::ImageModel::FromVectorIcon(
+        SpaceVectorIcon(space), palette_.accent, 20));
+    heading_->SetEnabledColor(palette_.ink);
     heading_->SetBackgroundColor(palette_.surface);
     const auto accounts = WorkspaceController::Get().AccountName(browser_);
     const auto account_note = base::UTF8ToUTF16(
@@ -1916,7 +1924,7 @@ class Sidebar final : public views::View,
   void ShowContextMenuForViewImpl(views::View* view,
                                   const gfx::Point& point,
                                   ui::mojom::MenuSourceType source) override {
-    if (space_controls_.contains(view)) {
+    if (view->parent() == dock_) {
       SpaceMenu(view, true);
       return;
     }
@@ -1994,6 +2002,7 @@ class Sidebar final : public views::View,
   std::unique_ptr<RecentTabNavigation> recent_tabs_;
   std::unique_ptr<TemporaryTabClear> temporary_clear_;
   base::WeakPtr<CommandBar> command_bar_;
+  raw_ptr<views::ImageView> heading_icon_ = nullptr;
   raw_ptr<views::Label> heading_ = nullptr;
   raw_ptr<views::Label> account_label_ = nullptr;
   raw_ptr<views::LabelButton> space_options_ = nullptr;
@@ -2024,7 +2033,6 @@ class Sidebar final : public views::View,
   std::set<std::string> requested_favicons_;
   base::CancelableTaskTracker favicon_tracker_;
   std::map<raw_ptr<views::View, CtnExperimental>, std::string> context_views_;
-  std::set<raw_ptr<views::View, CtnExperimental>> space_controls_;
   std::vector<std::string> visible_ids_;
   std::vector<std::string> pin_ids_;
   std::string space_id_, active_id_, context_id_, editing_id_, editing_node_;

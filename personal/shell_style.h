@@ -37,6 +37,7 @@ struct ShellPalette {
   SkColor muted;
   SkColor selected;
   SkColor hover;
+  SkColor accent = ink;
 };
 ShellPalette Palette(BrowserWindowInterface* browser, bool dark);
 

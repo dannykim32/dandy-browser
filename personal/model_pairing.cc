@@ -28,6 +28,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/prefs/pref_service.h"
 #include "components/prefs/scoped_user_pref_update.h"
+#include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/render_frame_host.h"
@@ -86,6 +87,13 @@ class TaskTab final : public content::WebContentsObserver {
     if (web_contents()) {
       SetModelTaskTab(web_contents(), false);
     }
+  }
+  bool LoadingIn(TabStripModel* strip) const {
+    auto* tab = web_contents();
+    return tab && !left_site_ && !tab->IsBeingDestroyed() && !tab->IsCrashed() &&
+           strip->GetIndexOfWebContents(tab) != TabStripModel::kNoTab &&
+           (tab->GetController().GetPendingEntry() ||
+            !tab->GetPrimaryMainFrame()->IsDOMContentLoaded());
   }
   content::WebContents* Target() const {
     auto* tab = web_contents();
@@ -335,6 +343,14 @@ class Lease {
       std::move(reply).Run(
           Fail("Select a regular web tab in the paired space, "
                "then try a page tool."));
+      return;
+    }
+    // Only advertise a transient state for a fresh read. An old ref must
+    // never be retried against the replacement document.
+    if (task_mode && peer.task && *method == "read_section" &&
+        !args->contains("ref") &&
+        peer.task->LoadingIn(browser->GetTabStripModel())) {
+      std::move(reply).Run(Fail("Assistant tab is navigating."));
       return;
     }
     auto* tab = task_mode ? (peer.task ? peer.task->Target() : nullptr)

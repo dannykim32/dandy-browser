@@ -1055,7 +1055,37 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
         Call(peer, Tool("find_controls", base::DictValue().Set("query", name))),
         name);
   };
-  auto fields = Call(peer, Tool("find_controls", base::DictValue()));
+  EXPECT_EQ(Call(other, Tool("page_preview", base::DictValue())).FindBool("ok"),
+            false);
+  ASSERT_TRUE(content::ExecJs(task, R"(
+    const outside = document.createElement('button');
+    outside.textContent = 'Outside main';
+    document.body.prepend(outside);
+    document.querySelector('input[type=password]').value = 'private-marker';
+    for (let i = 0; i < 10; ++i) {
+      const extra = document.createElement('button');
+      extra.textContent = 'Extra ' + i;
+      const paragraph = document.createElement('p');
+      paragraph.textContent = 'Sample text '.repeat(32);
+      document.querySelector('main').append(extra, paragraph);
+    }
+  )"));
+  auto fields = Call(peer, Tool("page_preview", base::DictValue()));
+  ASSERT_EQ(fields.FindBool("ok"), true) << fields;
+  ASSERT_TRUE(Items(fields));
+  EXPECT_EQ(Items(fields)->size(), 6u);
+  const auto* excerpt = fields.FindDict("data")->FindList("excerpt");
+  ASSERT_TRUE(excerpt);
+  EXPECT_LE(excerpt->size(), 20u);
+  size_t bytes = 0;
+  for (const auto& fragment : *excerpt) {
+    bytes += fragment.GetString().size();
+  }
+  EXPECT_GT(bytes, 0u);
+  EXPECT_LE(bytes, 1024u);
+  EXPECT_EQ(fields.FindDict("data")->FindBool("scan_limited"), true);
+  EXPECT_EQ(fields.DebugString().find("private-marker"), std::string::npos);
+  EXPECT_EQ(fields.DebugString().find("Outside main"), std::string::npos);
   EXPECT_TRUE(Ref(fields, "Account password").empty());
   auto fill = [&](std::string name, std::string text) {
     return Call(
@@ -1085,6 +1115,52 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
             std::string::npos)
       << data;
   EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+  // Unnamed inputs in adjacent rows need context without exposing values.
+  ASSERT_TRUE(content::ExecJs(task, R"(
+    document.querySelector('main').innerHTML =
+      '<form><table><tr><td>What is <input type=text value=private-marker> % of ' +
+      '<input type=text></td><td>&nbsp; <input type=submit value=Calculate></td></tr>' +
+      '<tr><td>Other row <input type=text></td><td><button>Calculate</button>' +
+      '</td></tr></table></form>';
+  )"));
+  auto preview = Call(peer, Tool("page_preview", base::DictValue()));
+  ASSERT_TRUE(Items(preview)) << preview;
+  ASSERT_EQ(Items(preview)->size(), 5u);
+  EXPECT_EQ(preview.DebugString().find("private-marker"), std::string::npos);
+  auto unnamed = Call(
+      peer, Tool("find_controls", base::DictValue().Set("query", "What is")));
+  ASSERT_TRUE(Items(unnamed)) << unnamed;
+  ASSERT_EQ(Items(unnamed)->size(), 3u);
+  EXPECT_FALSE(Ref(unnamed, "Calculate").empty());
+  for (size_t i = 0; i < 2; ++i) {
+    const auto* context = (*Items(unnamed))[i].GetDict().FindString("context");
+    ASSERT_TRUE(context);
+    EXPECT_EQ(*context, i == 0 ? "What is [field] % of …"
+                               : "What is … % of [field]");
+    const auto* hint = (*Items(preview))[i].GetDict().FindString("context");
+    ASSERT_TRUE(hint);
+    EXPECT_EQ(*hint, *context);
+  }
+  const auto old_ref = Ref(unnamed, "");
+  const auto* second = (*Items(unnamed))[1].GetDict().FindString("ref");
+  ASSERT_TRUE(second);
+  ASSERT_FALSE(find("Calculate").empty());
+  auto use_second = [&] {
+    return Call(peer, Tool("fill_field", base::DictValue()
+                                            .Set("ref", *second)
+                                            .Set("text", "30")));
+  };
+  ASSERT_EQ(use_second().FindBool("ok"), true);
+  EXPECT_EQ(use_second().FindBool("ok"), false);
+  ASSERT_FALSE(old_ref.empty());
+  ASSERT_TRUE(content::ExecJs(task, R"(
+    document.querySelector('td').firstChild.textContent = 'Changed ';
+  )"));
+  EXPECT_EQ(Call(peer, Tool("fill_field", base::DictValue()
+                                            .Set("ref", old_ref)
+                                            .Set("text", "25")))
+                .FindBool("ok"),
+            false);
   ASSERT_TRUE(content::NavigateToURL(
       task, embedded_test_server()->GetURL("localhost", "/model_page.html")));
   EXPECT_EQ(read().FindBool("ok"), false);
@@ -1104,6 +1180,8 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
       runner(), base::FilePath(*record.FindString("endpoint")));
   ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
             true);
+  EXPECT_EQ(Call(peer, Tool("page_preview", base::DictValue())).FindBool("ok"),
+            false);
   EXPECT_EQ(Call(peer, Tool("open_page",
                             base::DictValue().Set(
                                 "url", embedded_test_server()

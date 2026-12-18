@@ -1,8 +1,10 @@
+<img src="personal/branding/dandy-128.png" width="76" alt="">
+
 # Dandy Browser
 
 Dandy is a Chromium browser for Apple Silicon Macs. It gives each project a space in the sidebar and lets Codex or Claude Code browse in a tab of its own. You can keep reading while your assistant looks something up using the sign-in for that space.
 
-**Beta status:** The first Dandy build is signed and notarized. The public download is pending a fresh install test on a second Mac. Updates are manual, and this beta has no production Safe Browsing service configured. [Download and installation](docs/PUBLIC_RELEASE.md) · [Beta limitations](docs/RELEASE_STATUS.md)
+**Beta status:** An earlier Dandy build passed signing and notarization. The current candidate still needs signing, notarization and a fresh install test on another Mac. Updates are manual, and this beta has no production Safe Browsing service configured. [Download and installation](docs/PUBLIC_RELEASE.md) · [Beta limitations](docs/RELEASE_STATUS.md)
 
 ## A window for work and personal browsing
 
@@ -16,7 +18,7 @@ Dandy is a Chromium browser for Apple Silicon Macs. It gives each project a spac
 2. Under **Page actions**, select **Browse in assistant tabs**. Click **Connect** beside your locally installed **Codex** or **Claude Code**.
 3. Start a new chat and ask: **“Open the Python tutorial at https://docs.python.org/3/tutorial/ and tell me which chapter covers errors and exceptions.”** Leave Dandy running with that space selected. You can keep using your current tab.
 
-The browser includes a local Model Context Protocol (MCP) server. It exposes headings, table rows and accessible controls so the assistant can find a button by name, enter a search term or read a result. Assistant tabs use the paired profile’s sign-ins. For a question about the page you already have open, you can grant read-only access instead. Access expires after seven days and can be revoked immediately in Settings. [Setup and permissions](docs/MODEL_CLIENT_SETUP.md) · [Results and misses across 20 websites](docs/WEBSITE_AGENT_BENCHMARK.md)
+The browser includes a local Model Context Protocol (MCP) server. It exposes headings, table rows and accessible controls so the assistant can find a button by name, enter a search term or read a result. Assistant tabs use the paired profile’s sign-ins. For a question about the page you already have open, you can grant read-only access instead. Access expires after seven days and can be revoked immediately in Settings. [Setup and permissions](docs/MODEL_CLIENT_SETUP.md) · [Results and misses across 20 websites](docs/WEBSITE_AGENT_BENCHMARK.md) · [Signed-in agent comparison](docs/SIGNED_IN_COMPARISON.md)
 
 ## Build and contribute
 

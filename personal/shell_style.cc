@@ -39,39 +39,43 @@ void SetShellCollapsed(views::View* browser_view, bool collapsed) {
   browser_view->InvalidateLayout();
 }
 ShellPalette Palette(BrowserWindowInterface* browser, bool dark) {
-  std::string theme =
-      WorkspaceController::Get().SpaceForBrowser(browser).theme;
-  if (theme.empty())
-    theme = browser->GetProfile()->GetPath().BaseName().value() == "Default"
-                ? "lavender"
-                : "mint";
+  const auto& theme = WorkspaceController::Get().SpaceForBrowser(browser).theme;
+  // The native toolbar follows system appearance. Keep a separate mint
+  // default for other profiles, even when a user renames their Space.
+  if (theme.empty() &&
+      browser->GetProfile()->GetPath().BaseName().value() == "Default") {
+    return dark ? ShellPalette{0xff10231f, 0xffeefff9, 0xffb6d8cd,
+                               0xff26584b, 0xff1b3932, 0xffffd36a}
+                : ShellPalette{0xffe1eee7, 0xff102d26, 0xff3b5e54,
+                               0xfffbfffc, 0xffccdfd5, 0xff12634e};
+  }
   if (theme == "sky")
-    return dark ? ShellPalette{0xff263445, 0xffe5edf8, 0xffaec0d3,
+    return dark ? ShellPalette{0xff263445, 0xffe5edf8, 0xffc1d5ea,
                                0xff3b5069, 0xff31445b}
-                : ShellPalette{0xffdeebf8, 0xff243a50, 0xff536c84,
+                : ShellPalette{0xffdeebf8, 0xff243a50, 0xff435d76,
                                0xfff5f9fd, 0xffcbdff2};
   if (theme == "rose")
-    return dark ? ShellPalette{0xff3b2932, 0xfff9e8ef, 0xffd1abbc,
+    return dark ? ShellPalette{0xff3b2932, 0xfff9e8ef, 0xffebc2d4,
                                0xff59414c, 0xff4c3540}
-                : ShellPalette{0xfff5e1e8, 0xff4b2c3b, 0xff80566a,
+                : ShellPalette{0xfff5e1e8, 0xff4b2c3b, 0xff714459,
                                0xfffdf7f9, 0xffead0db};
   if (theme == "sand")
-    return dark ? ShellPalette{0xff3a3429, 0xfff2ead8, 0xffc6b899,
+    return dark ? ShellPalette{0xff3a3429, 0xfff2ead8, 0xffe1d2b0,
                                0xff554c39, 0xff494231}
-                : ShellPalette{0xfff1ead8, 0xff473a27, 0xff796c55,
+                : ShellPalette{0xfff1ead8, 0xff473a27, 0xff67583f,
                                0xfffcf9ef, 0xffe7dcc1};
   if (dark) {
     return theme == "lavender"
-               ? ShellPalette{0xff292638, 0xffece7fa, 0xffb7afca,
-                              0xff464055, 0xff383246}
-               : ShellPalette{0xff20352e, 0xffe2f3e9, 0xffa7c4b6,
-                              0xff395448, 0xff2e463b};
+               ? ShellPalette{0xff25233b, 0xfff5f2ff, 0xffcec8f2,
+                              0xff49416a, 0xff353054}
+               : ShellPalette{0xff142f2b, 0xffeefff9, 0xffbce5d8,
+                              0xff28574b, 0xff1c4239};
   }
   return theme == "lavender"
-             ? ShellPalette{0xffe9e5f7, 0xff28213e, 0xff6a6179,
-                            0xfff8f6fc, 0xffddd7ed}
-             : ShellPalette{0xffd6efdf, 0xff203c30, 0xff4d6b59,
-                            0xfff3faf5, 0xffc6e4d0};
+             ? ShellPalette{0xffe6e3ff, 0xff261e51, 0xff564d80,
+                            0xfffdfcff, 0xffd5cff9}
+             : ShellPalette{0xffcdf3e3, 0xff103e35, 0xff376355,
+                            0xfff8fffc, 0xffb9e6d3};
 }
 
 ShellToolbarLayout::ShellToolbarLayout(views::View* browser_view,

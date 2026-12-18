@@ -65,6 +65,8 @@ class FixtureSocket:
                         message = json.loads(line)
                         self.messages.append(message)
                         reply = self.handler(message)
+                        if reply == b"":
+                            return
                         connection.sendall(reply if isinstance(reply, bytes) else json.dumps(reply).encode() + b"\n")
         except OSError as error:
             if not self.stopping.is_set():
@@ -111,6 +113,258 @@ class ModelBridgeAdapterTest(unittest.TestCase):
     def publish(self, pair_dir, endpoint, lifetime=600):
         record = {"expires": time.time() + lifetime, "endpoint": str(endpoint), "token": "fixture-approval"}
         bridge.atomic_write(pair_dir / "connection.json", json.dumps(record).encode())
+
+    def workflow(self, handler, fixture=None):
+        client, pair = fixture or self.install_fixture()
+        def respond(message):
+            if message["method"] == "hello":
+                return {"ok": True, "data": {"protocol": 1}}
+            if message["method"] == "open_page":
+                return {"ok": True, "data": {"origin": "https://example.org", "status": "ready"}}
+            return handler(message)
+        host = self.fixture(respond)
+        self.publish(pair, host.path)
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        self.addCleanup(connection.close)
+        adapter = bridge.Adapter(connection, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+
+        def call(method, **args):
+            reply = adapter.handle(request(2, "tools/call", {"name": method, "arguments": args}))
+            self.assertIn("result", reply)
+            result = reply["result"]
+            if result["isError"]:
+                raise bridge.BridgeError(result["content"][0]["text"])
+            return result["structuredContent"]["result"]
+        return host, call
+
+    def test_checklist_distinguishes_unopened_and_missing_evidence(self):
+        def handler(m):
+            if m["method"] == "activate_control":
+                return {"ok": True, "data": {"status": "dispatched"}}
+            return {"ok": True, "data": {"origin": "https://example.org",
+                    "items": [] if m["params"]["query"] == "empty" else [{"text": "found"}]}}
+        host, call = self.workflow(handler)
+        page = {"url": "https://example.org", "preview": False}
+        opened = call("open_page", **page, plan=["docs", "form", "wait"], task="docs")
+        self.assertEqual(opened["progress"], {"unopened": ["form", "wait"], "needs_read": ["docs"]})
+        self.assertEqual(host.messages[-1]["params"], {"url": page["url"]})
+        self.assertEqual(call("read_section", query="empty")["progress"], opened["progress"])
+        self.assertEqual(call("read_section", query="found")["progress"]["needs_read"], [])
+        call("open_page", **page, task="form")
+        call("read_section", query="before")
+        clicked = call("activate_control", ref="x" * 36)
+        self.assertEqual(clicked["progress"], {"unopened": ["wait"], "needs_read": ["form"]})
+        self.assertEqual(call("read_section", query="after")["progress"]["unopened"], ["wait"])
+        with self.assertRaises(bridge.BridgeError):
+            call("open_page", **page, task="unknown")
+        self.assertEqual(host.messages[-1]["method"], "read_section")
+
+    def test_disconnect_drops_plan_and_does_not_retry_wait_on_new_peer(self):
+        fixture = self.install_fixture()
+        host, call = self.workflow(lambda _: b"", fixture)
+        page = {"url": "https://example.org", "preview": False}
+        call("open_page", **page, task="one", plan=["one", "two"])
+        with self.assertRaises(bridge.BridgeError):
+            call("read_section", query="ready", wait_ms=1000)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "read_section"])
+        replacement = self.fixture(host.handler)
+        self.publish(fixture[1], replacement.path)
+        with self.assertRaises(bridge.BridgeError):
+            call("open_page", **page, task="two")
+        self.assertNotIn("progress", call("open_page", **page))
+
+    def test_wait_stops_on_stale_refs_and_denials(self):
+        for error in ("Stale reference. Inspect the page again.", "Page access expired."):
+            host, call = self.workflow(lambda _: {"ok": False, "error": error})
+            call("open_page", url="https://example.org", preview=False)
+            with self.assertRaises(bridge.BridgeError):
+                call("read_section", query="ready", wait_ms=1000)
+            self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "read_section"])
+
+    def test_dispatch_once_then_wait_for_fresh_text(self):
+        replies = iter([{"ok": True, "data": {"status": "dispatched"}},
+                        {"ok": False, "error": "Assistant tab is navigating."},
+                        {"ok": True, "data": {"origin": "https://example.org", "items": []}},
+                        {"ok": True, "data": {"origin": "https://example.org", "items": [{"text": "Done"}]}}])
+        host, call = self.workflow(lambda _: next(replies))
+        call("open_page", url="https://example.org", preview=False)
+        data = call("activate_control", ref="x" * 36, read_after="Done", wait_ms=2000)
+        self.assertEqual(data["observation"]["items"], [{"text": "Done"}])
+        self.assertEqual([m["method"] for m in host.messages[2:]], ["activate_control"] + ["read_section"] * 3)
+        self.assertEqual(host.messages[2]["params"], {"ref": "x" * 36})
+        self.assertTrue(all(m["params"] == {"query": "Done"} for m in host.messages[3:]))
+
+    def test_followup_does_not_replay_or_cross_origin(self):
+        for reply in (b"", {"ok": False, "error": "Revoked"},
+                      {"ok": True, "data": {"origin": "https://other.example", "items": [{"text": "private"}]}}):
+            def handler(m):
+                return {"ok": True, "data": {"status": "dispatched"}} if m["method"] == "fill_field" else reply
+            host, call = self.workflow(handler)
+            call("open_page", url="https://example.org", preview=False)
+            data = call("fill_field", ref="x" * 36, text="example", read_after="Done")
+            self.assertEqual(data, {"status": "dispatched", "observation": "unavailable"})
+            self.assertEqual(len(host.messages), 4)
+
+    def test_open_with_find_replaces_preview_and_retains_pagination(self):
+        hit = {"origin": "https://example.org", "items": [{"ref": "r"}],
+               "next_offset": 41, "scan_limited": False}
+        host, call = self.workflow(lambda m: {"ok": True, "data": hit})
+        data = call("open_page", url=hit["origin"], find="Search")
+        self.assertEqual(data["controls"], hit["items"])
+        self.assertEqual(data["next_offset"], 41)
+        self.assertNotIn("excerpt", data)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "find_controls"])
+        self.assertEqual(host.messages[-1]["params"], {"query": "Search"})
+        hit["origin"] = "https://other.example.org"
+        data = call("open_page", url="https://example.org", find="Search")
+        self.assertEqual(data["preview"], "unavailable")
+        self.assertNotIn("controls", data)
+
+    def test_open_find_retries_empty_results_on_same_peer_without_reopening(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        hit = {**empty, "items": [{"ref": "fresh"}], "next_offset": 31}
+        replies = iter([empty, empty, hit])
+        host, call = self.workflow(lambda _: {"ok": True, "data": next(replies)})
+        with mock.patch.object(bridge.time, "sleep") as pause:
+            result = call("open_page", url=origin, find="Directory")
+        self.assertEqual(result, {"origin": origin, "status": "ready", "controls": hit["items"],
+                                  "scan_limited": False, "next_offset": 31})
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page"] + ["find_controls"] * 3)
+        self.assertTrue(all(m["params"] == {"query": "Directory"} for m in host.messages[2:]))
+        self.assertEqual(pause.call_count, 2)
+
+    def test_open_find_discards_changing_document_and_revalidates_origin(self):
+        origin = "https://example.org"
+        changed = {"ok": False, "error": "Page changed during inspection."}
+        for site in (origin, "https://other.example"):
+            hit = {"origin": site, "items": [{"ref": "new"}], "scan_limited": False}
+            replies = iter([changed, {"ok": True, "data": hit}])
+            host, call = self.workflow(lambda _: next(replies))
+            with mock.patch.object(bridge.time, "sleep") as pause:
+                result = call("open_page", url=origin, find="Product")
+            pause.assert_called_once()
+            self.assertEqual([m["method"] for m in host.messages],
+                             ["hello", "open_page", "find_controls", "find_controls"])
+            if site == origin:
+                self.assertEqual(result["controls"], hit["items"])
+            else:
+                self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
+
+    def test_open_find_never_returns_an_earlier_empty_result_after_navigation(self):
+        origin = "https://example.org"
+        replies = iter([{"ok": True, "data": {"origin": origin, "items": [], "scan_limited": False}},
+                        *[{"ok": False, "error": "Page changed during inspection."}] * 3])
+        host, call = self.workflow(lambda _: next(replies))
+        with mock.patch.object(bridge.time, "sleep"):
+            result = call("open_page", url=origin, find="Menu")
+        self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
+        self.assertEqual(len(host.messages), 6)
+
+    def test_open_find_budget_and_immediate_results(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        for data, waits in [(empty, 3), ({**empty, "items": [{"ref": "ready"}]}, 0),
+                            ({**empty, "scan_limited": True}, 0), ({**empty, "next_offset": 42}, 0)]:
+            host, call = self.workflow(lambda _: {"ok": True, "data": data})
+            with mock.patch.object(bridge.time, "sleep") as pause:
+                result = call("open_page", url=origin, find="Menu")
+            self.assertEqual(result["controls"], data["items"])
+            self.assertEqual(pause.call_count, waits)
+            self.assertLessEqual(sum(c.args[0] for c in pause.call_args_list), 0.86)
+            self.assertEqual(len(host.messages), 3 + waits)
+
+    def test_ordinary_preview_and_explicit_search_do_not_poll(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "excerpt": [], "items": [], "scan_limited": False}
+        host, call = self.workflow(lambda _: {"ok": True, "data": empty})
+        with mock.patch.object(bridge.time, "sleep") as pause:
+            self.assertEqual(call("open_page", url=origin)["controls"], [])
+            self.assertEqual(call("find_controls", query="Missing")["items"], [])
+        pause.assert_not_called()
+        self.assertEqual([m["method"] for m in host.messages],
+                         ["hello", "open_page", "page_preview", "find_controls"])
+
+    def test_open_find_stops_at_pairing_change_or_denial(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        for failure in (b"", {"ok": False, "error": "Revoked"},
+                        {"ok": True, "data": {**empty, "origin": "https://elsewhere.invalid"}},
+                        {"ok": True, "data": {"items": []}}):
+            replies = iter([{"ok": True, "data": empty}, failure])
+            host, call = self.workflow(lambda _: next(replies))
+            with mock.patch.object(bridge.time, "sleep"):
+                result = call("open_page", url=origin, find="Menu")
+            self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
+            self.assertEqual(len(host.messages), 4)
+        client, pair = self.install_fixture()
+        host, call = self.workflow(lambda _: {"ok": True, "data": empty}, (client, pair))
+        def rebind(_):
+            bridge.atomic_write(client / "binding", str(pair.parent / "other").encode())
+        with mock.patch.object(bridge.time, "sleep", side_effect=rebind):
+            self.assertEqual(call("open_page", url=origin, find="Menu")["preview"], "unavailable")
+        self.assertEqual(len(host.messages), 3)
+
+    def test_workflow_rejects_unsafe_arguments(self):
+        for method, args in [
+                ("read_section", {"ref": "x" * 36, "wait_ms": 100}),
+                ("read_section", {"query": "ok", "wait_ms": True}),
+                ("read_section", {"query": "ok", "wait_ms": 8001}),
+                ("activate_control", {"ref": "x" * 36, "wait_ms": 10}),
+                ("activate_control", {"ref": "x" * 36, "read_after": " "}),
+                ("open_page", {"url": "https://x", "find": " "}),
+                ("open_page", {"url": "https://x", "find": "a", "preview": False}),
+                ("open_page", {"url": "https://x", "plan": ["a", {}], "task": "a"}),
+                ("open_page", {"url": "https://x", "plan": ["a", "a"], "task": "a"}),
+                ("open_page", {"url": "https://x", "plan": ["a", "b"]})]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                bridge.validate_arguments(method, args)
+
+    def test_open_preview_stays_on_one_connection_and_can_be_disabled(self):
+        client, pair = self.install_fixture()
+        ready = {"origin": "https://example.org", "status": "ready"}
+        preview = {"origin": ready["origin"], "items": [{"ref": "example"}],
+                   "excerpt": ["Today"], "scan_limited": False}
+        def reply(message):
+            return {"ok": True, "data": preview if message["method"] == "page_preview" else ready}
+        host = self.fixture(reply)
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        self.addCleanup(connection.close)
+        self.publish(pair, host.path)
+        self.assertEqual(connection.call("open_page", {"url": ready["origin"]})["controls"], preview["items"])
+        self.assertEqual(connection.call("open_page", {"url": ready["origin"], "preview": False}), ready)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "page_preview", "open_page"])
+        self.assertEqual(host.messages[-1]["params"], {"url": ready["origin"]})
+        with self.assertRaises(ValueError):
+            bridge.validate_arguments("open_page", {"url": ready["origin"], "preview": "false"})
+
+    def test_preview_failure_never_replays_navigation_or_returns_another_origin(self):
+        ready = {"origin": "https://example.org", "status": "ready"}
+        for result in (bridge.Disconnected("lost"), {"origin": "https://elsewhere.invalid"},
+                       None, {"origin": ready["origin"]}, {"origin": ready["origin"],
+                       "excerpt": [], "items": "invalid", "scan_limited": False}):
+            client, pair = self.install_fixture()
+            connection = bridge.BrowserConnection(None, "codex", client / "binding")
+            connection.paired_directory = pair
+            with mock.patch.object(connection, "connect"), mock.patch.object(
+                    connection, "_request", side_effect=[ready, result]) as calls:
+                self.assertEqual(connection.call("open_page", {"url": ready["origin"]}),
+                                 {**ready, "preview": "unavailable"})
+                self.assertEqual(calls.call_count, 2)
+
+    def test_rebinding_after_open_skips_preview(self):
+        client, pair = self.install_fixture()
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        connection.paired_directory = pair
+        ready = {"origin": "https://example.org", "status": "ready"}
+        with mock.patch.object(connection, "connect"), mock.patch.object(
+                connection, "_request", return_value=ready) as request, mock.patch.object(
+                bridge, "private_read", return_value=str(pair.parent / "other")):
+            self.assertEqual(connection.call("open_page", {"url": ready["origin"]}),
+                             {**ready, "preview": "unavailable"})
+            request.assert_called_once_with("open_page", {"url": ready["origin"]})
 
     def test_installed_host_stdio_and_expiry(self):
         def reply(message):
@@ -296,6 +550,16 @@ class ModelBridgeAdapterTest(unittest.TestCase):
             request(5, "tools/call", {"name": "navigate", "arguments": {"url": "https://fixture.invalid"}})]
         replies = self.run_adapter("/private/tmp/does-not-exist/bridge.sock", messages)
         self.assertEqual([r["error"]["code"] for r in replies[1:]], [-32602] * 4)
+
+    def test_missing_section_selector_gives_safe_guidance_before_connecting(self):
+        adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+        for args in ({}, {"offset": 1}):
+            reply = adapter.handle(request(2, "tools/call", {"name": "read_section", "arguments": args}))
+            self.assertEqual(reply["error"]["code"], -32602)
+            self.assertIn("query", reply["error"]["message"])
+            self.assertIn("ref from outline_page", reply["error"]["message"])
 
     def test_website_and_tab_arguments(self):
         for method, args in [

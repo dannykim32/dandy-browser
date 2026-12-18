@@ -2,7 +2,7 @@
 
 Dandy is an experimental browser for Apple Silicon Macs. Work and personal spaces have separate sign-ins, and a paired assistant can browse in its own tabs when you enable that access.
 
-**Beta availability.** The first Apple Silicon build is signed and notarized. A fresh Finder install on a second Mac is still pending. Signed builds and their SHA-256 checksums will appear in [Dandy Browser releases](https://github.com/dannykim32/dandy-browser/releases). Developers can [build Dandy from source](BUILD.md) today.
+**Beta availability.** An earlier Apple Silicon build passed signing and notarization. The current candidate still needs signing, notarization and a fresh Finder install on another Mac. Signed builds and their SHA-256 checksums will appear in [Dandy Browser releases](https://github.com/dannykim32/dandy-browser/releases). Developers can [build Dandy from source](BUILD.md) today.
 
 ## Installing the beta when it is available
 

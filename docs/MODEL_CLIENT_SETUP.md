@@ -19,9 +19,20 @@ Pairing lasts seven days from the time you click Connect. You can quit and reope
 
 Each `open_page` request opens a new temporary tab through Chromium and waits for the main document. New tabs use the paired profile’s existing sign-ins. Reads, clicks and field entry in this mode act on the last tab opened by that chat’s connection. You can use other tabs in the same space while it works. The tabs remain available in the sidebar afterward. Another chat starts with no task tab. After a disconnect or browser restart, the assistant can open a new one under the same unexpired pairing.
 
+By default, the installed connector attaches a short excerpt and up to six actionable controls to the opening result. Dandy prefers the first main landmark. The excerpt contains at most 20 text fragments and 1,024 bytes of text. The model can use those references immediately. This is a partial view even when the scan fits. For an intentional open without a read, use `preview: false`. On a slow or changing page, the preview may be unavailable. Use a page read or control search instead of opening a duplicate tab. Any text or labels from the page are untrusted.
+
 The assistant can find accessible controls by name, fill ordinary single-line text and search inputs, click a search button, and read the results. For example, give it a travel site, dates and two airports and ask it to report options. A button click can submit information or make changes with your account. Supply nonsecret search terms. Date widgets, autocomplete menus, CAPTCHAs, third-party sign-in and airline-specific flows can require manual interaction. If a tab leaves the origin originally opened, the assistant must explicitly open the intended new destination to continue. Closing the task tab or moving it to another space ends its use by that connection.
 
 Existing pairings keep their original access. To enable assistant tabs on an existing pairing, **Revoke**, choose **Browse in assistant tabs**, and **Connect** again.
+
+### Shorter assistant-tab workflows
+
+These optional arguments are for the installed connector. The assistant chooses them from the tool descriptions. No terminal commands are needed.
+
+- To find a known control on arrival, pass `find` to `open_page`. It replaces the general preview with matching controls. If the page changes during the search or a complete scan finds nothing, the connector retries the search up to three times, waiting 150, 300 and 400 ms between attempts. A match, a partial scan or a page of results with a continuation ends the search immediately. It never reopens the page. Continue with `find_controls` using the same query and any returned `next_offset`. Omit `find` when using `preview: false`.
+- Look for `context` on unnamed fields and nearby buttons. For example, `What is [field] % of …` marks the first field. These hints use nearby static labels and omit field values. Reuse other unchanged controls from the search after filling a field. Search again after a click, navigation or stale reference.
+- Pass `read_after` to `fill_field` or `activate_control` with a short phrase expected to appear only after the change. The connector dispatches the action once and looks for matching text. The default polling budget is 1,500 ms. Set `wait_ms` from 0 to 8,000 to change that polling budget. You can also pass `wait_ms` with just a `query` to `read_section`. A match can include text that was already there. Verify the result in context. If the observation is unavailable, inspect the page before deciding whether to act again.
+- For a batch, pass `plan` with 2–16 distinct short, nonsecret labels and the first `task` label on the first open. Include the corresponding `task` on later opens. The connector reports `unopened` and `needs_read` for this connection. A nonempty excerpt or matching read counts as evidence of a read. Clicking or filling calls for another read. Empty lists do not prove the answers are correct. A new plan or a disconnected browser clears the previous checklist.
 
 ## One-time access
 
@@ -90,12 +101,12 @@ claude --restricted --tools '' --strict-mcp-config \
 
 | Operation | What the model receives or can do | Browser permission |
 |---|---|---|
-| `open_page` | Open an HTTP(S) URL in a fresh background tab in the paired space. | Browse in assistant tabs |
+| `open_page` | Open a background tab in the paired space with a general preview or targeted control search. | Browse in assistant tabs |
 | `fill_field` | Set an ordinary text or search input by a fresh control reference. | Browse in assistant tabs |
 | `outline_page` | Headings, landmarks, forms and tables with references. Optional name filter. | Selected page or site interaction |
-| `find_controls` | Labeled links, buttons and fields, including role, region and available state. A link to another origin can include its destination origin. | Selected page or site interaction |
+| `find_controls` | Links, buttons and fields with role, region and available state. Assistant tabs may include nearby form context. A link to another origin can include its destination origin. | Selected page or site interaction |
 | `read_section` | A query alone searches text and table rows across the page. A section reference restricts the read to that section. | Selected page or site interaction |
-| `activate_control` | Dispatch the default action on a link or button returned by the latest control search. | Site interaction |
+| `activate_control` | Dispatch the default action on a link or button using a valid reference. | Site interaction |
 | `list_tabs`, `activate_tab` | List and select a live tab in the approved space. Switching uses a fresh reference from the list. | List and switch between open tabs |
 | `get_space`, `list_tabs`, `list_folders` | Space identity, tabs including saved tabs, and folder hierarchy. | Tabs and folders |
 | `search_bookmarks` | Matching bookmarks in the account group backing the space. | Search this account’s bookmarks |

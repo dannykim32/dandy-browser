@@ -84,6 +84,7 @@
 #include "ui/base/window_open_disposition.h"
 #include "ui/compositor/compositor.h"
 #include "ui/compositor/layer_tree_owner.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/checkbox.h"
 #include "ui/views/controls/button/label_button.h"
@@ -92,6 +93,7 @@
 #include "ui/views/drag_controller.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/test/button_test_api.h"
+#include "ui/views/view_tracker.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/any_widget_observer.h"
 #include "ui/views/widget/widget.h"
@@ -1387,6 +1389,27 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
       base::test::RunUntil([&] { return VisibleSpace() == browser(); }));
 }
 
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SidebarPaletteContrast) {
+  auto& controller = WorkspaceController::Get();
+  for (const auto* theme : {"", "lavender", "mint", "sky", "rose", "sand"}) {
+    SCOPED_TRACE(theme);
+    controller.SetTheme(browser(), theme);
+    ASSERT_EQ(controller.SpaceForBrowser(browser()).theme, theme);
+    for (bool dark : {false, true}) {
+      SCOPED_TRACE(dark);
+      const auto palette = Palette(browser(), dark);
+      for (auto background :
+           {palette.surface, palette.hover, palette.selected}) {
+        EXPECT_GE(color_utils::GetContrastRatio(palette.ink, background), 4.5f);
+        EXPECT_GE(color_utils::GetContrastRatio(palette.muted, background),
+                  4.5f);
+        EXPECT_GE(color_utils::GetContrastRatio(palette.accent, background),
+                  3.0f);
+      }
+    }
+  }
+}
+
 // Exercise the setup users actually see, including the default isolation and
 // explicit opt-in to shared logins. Dock positions must remain stable.
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NamedSpaceSetupAndAccountChoice) {
@@ -1432,9 +1455,18 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NamedSpaceSetupAndAccountChoice) {
   view = BrowserView::GetBrowserViewForBrowser(work);
   view->DeprecatedLayoutImmediately();
   ASSERT_TRUE(NamedView(view, u"Work profile"));
-  ASSERT_TRUE(
-      base::test::RunUntil([&] { return NamedView(view, u"New space"); }));
-  ASSERT_TRUE(NamedView(view, u"New space")->HandleAccessibleAction(activate));
+  for (bool dark : {false, true}) {
+    EXPECT_NE(Palette(personal, dark).surface, Palette(work, dark).surface);
+  }
+  views::ViewTracker add_space(NamedView(view, u"New space"));
+  ASSERT_TRUE(add_space.view());
+  // A pending refresh must not replace the control between layout and click.
+  controller.SetIcon(work, "work");
+  base::RunLoop().RunUntilIdle();
+  ASSERT_EQ(add_space.view(), NamedView(view, u"New space"));
+  ASSERT_TRUE(add_space.view());
+  ASSERT_FALSE(add_space.view()->GetLocalBounds().IsEmpty());
+  ASSERT_TRUE(add_space.view()->HandleAccessibleAction(activate));
   ASSERT_TRUE(
       base::test::RunUntil([&] { return NamedView(view, u"Space name"); }));
   field = views::AsViewClass<views::Textfield>(NamedView(view, u"Space name"));

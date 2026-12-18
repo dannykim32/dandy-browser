@@ -226,6 +226,34 @@ class CheckoutTests(unittest.TestCase):
         self.assertEqual((self.src / "requested-targets").read_text().splitlines(),
                          ["-C", checkout.out, "-j", "4", "chrome", "chrome/installer/mac"])
 
+    def test_release_checks_both_icon_formats_and_both_alert_helpers(self):
+        output = self.src / self.checkout.out
+        generated = output / "gen/chrome/dandy"
+        app = output / "Dandy.app"
+        helpers = app / "Contents/Frameworks/Dandy Framework.framework/Helpers"
+        destinations = [app, helpers / "Dandy Helper (Alerts).app",
+                        helpers / "Dandy Helper (Aperitif Alerts).app"]
+        generated.mkdir(parents=True)
+        for bundle in destinations:
+            (bundle / "Contents/Resources").mkdir(parents=True)
+        info = app / "Contents/Info.plist"
+        info.write_bytes(plistlib.dumps({"CFBundleIconFile": "app.icns", "CFBundleIconName": "AppIcon"}))
+        for name in ("app.icns", "Assets.car"):
+            (generated / name).write_bytes(name.encode())
+            for bundle in destinations:
+                (bundle / "Contents/Resources" / name).write_bytes(name.encode())
+        self.checkout.verify_artwork(app)
+        for bundle in destinations:
+            for name in ("app.icns", "Assets.car"):
+                asset = bundle / "Contents/Resources" / name
+                asset.write_bytes(b"old artwork")
+                with self.assertRaisesRegex(chromium.SetupError, "stale Dandy artwork"):
+                    self.checkout.verify_artwork(app)
+                asset.write_bytes(name.encode())
+        info.write_bytes(plistlib.dumps({"CFBundleIconFile": "app.icns"}))
+        with self.assertRaisesRegex(chromium.SetupError, "icon configuration"):
+            self.checkout.verify_artwork(app)
+
     def test_distribution_never_uses_development_bundle_or_configuration_stamp(self):
         (self.root / "config/mac-arm64-distribution.gn").write_text('is_component_build = false\n')
         distribution = chromium.Checkout(self.root, self.root / ".chromium", "distribution")

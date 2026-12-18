@@ -19,34 +19,58 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>New tab</title><link rel="stylesheet" href="personal-start.css"></head>
-<body><main><h1>New tab</h1>
-<p>Search or enter an address in the sidebar.</p>
-<div class="shortcuts"><span><kbd>⌘ L</kbd> Address</span>
-<span><kbd>⇧⌘ A</kbd> Find an open tab</span></div>
+<body><main>
+<h1 class="visually-hidden">New tab</h1>
+<div class="mark" aria-hidden="true">
+<svg viewBox="0 0 120 96" aria-hidden="true" fill="none" stroke="currentColor"
+     stroke-width="1.7" stroke-linecap="round">
+  <defs>
+    <path id="seed" d="M0 0v-23m-5-4q5 8 10 0m-5 4v-7"/>
+  </defs>
+  <path d="M39 91Q55 66 43 48" stroke-width="2.5"/>
+  <circle cx="43" cy="48" r="21" fill="#ffca42" stroke="none"/>
+  <g transform="translate(43 48)">
+    <use href="#seed"/><use href="#seed" transform="rotate(24)"/>
+    <use href="#seed" transform="rotate(96)"/><use href="#seed" transform="rotate(120)"/>
+    <use href="#seed" transform="rotate(144)"/><use href="#seed" transform="rotate(168)"/>
+    <use href="#seed" transform="rotate(192)"/><use href="#seed" transform="rotate(216)"/>
+    <use href="#seed" transform="rotate(240)"/><use href="#seed" transform="rotate(264)"/>
+    <use href="#seed" transform="rotate(288)"/><use href="#seed" transform="rotate(312)"/>
+    <use href="#seed" transform="rotate(336)"/>
+    <circle r="4" fill="currentColor"/>
+  </g>
+  <use href="#seed" transform="translate(64 34) rotate(52) scale(.85)"/>
+  <use href="#seed" transform="translate(82 42) rotate(77) scale(.7)"/>
+  <use href="#seed" transform="translate(92 20) rotate(32) scale(.58)"/>
+</svg>
+<span>Dandy</span></div>
+<ul>
+  <li><span>Open the command bar</span><kbd>⌘ T</kbd></li>
+  <li><span>Search or enter an address</span><kbd>⌘ L</kbd></li>
+  <li><span>Find an open tab</span><kbd>⇧ ⌘ A</kbd></li>
+</ul>
 </main></body></html>)HTML";
 
 constexpr std::string_view kCss = R"CSS(:root {
-  color-scheme: light dark;
-  --paper: #fcfbfe; --ink: #51485f; --muted: #6a6179;
-  --tint: #e9e5f7; --key: #eeebf5;
+  color-scheme: dark;
+  --paper: #142a26; --ink: #eefff9; --muted: #bce5d8;
   font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center;
-  background: radial-gradient(ellipse at 50% 42%, var(--tint), transparent 66%), var(--paper);
-  color: var(--ink); }
-main { text-align: center; padding: 32px; transform: translateY(-5vh); }
-h1 { margin: 0 0 12px; font-size: 26px; line-height: 1.25; font-weight: 500; letter-spacing: -.5px; }
-p { margin: 0; max-width: 30em; color: var(--muted); font-size: 14px; line-height: 1.6; }
-.shortcuts { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap;
-  margin-top: 22px; color: var(--muted); font-size: 12px; }
-kbd { display: inline-block; margin-right: 5px; padding: 5px 9px; border-radius: 6px;
-  background: var(--key); color: var(--muted); font-family: inherit;
-  font-size: 12px; line-height: 1.4; }
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #211f28; --ink: #e8e1f1; --muted: #b2a9bf;
-    --tint: #302b3e; --key: #36303f; }
-}
+  background: var(--paper); color: var(--ink); }
+main { width: min(330px, 100%); padding: 20px 16px max(20px, 10vh); }
+.visually-hidden { position: absolute; width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%); }
+.mark { margin: 0 0 32px; display: flex; align-items: center; justify-content: center;
+  font: 500 clamp(36px, 13vw, 58px)/1.15 ui-serif, Georgia, serif;
+  letter-spacing: -.055em; }
+svg { width: 1.65em; margin-right: -.04em; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+li + li { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+kbd { color: var(--ink); font: 500 13px/1.4 system-ui, sans-serif; white-space: nowrap; }
 )CSS";
 
 std::string_view ResourcePath(const std::string& path) {
@@ -57,7 +81,6 @@ std::string_view ResourcePath(const std::string& path) {
 void ConfigureStartPage(Profile* profile, content::WebUIDataSource* source) {
   if (!profile->IsRegularProfile())
     return;
-  const bool personal = profile->GetPath().BaseName().value() == "Default";
   source->SetRequestFilter(
       base::BindRepeating([](const std::string& path) {
         const auto resource = ResourcePath(path);
@@ -66,21 +89,13 @@ void ConfigureStartPage(Profile* profile, content::WebUIDataSource* source) {
                resource == "personal-start.css";
       }),
       base::BindRepeating(
-          [](bool personal, const std::string& path,
+          [](const std::string& path,
              content::WebUIDataSource::GotDataCallback callback) {
             std::string body(
                 ResourcePath(path) == "personal-start.css" ? kCss : kHtml);
-            if (!personal && ResourcePath(path) == "personal-start.css") {
-              body +=
-                  R"CSS(:root { --paper: #fbfdfb; --ink: #365344; --muted: #4d6b59;
-                --tint: #e0f0e5; --key: #e6efe9; }
-                @media (prefers-color-scheme: dark) { :root { --paper: #1c2923;
-                --ink: #deeee4; --muted: #acc4b6; --tint: #273c31; --key: #30483a; } })CSS";
-            }
             std::move(callback).Run(
                 base::MakeRefCounted<base::RefCountedString>(std::move(body)));
-          },
-          personal));
+          }));
   // The start page is static. Keep Chromium's existing owner/routing and
   // tighten its policy rather than adding script, remote content or messages.
   using Directive = network::mojom::CSPDirectiveName;

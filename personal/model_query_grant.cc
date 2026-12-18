@@ -183,7 +183,8 @@ void ModelQueryGrant::RunPageTool(BrowserWindowInterface* browser,
                                   PageToolReply callback) {
   if (!AllowsPageTools(browser) ||
       (method == "activate_control" && !access_.interact_site) ||
-      (method == "fill_field" && (!task_tab_ || !access_.interact_site))) {
+      ((method == "fill_field" || method == "page_preview") &&
+       (!task_tab_ || !access_.interact_site))) {
     std::move(callback).Run(
         std::nullopt,
         "Page access expired or the requested capability was not approved.");
@@ -198,6 +199,18 @@ void ModelQueryGrant::RunPageTool(BrowserWindowInterface* browser,
              content::WeakDocumentPtr document, uint64_t generation,
              std::string method, base::DictValue args, PageToolReply callback,
              ui::AXTreeUpdate snapshot) {
+            // A navigation can start after the request passed the pairing
+            // check but before the renderer returned its snapshot.
+            if (grant && browser && grant->task_tab_ &&
+                method == "read_section" && !args.contains("ref") &&
+                grant->Allows(browser.get())) {
+              auto* task = grant->PageTarget(browser.get());
+              if (task && task->GetController().GetPendingEntry()) {
+                std::move(callback).Run(std::nullopt,
+                                        "Assistant tab is navigating.");
+                return;
+              }
+            }
             if (!grant || !browser || !grant->AllowsPageTools(browser.get())) {
               std::move(callback).Run(std::nullopt, "Page access expired.");
               return;

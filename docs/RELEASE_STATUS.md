@@ -2,6 +2,8 @@
 
 This source is a development preview for Apple Silicon macOS. There is no supported binary release or automatic update service. A developer build runs locally. Each new Chromium security release requires an upstream review, rebuild, retest and manual installation.
 
+The current source targets Chromium 159.0.8154.113. Google reported 16 security fixes in its [December 17 desktop release](https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html). The previous signed ZIP uses 159.0.8154.108 and the earlier artwork. Do not distribute it as this candidate.
+
 ## Evidence and limits
 
 The [lockfile](../chromium.lock.json) identifies the engine in this source snapshot. In the December 2026 rehearsal, a Chromium 159.0.8154.108 standalone passed all 180 headless browser test phases with zero retries. Two extension-popup cases still need an unlocked macOS session. The project’s new browser controls currently use English labels.

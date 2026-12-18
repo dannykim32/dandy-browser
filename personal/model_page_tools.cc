@@ -106,6 +106,70 @@ struct Walk {
     auto name = Name(*e.region);
     return name.empty() ? ui::ToString(e.region->GetRole()) : name;
   }
+  // A sentence such as "What is [ ] % of [ ]" often has no HTML labels.
+  // Use exposed static siblings, never the value or children of an editor.
+  // A submit button may occupy a separate cell of the same layout row.
+  std::string FieldContext(size_t index) const {
+    const Node& field = *entries[index].node;
+    const bool button = ui::IsButton(field.GetRole());
+    if (!button && (!CanFill(field) || !Label(field).empty())) {
+      return {};
+    }
+    const Node* parent = field.GetUnignoredParent();
+    auto cell = [](const Node* n) {
+      return n && (n->GetRole() == Role::kLayoutTableCell ||
+                   ui::IsCellOrTableHeader(n->GetRole()));
+    };
+    const Node* row = button && cell(parent) ? parent->GetUnignoredParent()
+                                             : nullptr;
+    if (row && row->GetRole() != Role::kLayoutTableRow &&
+        !ui::IsTableRow(row->GetRole())) {
+      row = nullptr;
+    }
+    auto adjacent = [&](size_t i) {
+      const Node& node = *entries[i].node;
+      const Node* container = node.GetUnignoredParent();
+      if (row && cell(&node) && container == row) {
+        return true;
+      }
+      return (container == parent ||
+              (row && cell(container) && container->GetUnignoredParent() == row)) &&
+             (node.GetRole() == Role::kStaticText || CanFill(node));
+    };
+    size_t first = index;
+    while (first > 0 && index - first < 6 && adjacent(first - 1)) {
+      --first;
+    }
+    std::string context;
+    bool has_text = false;
+    bool has_field = false;
+    const size_t end = button ? index : std::min(entries.size(), index + 7);
+    for (size_t i = first; i < end; ++i) {
+      if (!adjacent(i)) {
+        break;
+      }
+      const Node& node = *entries[i].node;
+      if (cell(&node)) {
+        continue;
+      }
+      std::string part;
+      if (node.GetRole() == Role::kStaticText) {
+        part = Clip(base::TrimWhitespaceASCII(Label(node), base::TRIM_ALL), 48);
+        if (part.empty()) {
+          continue;
+        }
+        has_text = true;
+      } else {
+        has_field = true;
+        part = i == index ? "[field]" : "…";
+      }
+      if (!context.empty()) {
+        context += " ";
+      }
+      context += part;
+    }
+    return has_text && has_field ? context : std::string();
+  }
   bool limited = false;
   void Visit(Node& n, int depth, Node* region, int& remaining) {
     if (--remaining < 0 || depth > 100) {
@@ -162,8 +226,8 @@ ModelPageTools::ModelPageTools(content::WebContents* contents,
 
 ModelPageTools::~ModelPageTools() = default;
 bool ModelPageTools::Supports(std::string_view m) {
-  return m == "outline_page" || m == "find_controls" || m == "read_section" ||
-         m == "activate_control" || m == "fill_field";
+  return m == "page_preview" || m == "outline_page" || m == "find_controls" ||
+         m == "read_section" || m == "activate_control" || m == "fill_field";
 }
 void ModelPageTools::Reset() {
   ++navigation_generation_;
@@ -216,7 +280,11 @@ std::optional<base::DictValue> ModelPageTools::Run(
   if (!CanInspect(active)) {
     return fail("Page changed or access expired.");
   }
-  const bool find = method == "find_controls",
+  const bool preview = method == "page_preview";
+  if (preview && (!allow_fill_ || !interact_ || !args.empty())) {
+    return fail("Preview requires an approved assistant tab and no arguments.");
+  }
+  const bool find = method == "find_controls" || preview,
              outline = method == "outline_page",
              read = method == "read_section", fill = method == "fill_field",
              act = method == "activate_control" || fill;
@@ -274,13 +342,15 @@ std::optional<base::DictValue> ModelPageTools::Run(
   walk.Visit(*root, 0, {}, remaining);
   // Bind references to role, full label, location and link destination as well
   // as node identity. A replaced or repurposed control needs a fresh search.
-  auto target = [&](const Entry& e) {
+  auto target = [&](size_t index) {
+    const Entry& e = walk.entries[index];
     return Target{e.node->id(),
                   e.region ? e.region->id() : 0,
                   ui::ToString(e.node->GetRole()),
                   std::string(walk.Label(*e.node)),
                   walk.RegionName(e),
-                  e.node->GetStringAttribute(ax::mojom::StringAttribute::kUrl)};
+                  e.node->GetStringAttribute(ax::mojom::StringAttribute::kUrl),
+                  allow_fill_ ? walk.FieldContext(index) : std::string()};
   };
   auto& targets = (find || act) ? controls_ : sections_;
   size_t begin = 0, end = walk.entries.size();
@@ -293,7 +363,7 @@ std::optional<base::DictValue> ModelPageTools::Run(
            walk.entries[begin].node->id() != saved->second.node) {
       ++begin;
     }
-    if (begin == end || target(walk.entries[begin]) != saved->second) {
+    if (begin == end || target(begin) != saved->second) {
       return fail("Stale reference. Inspect the page again.");
     }
     const auto& e = walk.entries[begin];
@@ -310,9 +380,10 @@ std::optional<base::DictValue> ModelPageTools::Run(
       action.target_tree_id = frame->GetAXTreeID();
       action.target_node_id = e.node->id();
       if (fill) {
-        // Other fields can still be filled from the same discovery result.
-        // Each reference is checked against a fresh snapshot before use.
-        controls_.erase(*ref);
+        // Consume every alias, including those from overlapping searches.
+        std::erase_if(controls_, [&](const auto& pair) {
+          return pair.second.node == e.node->id();
+        });
       } else {
         controls_.clear();
       }
@@ -340,13 +411,30 @@ std::optional<base::DictValue> ModelPageTools::Run(
       ++end;
     }
   } else if (!read) {
-    targets.clear();
+    // Assistant tasks often find fields and their submit button separately.
+    // Keep a bounded set in this document only. Each use is revalidated above.
+    if (!find || !allow_fill_ || targets.size() + kPageSize > 4 * kPageSize) {
+      targets.clear();
+    }
   }
   base::DictValue result;
   result.Set("origin", origin_.Serialize());
   if (read && ref) {
     result.Set("section", walk.Name(*walk.entries[begin].node));
   }
+  // Use the same snapshot and reference validation as find_controls. Prefer
+  // main content so site navigation does not consume the preview budget.
+  const Node* main = nullptr;
+  if (preview) {
+    for (const auto& entry : walk.entries) {
+      if (entry.node->GetRole() == Role::kMain) {
+        main = entry.node.get();
+        break;
+      }
+    }
+  }
+  base::ListValue preview_text;
+  size_t text_bytes = 0;
   base::ListValue items;
   int matched = 0;
   // An offset counts returned records, including chunks of long paragraphs.
@@ -370,6 +458,37 @@ std::optional<base::DictValue> ModelPageTools::Run(
     const auto& e = walk.entries[i];
     auto& n = *e.node;
     const auto r = n.GetRole();
+    if (preview) {
+      if (main && !n.IsDescendantOf(main)) {
+        continue;
+      }
+      if (r == Role::kStaticText) {
+        const auto text = walk.Label(n);
+        if (text.empty()) {
+          continue;
+        }
+        constexpr size_t kPreviewBytes = 1024;
+        if (preview_text.size() >= 20 || text_bytes >= kPreviewBytes) {
+          walk.limited = true;
+          continue;
+        }
+        auto chunk =
+            Clip(text, std::min<size_t>(256, kPreviewBytes - text_bytes));
+        walk.limited |= chunk.size() < text.size();
+        text_bytes += chunk.size();
+        if (!chunk.empty()) {
+          preview_text.Append(std::move(chunk));
+        }
+        continue;
+      }
+      if (!CanActivate(n) && !CanFill(n)) {
+        continue;
+      }
+      if (items.size() >= 6) {
+        walk.limited = true;
+        continue;
+      }
+    }
     base::DictValue item;
     if (read) {
       if (ui::IsTableRow(r)) {
@@ -457,8 +576,12 @@ std::optional<base::DictValue> ModelPageTools::Run(
         continue;
       }
       auto name = walk.Label(n);
-      if (!Match(name, query)) {
+      auto context = find && allow_fill_ ? walk.FieldContext(i) : std::string();
+      if (!Match(name, query) && !Match(context, query)) {
         continue;
+      }
+      if (!context.empty()) {
+        item.Set("context", std::move(context));
       }
       item.Set("name", Clip(name, 256));
       item.Set("role", ui::ToString(r));
@@ -496,10 +619,13 @@ std::optional<base::DictValue> ModelPageTools::Run(
     }
     if (outline || (find && interact_ && CanActivate(n)) || fillable) {
       auto token = base::Uuid::GenerateRandomV4().AsLowercaseString();
-      targets.emplace(token, target(e));
+      targets.emplace(token, target(i));
       item.Set("ref", token);
     }
     items.Append(std::move(item));
+  }
+  if (preview) {
+    result.Set("excerpt", std::move(preview_text));
   }
   result.Set("items", std::move(items));
   result.Set("scan_limited", walk.limited);

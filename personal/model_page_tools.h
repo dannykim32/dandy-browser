@@ -44,7 +44,7 @@ class ModelPageTools final : public content::WebContentsObserver {
   struct Target {
     int node;
     int region_node;
-    std::string role, name, region, destination;
+    std::string role, name, region, destination, context;
     bool operator==(const Target&) const = default;
   };
   const url::Origin origin_;

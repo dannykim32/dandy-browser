@@ -46,3 +46,7 @@ Use the app under `.build/releases/candidate/unsigned/` after the distribution s
 
 3. Follow [Model access settings](MODEL_CLIENT_SETUP.md) for the selected host. Keep page actions read-only. In a fresh assistant chat ask “What are the Standard pickup times at the depot and at the partner?” The fixture gives **4:30 PM** and **8:00 PM**, respectively.
 4. When finished, revoke the test pairing in Settings and press Control-C in the Terminal window serving the fixture. Pairing registers the host with this test profile; users who already paired their everyday browser can keep that binding by using a disposable macOS user for the trial.
+
+## Product artwork
+
+The browser uses the [evergreen dandelion](../personal/branding/dandy.svg) and a [simplified small mark](../personal/branding/dandy-small.svg). After editing the SVGs, run `cd personal/branding && swift render.swift` on macOS and review the regenerated PNGs. Xcode builds the Finder, Dock and notification icons directly from the SVGs during compilation. A recorded distribution build checks the two macOS icon resources in the app and both alert helpers.

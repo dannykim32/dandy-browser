@@ -1,5 +1,7 @@
 # C91 website-agent benchmark
 
+For the later signed-in comparison, see [Work portal results](WORK_PORTAL_COMPARISON.md).
+
 This benchmark asks two different questions. How much context does it take to retrieve a specified piece of evidence? Can a real agent figure out which tools to use and complete a task? The first experiment uses deterministic queries. The second gives Codex CLI and Claude Code ordinary-language requests and scores the final answer.
 
 [Per-site measurements, HTML hashes and agent usage](../experiments/results/website-agent-c91.json) · [Public site and task manifest](../experiments/page-corpus.json) · [Client setup](MODEL_CLIENT_SETUP.md)
