@@ -1,0 +1,14 @@
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc
+@@ -335,7 +335,10 @@
+ }
+ 
+ bool OmniboxPopupPresenterBase::IsShown() const {
+-  return is_deferred_ || (widget_ && widget_->IsVisible());
++  // Native close callbacks run before the widget necessarily becomes hidden.
++  // OnWidgetClosed() already cleared the logical open state; observers must
++  // not revive cached results against the widget being retired.
++  return is_deferred_ || (is_open_ && widget_ && widget_->IsVisible());
+ }
+ 
+ void OmniboxPopupPresenterBase::OnContentHeightChanged(int content_height) {

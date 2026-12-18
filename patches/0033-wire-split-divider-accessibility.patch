@@ -1,0 +1,95 @@
+diff --git a/chrome/browser/ui/views/frame/multi_contents_resize_area.cc b/chrome/browser/ui/views/frame/multi_contents_resize_area.cc
+index 37a68df..02fc9c5 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_resize_area.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_resize_area.cc
+@@ -8,13 +8,16 @@
+ #include "base/i18n/rtl.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
++#include "chrome/browser/ui/views/frame/contents_container_view.h"
+ #include "chrome/browser/ui/views/frame/multi_contents_view.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/split_tabs/split_tab_visual_data.h"
++#include "ui/accessibility/ax_action_data.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/compositor/layer.h"
+ #include "ui/compositor/layer_type.h"
++#include "ui/events/event.h"
+ #include "ui/gfx/geometry/size.h"
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/background.h"
+@@ -53,6 +56,18 @@ MultiContentsResizeHandle::MultiContentsResizeHandle() {
+       kColorSidePanelHoverResizeAreaHandle, kHandleCornerRadius));
+ }
+ 
++bool MultiContentsResizeHandle::HandleAccessibleAction(
++    const ui::AXActionData& action_data) {
++  if (action_data.action == ax::mojom::Action::kIncrement ||
++      action_data.action == ax::mojom::Action::kDecrement) {
++    if (!GetEnabledInViewsSubtree() || !IsDrawn() || !parent()) {
++      return false;
++    }
++    return parent()->HandleAccessibleAction(action_data);
++  }
++  return views::View::HandleAccessibleAction(action_data);
++}
++
+ void MultiContentsResizeHandle::UpdateVisibility() {
+   layer()->SetVisible(parent()->GetVisible() &&
+                       (HasFocus() || parent()->IsMouseHovered()));
+@@ -98,6 +113,34 @@ void MultiContentsResizeArea::SetLayout(split_tabs::SplitTabLayout layout) {
+   }
+ }
+ 
++bool MultiContentsResizeArea::HandleAccessibleAction(
++    const ui::AXActionData& action_data) {
++  if (action_data.action != ax::mojom::Action::kIncrement &&
++      action_data.action != ax::mojom::Action::kDecrement) {
++    return ResizeArea::HandleAccessibleAction(action_data);
++  }
++  if (!GetEnabledInViewsSubtree() || !IsDrawn() || is_resizing() ||
++      multi_contents_view_->needs_layout() ||
++      !multi_contents_view_->IsInSplitView()) {
++    return false;
++  }
++  const auto& contents = multi_contents_view_->contents_container_views();
++  const bool increment = action_data.action == ax::mojom::Action::kIncrement;
++  const auto* shrinking = contents[increment ? 1 : 0].get();
++  const int shrinking_size =
++      axis() == Axis::kHorizontal ? shrinking->width() : shrinking->height();
++  if (contents[0]->size().IsEmpty() || contents[1]->size().IsEmpty() ||
++      shrinking_size <= kResizeIncrement) {
++    return false;
++  }
++  ui::KeyEvent event(ui::EventType::kKeyPressed,
++                     action_data.action == ax::mojom::Action::kIncrement
++                         ? IncreaseContentsSizeKeyCode()
++                         : DecreaseContentsSizeKeyCode(),
++                     ui::EF_NONE);
++  return OnKeyPressed(event);
++}
++
+ void MultiContentsResizeArea::OnGestureEvent(ui::GestureEvent* event) {
+   // If the gesture event was a double tap and was not part of a resizing event,
+   // swap the contents views.
+diff --git a/chrome/browser/ui/views/frame/multi_contents_resize_area.h b/chrome/browser/ui/views/frame/multi_contents_resize_area.h
+index 460c40a..5601c66 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_resize_area.h
++++ b/chrome/browser/ui/views/frame/multi_contents_resize_area.h
+@@ -37,6 +37,7 @@ class MultiContentsResizeHandle : public views::View,
+   void UpdateVisibility();
+ 
+   // views::View:
++  bool HandleAccessibleAction(const ui::AXActionData& action_data) override;
+   void AddedToWidget() override;
+   void RemovedFromWidget() override;
+ 
+@@ -60,6 +61,7 @@ class MultiContentsResizeArea : public views::ResizeArea {
+   void SetLayout(split_tabs::SplitTabLayout layout);
+ 
+   // views::ResizeArea:
++  bool HandleAccessibleAction(const ui::AXActionData& action_data) override;
+   void OnGestureEvent(ui::GestureEvent* event) override;
+   void OnMouseReleased(const ui::MouseEvent& event) override;
+   bool OnKeyPressed(const ui::KeyEvent& event) override;

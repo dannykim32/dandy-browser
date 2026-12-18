@@ -1,0 +1,11 @@
+--- a/components/sessions/core/tab_restore_service_impl.cc
++++ b/components/sessions/core/tab_restore_service_impl.cc
+@@ -1321,6 +1321,8 @@
+ 
+         RemoveEntryByID(window_id, &entries);
+         window->original_id = window_id;
++        // Window metadata starts a new scope, independent of the prior tab.
++        current_tab = nullptr;
+         current_window =
+             std::make_optional(std::make_pair(window.get(), num_tabs));
+         entries.push_back(std::move(window));

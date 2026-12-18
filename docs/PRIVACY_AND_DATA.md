@@ -1,0 +1,29 @@
+# Browser data in this experimental build
+
+This describes the project-owned features in the source snapshot. It is not a claim that Chromium, visited websites, Google services or installed extensions make no network requests. Check the exact configuration and release notes of any future signed build before relying on it.
+
+## Spaces and saved pages
+
+The browser stores space names, colors, icons and their profile mapping in Chromium's local browser state. Folder structure, saved URLs and page titles live in the owning profile's preferences. Chromium continues to own website cookies, passwords, history and extension storage. Spaces with separate profiles have separate website sign-ins; spaces you deliberately configure to share a profile also share those sign-ins. Removing a space from the interface is not a verified secure erase of its data on disk.
+
+## GitHub pull-request folder
+
+Adding the GitHub folder enables it for that space. Using the signed-in website session in that space's regular Chromium profile, the browser visits GitHub search pages for open pull requests you authored, are assigned to, or have been asked to review. GitHub receives ordinary website requests and cookies. The browser reads page metadata and PR links; it does not require a personal access token or read cookies into a separate project credential store.
+
+The folder checks at startup, on manual refresh and on a five-minute timer while enabled. It caches the GitHub account name and up to 300 PR links, titles, numbers and author/status fields in that profile's preferences. Disabling the folder stops refreshes but currently leaves the last cached snapshot on disk. A detected sign-out clears the displayed account and cached results. GitHub search may be incomplete, so verify important work on GitHub.
+
+## Optional local model connection
+
+In Model access settings, clicking **Connect** for Codex or Claude Code registers a local MCP server with that host and grants seven days of access to the active web page in the chosen space. A connected host can read text, links, accessible labels and tables visible to the signed-in user. Selecting another page in that space makes it the page the host can read. Selecting a different space pauses access. Page actions defaults to reading. Choosing an open site permits link and button actions on its exact origin. **Browse in assistant tabs** lets the connected chat open background HTTP or HTTPS pages using the paired profile’s sign-ins, read content, fill ordinary text fields and activate controls there. An action can submit a form or change site data. **Update access** applies a new mode to the chosen assistant and keeps its original expiry. **Revoke** in Model access ends a pairing immediately. Closing Settings leaves the pairing active.
+
+The installed adapter and its profile binding live under the macOS user’s Application Support directory. The browser stores the grant in the profile and advertises its current local socket and bearer token in an owner-only directory. A process already running with the same macOS user’s file access could use this credential. Code running in a website receives no connector credential. The connector uses local Unix sockets. The chosen model provider may receive and retain the content its host reads according to that host’s settings.
+
+One-time connections use a fresh panel and require approval of the connecting client. Their separate permissions cover page reads, actions on the selected site, switching live tabs, space and folder metadata, and bookmark searches. Closing the panel ends that connection. Both modes omit editable values and embedded frames. Chromium retains ownership of credentials and cookies. [Client setup and permissions](MODEL_CLIENT_SETUP.md).
+
+## Online protection and extensions
+
+The unsigned source-bound app has no production browser-service key. Local development tested site warnings with an owner-supplied Safe Browsing key after its database initialized; a first visit before initialization loaded, and download-verdict requests returned HTTP 403. Do not treat this snapshot as having Chrome-equivalent online protection.
+
+Websites and extensions can access information under ordinary Chromium navigation and permissions. Review extension permissions before installing. The project does not operate a new account, sync or telemetry service for the features above; this does not establish absence of upstream Chromium traffic or third-party collection.
+
+Do not send browser profiles, credentials, private page contents or PR lists in public issue reports. See [private reporting guidance](../SECURITY.md).

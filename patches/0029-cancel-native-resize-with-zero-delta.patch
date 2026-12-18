@@ -1,0 +1,14 @@
+--- a/ui/views/controls/resize_area.cc
++++ b/ui/views/controls/resize_area.cc
+@@ -70,7 +70,10 @@
+ }
+ 
+ void ResizeArea::OnMouseCaptureLost() {
+-  ReportResizeAmount(initial_position_, true);
++  // Cancellation restores the initial size. initial_position_ is already a
++  // screen coordinate, while ReportResizeAmount expects a local position.
++  is_resizing_ = false;
++  delegate_->OnResize(0, true);
+ }
+ 
+ void ResizeArea::ReportResizeAmount(int resize_amount, bool last_update) {
