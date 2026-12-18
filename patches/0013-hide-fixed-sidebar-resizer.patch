@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 6cdc050c18c413e0a4edb376618ad6687e0b61ce..686368966a8a0058f4ae5f24b5d64def3311b2c6 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -1016,7 +1016,7 @@ gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
+ bool VerticalTabStripRegionView::ShouldShowResizeArea() const {
+   CHECK(state_controller_);
+   CHECK(resize_area_);
+-  if (organizer_panel_show_percent_ > 0.0) {
++  if (personal_sidebar_ || organizer_panel_show_percent_ > 0.0) {
+     return false;
+   }
+   const bool collapsed = state_controller_->GetCollapseState() !=

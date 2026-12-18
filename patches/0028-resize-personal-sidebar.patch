@@ -1,0 +1,142 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 2b5ee58cbc03d247867a69c50313bc96944f331f..7c0f2f282b95ad48b1b560622549626005c3037f 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -548,6 +548,8 @@ source_set("vertical_tab_strip_region_view") {
+   deps = [
+     "//personal:identity",
+     "//personal:sidebar",
++    "//personal:shell_style",
++    "//personal:workspace",
+     ":browser_view_header",
+     ":custom_corners_background",
+     ":frame",
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index 686368966a8a0058f4ae5f24b5d64def3311b2c6..d1d12bf58dca731d9faf96679a8cd53ace0cf33f 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -4,7 +4,9 @@
+ 
+ #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
+ #include "personal/identity.h"
++#include "personal/shell_style.h"
+ #include "personal/sidebar.h"
++#include "personal/workspace.h"
+ 
+ #include <algorithm>
+ #include <optional>
+@@ -428,9 +430,12 @@ views::ProposedLayout VerticalTabStripRegionView::CalculateProposedLayout(
+                                  size_bounds.height().value_or(400));
+     layout.child_layouts.push_back(
+         {.child_view = top_button_container_.get(), .visible = false});
+-    layout.child_layouts.push_back({.child_view = content_area_view_.get(),
+-                                    .visible = true,
+-                                    .bounds = gfx::Rect(layout.host_size)});
++    layout.child_layouts.push_back(
++        {.child_view = content_area_view_.get(),
++         .visible = true,
++         .bounds = gfx::Rect(
++             gfx::Size(std::max(0, layout.host_size.width() - kResizeAreaWidth),
++                       layout.host_size.height()))});
+     return layout;
+   }
+ 
+@@ -760,6 +765,10 @@ gfx::Point VerticalTabStripRegionView::GetLinkDropArrowPosition(
+ void VerticalTabStripRegionView::OnResize(int resize_amount,
+                                           bool done_resizing) {
+   CHECK(tab_strip_view());
++  if (personal_sidebar_ && !starting_width_on_resize_.has_value() &&
++      (browser_view()->GetProperty(personal::kShellCollapsedKey) ||
++       !personal::CanChangeTabLayout(browser_view()->browser())))
++    return;
+   tab_strip_view()->SetIsAnimatingSize(!done_resizing);
+   if (!starting_width_on_resize_.has_value()) {
+     starting_width_on_resize_ = width();
+@@ -774,13 +783,21 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
+ 
+   tabs::VerticalTabStripState new_state;
+   new_state.collapsed =
++      !personal_sidebar_ &&
+       proposed_width <= tabs::kVerticalTabStripCollapseSnapWidth;
+   new_state.uncollapsed_width = target_collapse_state_.uncollapsed_width;
+   if (!new_state.collapsed) {
+     new_state.uncollapsed_width =
+-        std::clamp(proposed_width, tabs::kVerticalTabStripUncollapsedMinWidth,
+-                   tabs::kVerticalTabStripUncollapsedMaxWidth);
+-    if (std::abs(new_state.uncollapsed_width -
++        personal_sidebar_
++            ? personal::ClampSidebarWidth(
++                  proposed_width, browser_view()->width() -
++                                      browser_view()->GetMinimumSize().width() +
++                                      personal::kSidebarWidth)
++            : std::clamp(proposed_width,
++                         tabs::kVerticalTabStripUncollapsedMinWidth,
++                         tabs::kVerticalTabStripUncollapsedMaxWidth);
++    if (!personal_sidebar_ &&
++        std::abs(new_state.uncollapsed_width -
+                  tabs::kVerticalTabStripDefaultUncollapsedWidth) <
+         kSnapDistance) {
+       new_state.uncollapsed_width =
+@@ -792,7 +809,13 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
+       // collapse will cause a subsequent collapse button click to only expand
+       // to the minimum expanded width, and not to the starting width of the
+       // drag-to-collapse operation.
+-      state_controller_->SetUncollapsedWidth(new_state.uncollapsed_width);
++      if (personal_sidebar_ && resize_amount == 0) {
++        // Cancellation or no effective movement keeps the native preference,
++        // even when a small window temporarily constrained its visible width.
++        new_state.uncollapsed_width = state_controller_->GetUncollapsedWidth();
++      } else {
++        state_controller_->SetUncollapsedWidth(new_state.uncollapsed_width);
++      }
+     }
+   } else if (done_resizing) {
+     // If we are done resizing while in collapsed state, update the target state
+@@ -812,6 +835,11 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
+   }
+ 
+   target_collapse_state_ = new_state;
++  if (personal_sidebar_) {
++    InvalidateLayout();
++    browser_view()->InvalidateLayout();
++    return;
++  }
+ 
+   if (previously_collapsed != target_collapse_state_.collapsed) {
+     state_controller_->RequestCollapse(target_collapse_state_.collapsed);
+@@ -918,7 +946,8 @@ void VerticalTabStripRegionView::AddTabStripView(
+     }
+     bottom_button_container_->SetVisible(false);
+     top_button_separator_->SetVisible(false);
+-    resize_area_->SetVisible(false);
++    resize_area_->SetVisible(true);
++    resize_area_->GetViewAccessibility().SetName(u"Resize sidebar");
+   }
+ 
+   // Pre-set the animation values to the appropriate state.
+@@ -961,7 +990,9 @@ void VerticalTabStripRegionView::OnCollapseStateChanged(
+ 
+   resize_area_->SetVisible(ShouldShowResizeArea());
+ 
+-  resize_area_width_ = collapsed ? kCollapsedResizeAreaWidth : kResizeAreaWidth;
++  resize_area_width_ = !personal_sidebar_ && collapsed
++                           ? kCollapsedResizeAreaWidth
++                           : kResizeAreaWidth;
+ 
+   if (tab_strip_view()) {
+     tab_strip_view()->SetCollapsedState(collapsed);
+@@ -1016,12 +1047,12 @@ gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
+ bool VerticalTabStripRegionView::ShouldShowResizeArea() const {
+   CHECK(state_controller_);
+   CHECK(resize_area_);
+-  if (personal_sidebar_ || organizer_panel_show_percent_ > 0.0) {
++  if (organizer_panel_show_percent_ > 0.0) {
+     return false;
+   }
+   const bool collapsed = state_controller_->GetCollapseState() !=
+                          tabs::VerticalTabStripCollapseState::kExpanded;
+-  return !collapsed || !state_controller_->IsExpandOnHoverEnabled() ||
++  return personal_sidebar_ || !collapsed || !state_controller_->IsExpandOnHoverEnabled() ||
+          resize_area_->is_resizing();
+ }
+ 

@@ -1,0 +1,11 @@
+--- a/content/public/browser/BUILD.gn
++++ b/content/public/browser/BUILD.gn
+@@ -40,6 +40,8 @@
+     "audio_stream_broker.cc",
+     "audio_stream_broker.h",
+     "authenticator_common.h",
++    "//personal/model_frame_snapshot.cc",
++    "//personal/model_frame_snapshot.h",
+     "ax_inspect_factory.cc",
+     "ax_inspect_factory.h",
+     "back_forward_cache.h",

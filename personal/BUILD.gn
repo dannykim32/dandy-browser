@@ -1,0 +1,716 @@
+# Copyright 2026 Personal Chromium Authors.
+# SPDX-License-Identifier: MPL-2.0
+import("//testing/test.gni")
+
+source_set("start_page") {
+  sources = [
+    "start_page.cc",
+    "start_page.h",
+  ]
+  deps = [
+    "//base",
+    "//chrome/app/theme:chrome_unscaled_resources",
+    "//chrome/browser/profiles:profile",
+    "//content/public/browser",
+    "//services/network/public/mojom",
+  ]
+}
+
+source_set("shell_style") {
+  sources = [
+    "shell_style.cc",
+    "shell_style.h",
+  ]
+  public_deps = [
+    "//skia",
+    "//ui/base",
+    "//ui/views",
+  ]
+  deps = [
+    ":workspace",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui:ui_features",
+    "//chrome/browser/ui/browser_window",
+    "//ui/gfx/geometry",
+  ]
+}
+
+source_set("shell_layout") {
+  sources = [
+    "shell_layout.cc",
+    "shell_layout.h",
+  ]
+  public_deps =
+      [ "//chrome/browser/ui/views/frame:browser_view_tabbed_layout_impl" ]
+  deps = [
+    ":shell_style",
+    "//chrome/browser/ui/views/bookmarks",
+    "//chrome/browser/ui/views/frame:multi_contents_view",
+    "//chrome/browser/ui/views/frame:vertical_tab_strip_region_view",
+    "//chrome/browser/ui/views/infobars",
+    "//chrome/browser/ui/views/side_panel",
+    "//ui/native_theme",
+  ]
+}
+
+source_set("organization") {
+  sources = [
+    "organization_drop.cc",
+    "organization_drop.h",
+    "organization_model.cc",
+    "organization_model.h",
+    "organization_undo.cc",
+    "organization_undo.h",
+  ]
+}
+
+source_set("organization_prefs") {
+  sources = [
+    "organization_prefs.cc",
+    "organization_prefs.h",
+  ]
+  public_deps = [ ":organization" ]
+  deps = [
+    "//base",
+    "//components/prefs",
+  ]
+}
+
+source_set("browser_snapshot") {
+  sources = [
+    "browser_snapshot.cc",
+    "browser_snapshot.h",
+    "page_read_scope.cc",
+    "page_read_scope.h",
+  ]
+  public_deps = [ ":organization_prefs" ]
+  deps = [
+    ":identity",
+    ":workspace",
+    "//base",
+    "//chrome/browser/bookmarks:bookmarks",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/bookmarks/browser",
+    "//components/query_parser",
+    "//content/public/browser",
+  ]
+}
+
+source_set("command_bar_navigation") {
+  sources = [
+    "command_bar_navigation.cc",
+    "command_bar_navigation.h",
+  ]
+  deps = [
+    "//chrome/browser/autocomplete:autocomplete",
+    "//chrome/browser/ui/browser_window",
+    "//components/omnibox/browser",
+    "//components/omnibox/common:common",
+    "//content/public/browser",
+    "//ui/base",
+  ]
+}
+
+source_set("command_bar") {
+  sources = [
+    "command_bar.cc",
+    "command_bar.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/views",
+  ]
+  deps = [
+    ":browser_snapshot",
+    ":command_bar_navigation",
+    ":organization_prefs",
+    ":saved_pages",
+    ":workspace",
+    ":split_view",
+    ":identity",
+    ":shell_style",
+    "//base:i18n",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui:browser_commands",
+    "//chrome/browser/ui:view_ids",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//components/vector_icons",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/native_theme",
+    "//url",
+  ]
+}
+
+source_set("model_query_grant") {
+  sources = [
+    "model_page_tools.cc",
+    "model_page_tools.h",
+    "model_query_grant.cc",
+    "model_query_grant.h",
+  ]
+  public_deps = [ ":browser_snapshot" ]
+  deps = [
+    ":identity",
+    ":workspace",
+    "//base",
+    "//base:i18n",
+    "//ui/accessibility",
+    "//url",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//content/public/browser",
+  ]
+}
+
+source_set("model_bridge_transport") {
+  sources = [
+    "model_bridge_transport.cc",
+    "model_bridge_transport.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ "//net" ]
+}
+
+source_set("model_access_settings") {
+  sources = [
+    "model_access_settings.cc",
+    "model_access_settings.h",
+  ]
+  public_deps = [ "//content/public/browser" ]
+  deps = [
+    ":identity",
+    ":model_bridge",
+    ":workspace",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/tabs:public",
+    "//url",
+  ]
+}
+
+source_set("model_bridge") {
+  sources = [
+    "model_bridge.cc",
+    "model_bridge.h",
+    "model_pairing.cc",
+    "model_pairing.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/views",
+  ]
+  deps = [
+    ":identity",
+    ":model_bridge_transport",
+    ":model_query_grant",
+    ":shell_style",
+    ":workspace",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//components/prefs",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/base/clipboard",
+    "//ui/gfx",
+    "//ui/native_theme",
+  ]
+}
+
+executable("organization_prefs_tests") {
+  testonly = true
+  sources = [ "tests/organization_prefs_test.cc" ]
+  deps = [
+    ":organization_prefs",
+    "//base",
+    "//components/prefs",
+    "//components/prefs:test_support",
+  ]
+}
+
+test("personal_session_unit_tests") {
+  sources = [
+    "//chrome/browser/prefs/session_startup_pref_unittest.cc",
+    "tests/identity_unittest.cc",
+  ]
+  deps = [
+    ":identity",
+    "//base/test:test_support",
+    "//chrome/browser/prefs:util",
+    "//chrome/browser/sessions:unit_tests",
+    "//chrome/test:test_support_unit",
+    "//chrome/test/base:chrome_render_view_host_test_harness",
+    "//components/sync_preferences:test_support",
+    "//content/public/browser",
+    "//content/public/common",
+    "//testing/gmock",
+    "//testing/gtest",
+  ]
+  if (is_mac) {
+    ldflags = [ "-Wl,-ObjC" ]
+    data_deps = [ "//chrome:chrome_framework" ]
+  }
+}
+
+# Real browser windows and popup state; run only during a desktop test window.
+test("workspace_browser_tests") {
+  defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  sources = [
+    "//chrome/test/base/browser_tests_main.cc",
+    "tests/browser_accessibility.h",
+    "tests/browser_import_browsertest.cc",
+    "tests/arc_shortcut_browsertest.cc",
+    "tests/command_bar_browsertest.cc",
+    "tests/github_folder_browsertest.cc",
+    "tests/native_messaging_browsertest.cc",
+    "tests/model_bridge_browsertest.cc",
+    "tests/security_browsertest.cc",
+    "tests/split_view_browsertest.cc",
+    "tests/sidebar_split_drop_browsertest.cc",
+    "tests/sidebar_resize_browsertest.cc",
+    "tests/saved_page_browsertest.cc",
+    "tests/start_page_browsertest.cc",
+    "tests/workspace_browsertest.cc",
+    "tests/temporary_tab_clear_browsertest.cc",
+  ]
+  deps = [
+    ":external_link_preview",
+    ":browser_import",
+    "//components/tab_groups",
+    "//sql",
+    ":browser_snapshot",
+    ":command_bar",
+    ":command_bar_navigation",
+    ":model_query_grant",
+    ":model_bridge",
+    ":model_bridge_transport",
+    ":github_folder",
+    ":identity",
+    ":organization_prefs",
+    ":saved_pages",
+    ":shell_style",
+    ":sidebar_controls",
+    ":tab_shortcut_dispatch",
+    ":split_view",
+    ":workspace",
+    "//base/test:test_support",
+    "//chrome/app:command_ids",
+    "//chrome/browser/bookmarks:bookmarks",
+    "//chrome/browser/content_settings:content_settings_factory",
+    "//chrome/browser/history",
+    "//chrome/browser/extensions:test_support",
+    "//chrome/browser/extensions/api/messaging:test_support",
+    "//chrome/browser/prefs:util",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui:browser_commands",
+    "//chrome/browser/ui:browser_command_controller",
+    "//chrome/browser/ui:test_support",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/extensions:test_support",
+    "//chrome/browser/ui/omnibox",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/toolbar",
+    "//chrome/browser/ui/views/extensions:extension_popup",
+    "//chrome/browser/ui/views/extensions:extensions_toolbar_desktop",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//chrome/browser/ui/views/frame:vertical_tab_strip_region_view",
+    "//chrome/browser/ui/views/frame:contents_container_view",
+    "//chrome/browser/ui/views/frame:contents_web_view",
+    "//chrome/browser/ui/views/frame:multi_contents_resize_area",
+    "//chrome/browser/ui/views/frame:multi_contents_view",
+    "//chrome/browser/ui/views/frame:multi_contents_view_mini_toolbar",
+    "//chrome/browser/ui/views/location_bar",
+    "//chrome/browser/ui/views/omnibox",
+    "//chrome/browser/ui/views/toolbar",
+    "//chrome/test:test_support",
+    "//chrome/test/base:chrome_test_launcher",
+    "//chrome/test/base:chrome_test_suite",
+    "//chrome/test/base:in_process_browser_test",
+    "//components/bookmarks/browser",
+    "//components/content_settings/core/browser",
+    "//components/content_settings/core/common",
+    "//components/history/core/common",
+    "//components/prefs",
+    "//components/sessions",
+    "//components/security_interstitials/content:security_interstitial_page",
+    "//components/tabs:public",
+    "//content/test:test_support",
+    "//extensions:test_support",
+    "//net:test_support",
+    "//testing/gtest",
+    "//ui/accessibility",
+    "//ui/base:data_exchange",
+    "//ui/base/clipboard:clipboard_test_support",
+    "//ui/compositor",
+    "//ui/views",
+    "//ui/views:test_support",
+  ]
+  if (is_mac) {
+    ldflags = [ "-Wl,-ObjC" ]
+    data_deps = [
+      "//chrome:browser_tests_pak",
+      "//chrome:chrome_framework",
+    ]
+  }
+}
+
+source_set("identity") {
+  sources = [
+    "identity.cc",
+    "identity.h",
+  ]
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+    "//ui/base/unowned_user_data",
+  ]
+  deps = [
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//components/prefs",
+  ]
+}
+
+source_set("workspace") {
+  sources = [
+    "workspace.cc",
+    "workspace.h",
+    "workspace_mac.mm",
+  ]
+  public_deps = [
+    ":organization_prefs",
+    "//base",
+    "//chrome/browser/ui/browser_window",
+  ]
+  deps = [
+    ":identity",
+    "//chrome/app:branded_strings",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/lifetime:termination_notification",
+    "//chrome/browser/profiles",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui:browser_window_header",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/extensions",
+    "//chrome/browser/ui/location_bar",
+    "//chrome/browser/ui/startup:startup_tab",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//chrome/browser/ui/views/location_bar:location_bar",
+    "//chrome/browser/ui/views/toolbar:toolbar",
+    "//chrome/browser/ui/views/tabs/dragging",
+    "//components/prefs",
+    "//components/remote_cocoa/app_shim",
+    "//components/tabs:public",
+    "//components/web_modal",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/gfx",
+    "//ui/views",
+    "//url",
+  ]
+  frameworks = [ "AppKit.framework" ]
+}
+
+source_set("external_link_preview") {
+  sources = [
+    "external_link_preview.cc",
+    "external_link_preview.h",
+    "external_link_preview_mac.mm",
+  ]
+  deps = [
+    ":space_icon",
+    ":shell_style",
+    ":workspace",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/startup:startup_tab",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/views/frame:browser_view",
+    "//components/prefs",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/gfx",
+    "//ui/native_theme",
+    "//ui/views",
+  ]
+  frameworks = [
+    "AppKit.framework",
+    "CoreText.framework",
+    "QuartzCore.framework",
+  ]
+}
+
+source_set("space_icon") {
+  sources = [
+    "space_icon.cc",
+    "space_icon.h",
+  ]
+  deps = [
+    ":workspace",
+    "//chrome/app/vector_icons",
+    "//components/vector_icons",
+  ]
+}
+
+source_set("sidebar_controls") {
+  sources = [
+    "organization_row.cc",
+    "organization_row.h",
+    "sidebar_editor.cc",
+    "sidebar_editor.h",
+  ]
+  public_deps = [
+    ":shell_style",
+    "//base",
+    "//ui/base",
+    "//ui/views",
+  ]
+  deps = [
+    "//components/vector_icons",
+    "//ui/events",
+    "//ui/gfx",
+  ]
+}
+
+source_set("sidebar_resize_area") {
+  sources = [
+    "sidebar_resize_area.cc",
+    "sidebar_resize_area.h",
+  ]
+  deps = [
+    ":shell_style",
+    ":workspace",
+    "//base",
+    "//chrome/browser/ui/browser_window",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/views",
+  ]
+}
+
+source_set("split_view") {
+  sources = [
+    "split_view.cc",
+    "split_view.h",
+  ]
+  deps = [
+    ":identity",
+    ":shell_style",
+    ":workspace",
+    "//base",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/split_tabs",
+    "//components/tabs:public",
+    "//chrome/browser/ui:browser_commands",
+  ]
+}
+
+source_set("browser_import") {
+  sources = [
+    "browser_import.cc",
+    "browser_import.h",
+    "browser_import_commit.cc",
+    "browser_import_mac.mm",
+  ]
+  public_deps = [
+    ":organization",
+    "//base",
+    "//components/history/core/browser",
+    "//url",
+  ]
+  deps = [
+    ":workspace",
+    "//chrome/browser/bookmarks:bookmarks",
+    "//chrome/browser/history",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/profiles/keep_alive",
+    "//chrome/browser/ui/browser_window",
+    "//components/bookmarks/browser",
+    "//components/prefs",
+    "//components/sessions",
+    "//components/tab_groups",
+    "//sql",
+    "//ui/base",
+    "//ui/gfx",
+  ]
+  frameworks = [ "AppKit.framework" ]
+}
+
+source_set("sidebar") {
+  sources = [
+    "recent_tab_navigation.cc",
+    "recent_tab_navigation.h",
+    "sidebar.cc",
+    "sidebar.h",
+  ]
+  public_deps = [ "//ui/views" ]
+  deps = [
+    ":browser_import",
+    "//chrome/browser/first_run",
+    ":command_bar",
+    ":github_folder",
+    ":github_folder_view",
+    ":identity",
+    ":model_bridge",
+    ":organization",
+    ":saved_pages",
+    ":shell_style",
+    ":space_icon",
+    ":sidebar_controls",
+    ":split_view",
+    ":tab_shortcut_dispatch",
+    ":temporary_tab_clear",
+    ":workspace",
+    "//base",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/favicon:favicon",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui:view_ids",
+    "//chrome/browser/ui:chrome_pages",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/browser/ui/tabs:tab_strip_model_observer",
+    "//chrome/browser/ui/views/frame:browser_view_header",
+    "//components/favicon/core",
+    "//components/favicon_base",
+    "//components/keyed_service/core",
+    "//components/sessions",
+    "//components/vector_icons",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/base/clipboard:clipboard_types",
+    "//ui/compositor",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/menus",
+    "//ui/native_theme",
+    "//url",
+  ]
+  frameworks = [ "CoreGraphics.framework" ]
+}
+
+source_set("saved_pages") {
+  sources = [
+    "saved_pages.cc",
+    "saved_pages.h",
+  ]
+  deps = [
+    ":identity",
+    ":organization",
+    ":shell_style",
+    ":workspace",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/navigator",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//content/public/browser",
+    "//url",
+  ]
+}
+
+source_set("temporary_tab_clear") {
+  sources = [
+    "temporary_tab_clear.cc",
+    "temporary_tab_clear.h",
+  ]
+  public_deps = [
+    ":organization",
+    "//base",
+  ]
+  deps = [
+    ":identity",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui:browser_live_tab_context",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/sessions",
+    "//content/public/browser",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+component("tab_shortcut_dispatch") {
+  defines = [ "IS_TAB_SHORTCUT_DISPATCH_IMPL" ]
+  sources = [
+    "tab_shortcut_dispatch.cc",
+    "tab_shortcut_dispatch.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/base/unowned_user_data",
+  ]
+  deps = [ "//chrome/browser/ui/browser_window" ]
+}
+
+source_set("github_folder") {
+  sources = [
+    "github_folder.cc",
+    "github_folder.h",
+  ]
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+  ]
+  deps = [
+    "//chrome/browser/profiles:profile",
+    "//chrome/common",
+    "//components/prefs",
+    "//net",
+    "//ui/base",
+    "//url",
+  ]
+}
+
+source_set("github_folder_view") {
+  sources = [
+    "github_folder_view.cc",
+    "github_folder_view.h",
+    "github_mark.h",
+    "github_pr_row.cc",
+    "github_pr_row.h",
+  ]
+  public_deps = [
+    ":shell_style",
+    "//base",
+    "//ui/views",
+  ]
+  deps = [
+    ":github_folder",
+    ":identity",
+    ":workspace",
+    "//cc/paint",
+    "//chrome/app/vector_icons",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/vector_icons",
+    "//content/public/browser",
+    "//skia",
+    "//ui/base",
+    "//ui/gfx",
+    "//url",
+  ]
+}

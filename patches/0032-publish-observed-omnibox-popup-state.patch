@@ -1,0 +1,35 @@
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc
+index bd38fd91b24cecdaeb343f42aaf68fe00bdefa80..295a4ba2f4af76c088aa1d66e143cc9c9c02501e 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc
+@@ -108,9 +108,11 @@ void OmniboxPopupViewWebUI::UpdatePopupAppearance() {
+           popup_host_->GetWebUIContent()->GetWebContents(),
+           base::TimeTicks::Now());
+     }
+-    // Update the popup state manager to reflect the appropriate "opened" state.
++    // Native window management can hide the widget while Show() is running,
++    // before our observation is installed. Publish the resulting state rather
++    // than the requested state. Deferred shows still count as open in IsOpen().
+     controller()->popup_state_manager()->SetPopupState(
+-        OmniboxPopupState::kClassic);
++        IsOpen() ? OmniboxPopupState::kClassic : OmniboxPopupState::kNone);
+ 
+     if (!was_visible) {
+       if (!logged_first_shown_metric_) {
+@@ -133,6 +135,16 @@ void OmniboxPopupViewWebUI::UpdatePopupAppearance() {
+ 
+ void OmniboxPopupViewWebUI::OnWidgetVisibilityChanged(views::Widget* widget,
+                                                      bool visible) {
++  // A native show can complete after Show() returned with a hidden widget.
++  // Only publish an opening for the presenter that is still logically open.
++  if (visible) {
++    if (IsOpen() && controller()->popup_state_manager()->popup_state() ==
++                        OmniboxPopupState::kNone) {
++      controller()->popup_state_manager()->SetPopupState(
++          OmniboxPopupState::kClassic);
++    }
++    return;
++  }
+   // Native window management can hide the popup without destroying it or
+   // blurring the parent omnibox. Reflect that close before the next edit can
+   // synchronously validate the popup state.

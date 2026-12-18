@@ -1,0 +1,28 @@
+--- a/chrome/browser/ui/tabs/tab_strip_model.h
++++ b/chrome/browser/ui/tabs/tab_strip_model.h
+@@ -830,6 +830,12 @@
+   void ExecuteContextMenuCommand(tabs::TabHandle context_tab,
+                                  ContextMenuCommand command_id);
+ 
++  // Adds `context_tab` to a new split with the current active tab. If
++  // `context_tab` is active, the currently selected tabs are added to a new
++  // split.
++  void ExecuteAddToNewSplitCommand(tabs::TabHandle context_tab,
++                                   split_tabs::SplitTabLayout layout);
++
+   // Temporary shims for unmigrated call sites / tests:
+   bool IsContextMenuCommandEnabled(int context_index,
+                                    ContextMenuCommand command_id) const;
+@@ -1322,12 +1328,6 @@
+   // Adds all selected tabs provided by `context_tab` into a new tab group.
+   void AddToNewGroupFromTab(tabs::TabHandle context_tab);
+ 
+-  // Adds `context_tab` to a new split with the current active tab. If
+-  // `context_tab` is active, the currently selected tabs are added to a new
+-  // split.
+-  void ExecuteAddToNewSplitCommand(tabs::TabHandle context_tab,
+-                                   split_tabs::SplitTabLayout layout);
+-
+   // Implementation of MoveTabsAndSetPropertiesImpl. Moves the set of tabs in
+   // `indices` to the `destination_index` and updates the tabs to the
+   // appropriate `group` and `pinned` properties.
