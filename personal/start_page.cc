@@ -10,6 +10,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/ref_counted_memory.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/grit/chrome_unscaled_resources.h"
 #include "content/public/browser/web_ui_data_source.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 
@@ -22,27 +23,7 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <body><main>
 <h1 class="visually-hidden">New tab</h1>
 <div class="mark" aria-hidden="true">
-<svg viewBox="0 0 120 96" aria-hidden="true" fill="none" stroke="currentColor"
-     stroke-width="1.7" stroke-linecap="round">
-  <defs>
-    <path id="seed" d="M0 0v-23m-5-4q5 8 10 0m-5 4v-7"/>
-  </defs>
-  <path d="M39 91Q55 66 43 48" stroke-width="2.5"/>
-  <circle cx="43" cy="48" r="21" fill="#ffca42" stroke="none"/>
-  <g transform="translate(43 48)">
-    <use href="#seed"/><use href="#seed" transform="rotate(24)"/>
-    <use href="#seed" transform="rotate(96)"/><use href="#seed" transform="rotate(120)"/>
-    <use href="#seed" transform="rotate(144)"/><use href="#seed" transform="rotate(168)"/>
-    <use href="#seed" transform="rotate(192)"/><use href="#seed" transform="rotate(216)"/>
-    <use href="#seed" transform="rotate(240)"/><use href="#seed" transform="rotate(264)"/>
-    <use href="#seed" transform="rotate(288)"/><use href="#seed" transform="rotate(312)"/>
-    <use href="#seed" transform="rotate(336)"/>
-    <circle r="4" fill="currentColor"/>
-  </g>
-  <use href="#seed" transform="translate(64 34) rotate(52) scale(.85)"/>
-  <use href="#seed" transform="translate(82 42) rotate(77) scale(.7)"/>
-  <use href="#seed" transform="translate(92 20) rotate(32) scale(.58)"/>
-</svg>
+<img src="dandy.svg" alt="">
 <span>Dandy</span></div>
 <ul>
   <li><span>Open the command bar</span><kbd>⌘ T</kbd></li>
@@ -65,7 +46,7 @@ main { width: min(330px, 100%); padding: 20px 16px max(20px, 10vh); }
 .mark { margin: 0 0 32px; display: flex; align-items: center; justify-content: center;
   font: 500 clamp(36px, 13vw, 58px)/1.15 ui-serif, Georgia, serif;
   letter-spacing: -.055em; }
-svg { width: 1.65em; margin-right: -.04em; }
+img { width: 1.04em; height: 1.04em; margin-right: .28em; }
 ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; align-items: center; justify-content: space-between;
   gap: 12px; padding: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
@@ -81,6 +62,7 @@ std::string_view ResourcePath(const std::string& path) {
 void ConfigureStartPage(Profile* profile, content::WebUIDataSource* source) {
   if (!profile->IsRegularProfile())
     return;
+  source->AddResourcePath("dandy.svg", IDR_PRODUCT_LOGO_SVG);
   source->SetRequestFilter(
       base::BindRepeating([](const std::string& path) {
         const auto resource = ResourcePath(path);
@@ -103,6 +85,7 @@ void ConfigureStartPage(Profile* profile, content::WebUIDataSource* source) {
                                         "script-src 'none';");
   source->OverrideContentSecurityPolicy(Directive::StyleSrc,
                                         "style-src 'self';");
+  source->OverrideContentSecurityPolicy(Directive::ImgSrc, "img-src 'self';");
   source->OverrideContentSecurityPolicy(Directive::ConnectSrc,
                                         "connect-src 'none';");
   source->OverrideContentSecurityPolicy(Directive::ChildSrc,

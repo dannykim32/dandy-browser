@@ -43,10 +43,14 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
       content::EvalJs(contents, "document.querySelector('h1').textContent"));
   EXPECT_EQ(3, content::EvalJs(
                    contents, "document.querySelectorAll('main li kbd').length"));
+  EXPECT_EQ(true, content::EvalJs(contents, R"JS(
+    document.images.length === 1 &&
+        document.querySelector('.mark img[src="dandy.svg"]').naturalWidth > 0
+  )JS"));
   EXPECT_EQ(0, content::EvalJs(contents, "document.scripts.length"));
   EXPECT_EQ(0, content::EvalJs(
                    contents,
-                   "document.querySelectorAll('iframe, img, input').length"));
+                   "document.querySelectorAll('iframe, input').length"));
   EXPECT_EQ(1, content::EvalJs(contents, "document.styleSheets.length"));
   // Chromium's Trusted Types requirement remains active on the static page.
   EXPECT_EQ("TypeError", content::EvalJs(contents, R"(

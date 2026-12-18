@@ -49,4 +49,4 @@ Use the app under `.build/releases/candidate/unsigned/` after the distribution s
 
 ## Product artwork
 
-The browser uses the [evergreen dandelion](../personal/branding/dandy.svg) and a [simplified small mark](../personal/branding/dandy-small.svg). After editing the SVGs, run `cd personal/branding && swift render.swift` on macOS and review the regenerated PNGs. Xcode builds the Finder, Dock and notification icons directly from the SVGs during compilation. A recorded distribution build checks the two macOS icon resources in the app and both alert helpers.
+The browser uses the [Wildflower icon](../personal/branding/dandy.svg) and a [simplified small mark](../personal/branding/dandy-small.svg). After editing the SVGs, run `cd personal/branding && swift render.swift` on macOS and review the regenerated PNGs. Xcode builds the Finder, Dock and notification icons directly from the SVGs during compilation. A recorded distribution build checks the two macOS icon resources in the app and both alert helpers.

@@ -9,6 +9,7 @@ source_set("start_page") {
   ]
   deps = [
     "//base",
+    "//chrome/app/theme:chrome_unscaled_resources",
     "//chrome/browser/profiles:profile",
     "//content/public/browser",
     "//services/network/public/mojom",

@@ -46,20 +46,33 @@ for scale in [1, 2] {
         }
     }
 }
-// Monochrome template used by the macOS menu bar.
-try raster("tray", 22, 22) { rect in
-    let path = NSBezierPath()
-    path.lineWidth = 1.5
-    path.lineCapStyle = .round
-    path.move(to: CGPoint(x: 7, y: 2))
-    path.curve(to: CGPoint(x: 10, y: 13), controlPoint1: CGPoint(x: 10, y: 5),
-               controlPoint2: CGPoint(x: 10, y: 10))
-    for i in 0..<10 where i != 1 {
-        let theta = CGFloat(i) * .pi / 5
-        path.move(to: CGPoint(x: 10, y: 13))
-        path.line(to: CGPoint(x: 10 + 6.75 * cos(theta), y: 13 + 6.75 * sin(theta)))
+// Monochrome Wildflower silhouette for the macOS menu bar.
+try raster("tray", 22, 22) { _ in
+    let stem = NSBezierPath()
+    stem.lineWidth = 1.8
+    stem.lineCapStyle = .round
+    stem.move(to: CGPoint(x: 7, y: 2))
+    stem.curve(to: CGPoint(x: 10, y: 11), controlPoint1: CGPoint(x: 11, y: 4),
+               controlPoint2: CGPoint(x: 11, y: 7))
+    stem.stroke()
+    let leaves = NSBezierPath()
+    leaves.move(to: CGPoint(x: 10, y: 4))
+    leaves.curve(to: CGPoint(x: 2, y: 9), controlPoint1: CGPoint(x: 5, y: 4),
+                 controlPoint2: CGPoint(x: 5, y: 7))
+    leaves.curve(to: CGPoint(x: 10, y: 4), controlPoint1: CGPoint(x: 6, y: 9),
+                 controlPoint2: CGPoint(x: 8, y: 8))
+    leaves.move(to: CGPoint(x: 9, y: 3))
+    leaves.curve(to: CGPoint(x: 20, y: 8), controlPoint1: CGPoint(x: 12, y: 3),
+                 controlPoint2: CGPoint(x: 18, y: 4))
+    leaves.curve(to: CGPoint(x: 9, y: 3), controlPoint1: CGPoint(x: 14, y: 9),
+                 controlPoint2: CGPoint(x: 12, y: 7))
+    leaves.fill()
+    let bloom = NSBezierPath()
+    bloom.lineWidth = 2.45
+    bloom.lineCapStyle = .round
+    for (x, y) in [(3, 12), (3, 15), (5, 17), (8, 19), (11, 19), (14, 18), (16, 15)] {
+        bloom.move(to: CGPoint(x: 10, y: 11))
+        bloom.line(to: CGPoint(x: x, y: y))
     }
-    path.move(to: CGPoint(x: 15, y: 16))
-    path.line(to: CGPoint(x: 19, y: 19))
-    path.stroke()
+    bloom.stroke()
 }
