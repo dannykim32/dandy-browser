@@ -63,11 +63,13 @@ class SpaceOptionButton final : public views::Button {
     auto* icon = AddChildView(std::make_unique<views::ImageView>(
         ui::ImageModel::FromVectorIcon(SpaceVectorIcon(space),
                                        palette_.ink, 17)));
+    layout->set_cross_axis_alignment(views::BoxLayout::CrossAxisAlignment::kCenter);
     icon->SetPreferredSize(gfx::Size(26, 26));
     icon->SetBackground(views::CreateRoundedRectBackground(
         selected ? palette_.selected : palette_.surface, 6));
     auto* name = AddChildView(std::make_unique<views::Label>(
         base::UTF8ToUTF16(space.name)));
+    name->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
     name->SetEnabledColor(palette_.ink);
     name->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     name->SetElideBehavior(gfx::ELIDE_TAIL);

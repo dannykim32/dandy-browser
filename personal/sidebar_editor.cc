@@ -25,7 +25,8 @@ SidebarEditor::SidebarEditor(Accept accept, base::RepeatingClosure cancel)
   title_ = AddChildView(std::make_unique<views::Label>());
   title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   title_->SetFontList(
-      gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
+      gfx::FontList().DeriveWithSizeDelta(1).DeriveWithWeight(
+          gfx::Font::Weight::MEDIUM));
   name_ = AddChildView(std::make_unique<views::Textfield>());
   name_->SetController(this);
   name_->SetPreferredSize(gfx::Size(0, 34));
@@ -50,6 +51,8 @@ SidebarEditor::SidebarEditor(Accept accept, base::RepeatingClosure cancel)
   cancel_button_ = buttons->AddChildView(
       std::make_unique<views::LabelButton>(cancel_, u"Cancel"));
   for (auto* button : {accept_button_.get(), cancel_button_.get()}) {
+    button->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    button->SetLabelStyle(views::style::STYLE_BODY_3_MEDIUM);
     button->SetMinSize(gfx::Size(0, 32));
     button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(6, 8)));
     layout->SetFlexForView(button, 1);

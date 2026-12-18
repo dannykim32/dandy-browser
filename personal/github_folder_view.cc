@@ -97,12 +97,15 @@ GitHubFolderView::GitHubFolderView(
   refresh_ = status->AddChildView(Button(
       u"↻", base::BindRepeating(&GitHubFolderView::RequestRefresh,
                                 base::Unretained(this))));
+  refresh_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  refresh_->SetLabelStyle(views::style::STYLE_BODY_1);
   refresh_->SetTooltipText(u"Refresh pull requests");
   refresh_->GetViewAccessibility().SetName(u"Refresh pull requests");
   key_ = status->AddChildView(Button(
       u"", base::BindRepeating(&GitHubFolderView::Open,
                                 base::Unretained(this),
                                 std::string("https://github.com/login"))));
+  key_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
   key_->SetTooltipText(u"Sign in to GitHub for Pull Requests");
   key_->GetViewAccessibility().SetName(
       u"Sign in to GitHub for Pull Requests");

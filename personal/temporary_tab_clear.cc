@@ -83,6 +83,8 @@ std::string TemporaryTabClear::Clear(const OrganizationModel& organization) {
   // Use normal adoption defaults in a local snapshot, without writing intent.
   OrganizationModel current = organization;
   std::vector<ClearedTab> candidates;
+  bool kept_layout = false;
+  bool kept_page = false;
   for (int index = 0; index < tabs->count(); ++index) {
     auto* contents = tabs->GetWebContentsAt(index);
     const auto id = TabIdentity::GetId(contents);
@@ -94,16 +96,28 @@ std::string TemporaryTabClear::Clear(const OrganizationModel& organization) {
         tabs->GetTabAtIndex(index)->IsPinned()) {
       continue;
     }
-    if (tabs->GetSplitForTab(index) || tabs->GetTabGroupForTab(index) ||
-        contents->NeedToFireBeforeUnloadOrUnloadEvents()) {
-      return "Close split, grouped, or unload-sensitive tabs individually.";
+    if (tabs->GetSplitForTab(index) || tabs->GetTabGroupForTab(index)) {
+      kept_layout = true;
+      continue;
+    }
+    // Even a pagehide listener can require the normal close path. Never
+    // detach those pages, but let the user clear other recoverable tabs.
+    if (contents->NeedToFireBeforeUnloadOrUnloadEvents()) {
+      kept_page = true;
+      continue;
     }
     if (PendingDestinationWithoutHistory(contents))
       return "One temporary tab could not be saved for recovery.";
     candidates.push_back({index, id, std::nullopt, nullptr});
   }
+  const std::string kept =
+      kept_page && kept_layout
+          ? "Kept splits, groups and pages that need individual closing."
+      : kept_page   ? "Some pages need to be closed individually."
+      : kept_layout ? "Split and grouped tabs stay open."
+                    : "";
   if (candidates.empty()) {
-    return {};
+    return kept.empty() ? "No temporary tabs to clear." : kept;
   }
   // Chromium retains 25 recently closed entries. Bound this batch below
   // that cap so all of its restorable tabs survive until Undo expires.
@@ -158,7 +172,7 @@ std::string TemporaryTabClear::Clear(const OrganizationModel& organization) {
   cleared_tabs_ = std::move(candidates);
   timer_.Start(FROM_HERE, base::Seconds(20), this, &TemporaryTabClear::Commit);
   on_changed_.Run();
-  return {};
+  return kept;
 }
 
 void TemporaryTabClear::Undo() {

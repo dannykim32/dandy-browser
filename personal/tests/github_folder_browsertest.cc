@@ -73,7 +73,7 @@ std::string PagedPage(int number,
                       std::string account = "fixture-user") {
   return "<meta name='user-login' content='" + account +
          "'><main><h1>Pull requests</h1><a href='/fixture/browser/pull/" +
-         base::NumberToString(number) + "'>PR " +
+         base::NumberToString(number) + "?context=fixture#discussion'>PR " +
          base::NumberToString(number) + "</a>" +
          (has_next_page ? "<a aria-label='Next Page' href='?p=2'>Next</a>"
                         : "") +
@@ -113,8 +113,10 @@ class GitHubFolderBrowserTest : public InProcessBrowserTest {
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, ParseAndMergeTrustedTargets) {
   std::vector<GitHubPullRequest> results;
   bool limited = false;
-  ASSERT_TRUE(ParseGitHubSearch(Search(), false, &results, &limited));
-  ASSERT_TRUE(ParseGitHubSearch(Search(), true, &results, &limited));
+  ASSERT_TRUE(
+      ParseGitHubSearch(Search(), GitHubFilter::kAssigned, &results, &limited));
+  ASSERT_TRUE(
+      ParseGitHubSearch(Search(), GitHubFilter::kReview, &results, &limited));
   MergeGitHubPullRequests(&results);
   ASSERT_EQ(results.size(), 1u);
   EXPECT_TRUE(results[0].assigned && results[0].review);
@@ -127,12 +129,13 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, ParseAndMergeTrustedTargets) {
         "https://github.com/fixture/browser/pull/8",
         "https://github.com/fixture/browser/pull/7?token=unexpected",
         "javascript:alert(1)"}) {
-    EXPECT_FALSE(ParseGitHubSearch(Search(url), false, &results, &limited));
+    EXPECT_FALSE(ParseGitHubSearch(Search(url), GitHubFilter::kAssigned,
+                                   &results, &limited));
     EXPECT_EQ(results.size(), 1u);
   }
   EXPECT_FALSE(ParseGitHubSearch(
-      Search("https://github.com/fixture/browser/pull/7", true), false,
-      &results, &limited));
+      Search("https://github.com/fixture/browser/pull/7", true),
+      GitHubFilter::kAssigned, &results, &limited));
 }
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
                        SessionPagesProfileOwnershipAndHide) {
@@ -156,7 +159,8 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   EXPECT_EQ(folder.login(), "fixture-user");
   EXPECT_EQ(folder.items()[0].author, "fixture-author");
   EXPECT_TRUE(folder.items()[0].assigned && folder.items()[0].review);
-  EXPECT_GE(requests.load(), 2);
+  EXPECT_TRUE(folder.items()[0].authored);
+  EXPECT_GE(requests.load(), 3);
   EXPECT_FALSE(profile->GetPrefs()->GetDict(kGitHubPref).contains("token"));
   auto separate = TestingProfile::Builder().Build();
   EXPECT_TRUE(separate->GetPrefs()->GetDict(kGitHubPref).empty());
@@ -170,7 +174,7 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   EXPECT_FALSE(folder.Enabled("fixture"));
 }
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
-                       PaginatesBothFiltersAndMergesMatches) {
+                       PaginatesThreeFiltersAndMergesMatches) {
   std::atomic<int> requests{0};
   content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
       [&](content::URLLoaderInterceptor::RequestParams* params) {
@@ -182,8 +186,12 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
             url.query().find("review-requested") != std::string::npos;
         const bool second_page =
             url.query().find("&p=2") != std::string::npos;
-        const int number = review ? (second_page ? 8 : 7)
-                                  : (second_page ? 9 : 8);
+        const bool authored =
+            url.query().find("author%3A") != std::string::npos;
+        const int number = (review     ? 7
+                            : authored ? 9
+                                       : 8) +
+                           (second_page ? 1 : 0);
         content::URLLoaderInterceptor::WriteResponse(
             "HTTP/1.1 200 OK\nContent-Type: text/html\n\n",
             PagedPage(number, !second_page), params->client.get());
@@ -192,12 +200,18 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   GitHubFolder folder(browser()->GetProfile());
   folder.SetEnabled("fixture", true);
   ASSERT_TRUE(base::test::RunUntil([&] { return !folder.loading(); }));
-  ASSERT_EQ(requests.load(), 4);
-  ASSERT_EQ(folder.items().size(), 3u);
+  ASSERT_EQ(requests.load(), 6);
+  ASSERT_EQ(folder.items().size(), 4u);
   EXPECT_EQ(folder.items()[0].number, 7);
   EXPECT_EQ(folder.items()[1].number, 8);
   EXPECT_TRUE(folder.items()[1].review && folder.items()[1].assigned);
   EXPECT_EQ(folder.items()[2].number, 9);
+  EXPECT_TRUE(folder.items()[2].assigned && folder.items()[2].authored);
+  EXPECT_EQ(folder.items()[3].number, 10);
+  EXPECT_TRUE(folder.items()[3].authored);
+  EXPECT_FALSE(folder.items()[3].assigned || folder.items()[3].review);
+  EXPECT_EQ(folder.items()[3].url,
+            "https://github.com/fixture/browser/pull/10");
   EXPECT_TRUE(folder.connected());
   EXPECT_EQ(folder.message().find("more results"), std::string::npos);
 }

@@ -99,7 +99,7 @@ GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
   auto button = std::make_unique<PRButton>(std::move(activate), focus);
   button->SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 6), 9));
-  button->SetPreferredSize(gfx::Size(0, 40));
+  button->SetPreferredSize(gfx::Size(0, 44));
   views::InstallRoundRectHighlightPathGenerator(button.get(), gfx::Insets(), 8);
   auto* icon = button->AddChildView(
       std::make_unique<views::ImageView>(ui::ImageModel::FromImageSkia(
@@ -107,16 +107,17 @@ GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
   icon->SetCanProcessEventsWithinSubtree(false);
   auto* text = button->AddChildView(std::make_unique<views::View>());
   text->SetCanProcessEventsWithinSubtree(false);
-  text->SetLayoutManager(std::make_unique<views::BoxLayout>(
+  auto* lines = text->SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical));
+  lines->set_main_axis_alignment(views::BoxLayout::MainAxisAlignment::kCenter);
   static_cast<views::BoxLayout*>(button->GetLayoutManager())
       ->SetFlexForView(text, 1);
   title_ = text->AddChildView(
       std::make_unique<views::Label>(base::UTF8ToUTF16(item.title)));
   author_ = text->AddChildView(std::make_unique<views::Label>(
       base::UTF8ToUTF16(item.author.empty() ? item.repository : item.author)));
-  title_->SetFontList(title_->font_list().DeriveWithSizeDelta(1));
-  author_->SetFontList(author_->font_list().DeriveWithSizeDelta(-1));
+  title_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
+  author_->SetFontList(gfx::FontList());
   for (auto* label : {title_.get(), author_.get()}) {
     label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     label->SetElideBehavior(gfx::ELIDE_TAIL);
@@ -124,7 +125,9 @@ GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
   }
   button->SetTooltipText(base::UTF8ToUTF16(
       item.title + "\n" + item.repository + " #" + std::to_string(item.number) +
-      (item.review ? " · Review requested" : " · Assigned")));
+      (item.review ? " · Review requested" : "") +
+      (item.assigned ? " · Assigned" : "") +
+      (item.authored ? " · Authored by you" : "")));
   button->GetViewAccessibility().SetName(
       base::UTF8ToUTF16(item.title + ", " + item.repository + " #" +
                         std::to_string(item.number)));
@@ -133,10 +136,13 @@ GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
   layout->SetFlexForView(button_, 1);
   auto* close_slot = AddChildView(std::make_unique<views::View>());
   close_slot->SetPreferredSize(gfx::Size(24, 28));
-  close_slot->SetLayoutManager(std::make_unique<views::BoxLayout>(
-      views::BoxLayout::Orientation::kHorizontal));
+  auto* close_layout = close_slot->SetLayoutManager(
+      std::make_unique<views::BoxLayout>(views::BoxLayout::Orientation::kHorizontal));
+  close_layout->set_cross_axis_alignment(views::BoxLayout::CrossAxisAlignment::kCenter);
   close_ = close_slot->AddChildView(
       std::make_unique<CloseButton>(std::move(close), focus));
+  close_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  close_->SetLabelStyle(views::style::STYLE_BODY_1);
   close_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
   close_->SetMinSize(gfx::Size(24, 28));
   close_->SetMaxSize(gfx::Size(24, 28));

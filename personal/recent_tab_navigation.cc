@@ -88,8 +88,8 @@ class RecentTabSwitcher final : public views::View {
         std::make_unique<views::Label>(u"RECENT TABS"));
     heading->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     heading->SetEnabledColor(palette_.muted);
-    heading->SetFontList(gfx::FontList().DeriveWithSizeDelta(-1)
-                             .DeriveWithWeight(gfx::Font::Weight::MEDIUM));
+    heading->SetFontList(
+        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
     heading->SetBorder(views::CreateEmptyBorder(
         gfx::Insets::TLBR(0, 9, 5, 0)));
     for (const auto& item : items) {
@@ -98,7 +98,7 @@ class RecentTabSwitcher final : public views::View {
           std::make_unique<views::BoxLayout>(
               views::BoxLayout::Orientation::kHorizontal,
               gfx::Insets::VH(5, 10), 10));
-      row->SetPreferredSize(gfx::Size(336, 43));
+      row->SetPreferredSize(gfx::Size(336, 46));
       if (item.selected)
         row->SetBackground(views::CreateRoundedRectBackground(
             palette_.selected, 9));
@@ -108,10 +108,13 @@ class RecentTabSwitcher final : public views::View {
       row->AddChildView(std::make_unique<views::ImageView>(
           ui::ImageModel::FromVectorIcon(kTabIcon, palette_.muted, 16)));
       auto* labels = row->AddChildView(std::make_unique<views::View>());
-      labels->SetLayoutManager(std::make_unique<views::BoxLayout>(
-          views::BoxLayout::Orientation::kVertical, gfx::Insets(), 0));
+      auto* lines = labels->SetLayoutManager(std::make_unique<views::BoxLayout>(
+          views::BoxLayout::Orientation::kVertical));
+      lines->set_main_axis_alignment(
+          views::BoxLayout::MainAxisAlignment::kCenter);
       auto* title = labels->AddChildView(
           std::make_unique<views::Label>(item.title));
+      title->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
       title->SetHorizontalAlignment(gfx::ALIGN_LEFT);
       title->SetElideBehavior(gfx::ELIDE_TAIL);
       title->SetEnabledColor(palette_.ink);
@@ -120,7 +123,7 @@ class RecentTabSwitcher final : public views::View {
       host->SetHorizontalAlignment(gfx::ALIGN_LEFT);
       host->SetElideBehavior(gfx::ELIDE_TAIL);
       host->SetEnabledColor(palette_.muted);
-      host->SetFontList(gfx::FontList().DeriveWithSizeDelta(-1));
+      host->SetFontList(gfx::FontList());
       row_layout->SetFlexForView(labels, 1);
     }
     if (bubble_)

@@ -46,6 +46,7 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
 @property(nonatomic, copy) NSString* spaceName;
 @property(nonatomic, strong) NSImage* icon;
 @property(nonatomic, copy) NSString* host;
+@property(nonatomic) CGFloat actionWidth;
 @property(nonatomic, strong) NSColor* leadingColor;
 @property(nonatomic, strong) NSColor* trailingColor;
 @property(nonatomic, strong) NSColor* inkColor;
@@ -55,6 +56,7 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
 @synthesize spaceName = _spaceName;
 @synthesize icon = _icon;
 @synthesize host = _host;
+@synthesize actionWidth = _actionWidth;
 @synthesize leadingColor = _leadingColor;
 @synthesize trailingColor = _trailingColor;
 @synthesize inkColor = _inkColor;
@@ -69,7 +71,7 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
   NSMutableParagraphStyle* chipStyle = [[NSMutableParagraphStyle alloc] init];
   chipStyle.lineBreakMode = NSLineBreakByTruncatingTail;
   NSDictionary* chipText = @{
-    NSFontAttributeName : [NSFont systemFontOfSize:12 weight:NSFontWeightSemibold],
+    NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold],
     NSForegroundColorAttributeName : self.inkColor,
     NSParagraphStyleAttributeName : chipStyle
   };
@@ -79,22 +81,28 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
   [[[NSColor whiteColor] colorWithAlphaComponent:0.45] setFill];
   [[NSBezierPath bezierPathWithRoundedRect:chip xRadius:12 yRadius:12] fill];
   [self.icon drawInRect:NSMakeRect(NSMinX(chip) + 9, NSMidY(chip) - 8, 16, 16)];
+  const CGFloat chipHeight = [self.spaceName sizeWithAttributes:chipText].height;
   [self.spaceName drawInRect:NSMakeRect(NSMinX(chip) + 32,
-                                        NSMidY(chip) - 8,
-                                        NSWidth(chip) - 40, 17)
+                                        NSMidY(chip) - chipHeight / 2,
+                                        NSWidth(chip) - 40, chipHeight)
                withAttributes:chipText];
 
-  if (NSWidth(bounds) > 620) {
+  // Preserve the window center while keeping long names out of the host.
+  const CGFloat inset = MAX(NSMaxX(chip), self.actionWidth) + 12;
+  const CGFloat hostWidth = MIN(270, NSWidth(bounds) - 2 * inset);
+  if (hostWidth >= 100) {
     NSMutableParagraphStyle* centered = [[NSMutableParagraphStyle alloc] init];
     centered.alignment = NSTextAlignmentCenter;
     centered.lineBreakMode = NSLineBreakByTruncatingMiddle;
     NSDictionary* hostText = @{
-      NSFontAttributeName : [NSFont systemFontOfSize:12 weight:NSFontWeightMedium],
+      NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
       NSForegroundColorAttributeName : self.inkColor,
       NSParagraphStyleAttributeName : centered
     };
-    [self.host drawInRect:NSMakeRect((NSWidth(bounds) - 270) / 2,
-                                     (NSHeight(bounds) - 19) / 2, 270, 19)
+    const CGFloat hostHeight = [self.host sizeWithAttributes:hostText].height;
+    [self.host drawInRect:NSMakeRect(NSMidX(bounds) - hostWidth / 2,
+                                     NSMidY(bounds) - hostHeight / 2,
+                                     hostWidth, hostHeight)
           withAttributes:hostText];
   }
 }
@@ -143,7 +151,7 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
     _mutedColor = mutedColor;
     _backgroundColor = backgroundColor;
     NSDictionary* prefixStyle = @{
-      NSFontAttributeName : [NSFont systemFontOfSize:12],
+      NSFontAttributeName : [NSFont systemFontOfSize:13],
       NSForegroundColorAttributeName : _mutedColor
     };
     auto* title = [[NSMutableAttributedString alloc]
@@ -151,7 +159,7 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
     [title appendAttributedString:[[NSAttributedString alloc]
         initWithString:_spaceName
             attributes:@{
-              NSFontAttributeName : [NSFont systemFontOfSize:12
+              NSFontAttributeName : [NSFont systemFontOfSize:13
                                                  weight:NSFontWeightSemibold],
               NSForegroundColorAttributeName : _inkColor
             }]];
@@ -376,6 +384,7 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
   auto* wrapper = [[NSView alloc]
       initWithFrame:NSMakeRect(0, 0, NSWidth(action.frame) + 11, height)];
   [action setFrameOrigin:NSMakePoint(0, (height - kActionHeight) / 2)];
+  titlebar.actionWidth = NSWidth(wrapper.frame);
   [wrapper addSubview:action];
   accessory.view = wrapper;
   accessory.layoutAttribute = NSLayoutAttributeRight;

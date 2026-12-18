@@ -1,19 +1,20 @@
 # Connect Codex or Claude Code to Dandy
 
-Dandy keeps the existing `personal_chromium` MCP server name so a paired host can reconnect after a browser upgrade.
+Fresh connections use the MCP server name `dandy`. If you already connected through `personal_chromium`, Dandy keeps that registration so your existing chats and tool permissions continue to work. Both names refer to the same browser integration.
 
 ## Pair from Settings
 
 1. Select the space you want to share. Open **Settings** with **⌘,** and select **Model access** in the Settings navigation. You can also enter `chrome://settings/modelAccess` or search the command bar for **Model access**.
 2. For browsing from chat, select **Browse in assistant tabs** under **Page actions**. For questions about a tab you already have open, select **Read current page** or choose one of the listed sites to allow clicks on that site.
 3. Click **Connect** beside **Codex** or **Claude Code**. Start a new chat in that assistant. For example, ask “Open the Python tutorial at https://docs.python.org/3/tutorial/ and tell me which chapter covers errors.” The browser must be running with the paired space selected. You can leave your foreground tab on another page or in Settings.
-4. To end access, return to the same settings page and click **Revoke** beside the host. To change site permissions, revoke the old pairing and connect with the new selection.
+4. To change access, choose a new **Page actions** mode and click **Update access** beside the intended assistant. The original seven-day expiry stays in place. Other assistants keep their own settings. Old page references expire, so ask the assistant to find the page or open it again. **Revoke** ends access.
+5. To work without switching windows, ask “Use Dandy’s open_page tool in a background tab. Leave my current tab selected.” Keep Dandy running in the paired space. A host using desktop control instead of MCP can still bring windows forward. Sign-in, site permissions and system prompts can require attention.
 
 C92 testers use **⌘T → Model access** and the site checkbox in the earlier preview. Existing seven-day approvals carry over to the Settings version. The connector requires Python 3.9 or newer (Python.org, Homebrew, or an installed Apple developer toolchain) and a locally discoverable Codex or Claude Code executable. A fresh Mac still needs qualification for this integration.
 
-The Connect button installs a local MCP server named `personal_chromium` through the host’s own settings. The host must be installed on this Mac. The normal chat uses your host’s selected model. If Codex reports an unsupported model before any tool runs, choose a model available to your account. A host may still ask before using tools according to its own approval settings.
+The Connect button installs a local MCP server through the host’s own settings. The host must be installed on this Mac. The normal chat uses your host’s selected model. If Codex reports an unsupported model before any tool runs, choose a model available to your account. A host may still ask before using tools according to its own approval settings.
 
-Pairing lasts seven days from the time you click Connect. You can quit and reopen the browser or the assistant during that week. Keep the paired space selected when asking about a page. In current-page mode the browser supplies the active tab’s main document, including signed-in content visible there. In assistant-tab mode the chat opens its own background tab in the paired space. Each host can point at one profile at a time. To stop access early, open **Model access** in the paired profile and click **Revoke** for that host. After expiry, click **Connect** again. To stop loading the integration in new chats, remove `personal_chromium` in the host’s MCP settings.
+Pairing lasts seven days from the time you click Connect. You can quit and reopen the browser or the assistant during that week. Keep the paired space selected when asking about a page. In current-page mode the browser supplies the active tab’s main document, including signed-in content visible there. In assistant-tab mode the chat opens its own background tab in the paired space. Each host can point at one profile at a time. To stop access early, open **Model access** in the paired profile and click **Revoke** for that host. After expiry, click **Connect** again. To stop loading the integration in new chats, remove `dandy` (or your earlier `personal_chromium` registration) in the host’s MCP settings.
 
 ## Browsing from a chat
 
@@ -23,7 +24,7 @@ By default, the installed connector attaches a short excerpt and up to six actio
 
 The assistant can find accessible controls by name, fill ordinary single-line text and search inputs, click a search button, and read the results. For example, give it a travel site, dates and two airports and ask it to report options. A button click can submit information or make changes with your account. Supply nonsecret search terms. Date widgets, autocomplete menus, CAPTCHAs, third-party sign-in and airline-specific flows can require manual interaction. If a tab leaves the origin originally opened, the assistant must explicitly open the intended new destination to continue. Closing the task tab or moving it to another space ends its use by that connection.
 
-Existing pairings keep their original access. To enable assistant tabs on an existing pairing, **Revoke**, choose **Browse in assistant tabs**, and **Connect** again.
+Existing pairings keep their original access. To enable browsing on an existing pairing, choose **Browse in assistant tabs** and click **Update access** beside that assistant. Older builds without this button require **Revoke** and **Connect**.
 
 ### Shorter assistant-tab workflows
 
@@ -57,11 +58,11 @@ printf 'Paste the connection path and press Return: '
 IFS= read -r ENDPOINT
 ARGS="$(python3 -c 'import json,sys; print(json.dumps([sys.argv[1],"--endpoint",sys.argv[2],"--client-name","Codex browser session"]))' "$ADAPTER" "$ENDPOINT")"
 codex --sandbox read-only \
-  -c 'mcp_servers.personal_chromium.command="python3"' \
-  -c "mcp_servers.personal_chromium.args=$ARGS" \
-  -c 'mcp_servers.personal_chromium.enabled_tools=["outline_page","find_controls","read_section","activate_control"]' \
-  -c 'mcp_servers.personal_chromium.tool_timeout_sec=150' \
-  'Use the personal_chromium tools. Find a section or link named Data Structures on the open Python tutorial and tell me what you found.'
+  -c 'mcp_servers.dandy_once.command="python3"' \
+  -c "mcp_servers.dandy_once.args=$ARGS" \
+  -c 'mcp_servers.dandy_once.enabled_tools=["outline_page","find_controls","read_section","activate_control"]' \
+  -c 'mcp_servers.dandy_once.tool_timeout_sec=150' \
+  'Use the dandy_once tools. Find a section or link named Data Structures on the open Python tutorial and tell me what you found.'
 ```
 
 Use **codex exec** with read tools for noninteractive lookups. A noninteractive host can decline actions that require confirmation. The browser has its own consent check in both modes.
@@ -73,7 +74,7 @@ Use **codex exec** with read tools for noninteractive lookups. A noninteractive 
 ```json
 {
   "mcpServers": {
-    "personal_chromium": {
+    "dandy_once": {
       "type": "stdio",
       "command": "python3",
       "args": [
@@ -91,8 +92,8 @@ Use **codex exec** with read tools for noninteractive lookups. A noninteractive 
 ```sh
 claude --restricted --tools '' --strict-mcp-config \
   --mcp-config ./browser-mcp.json --setting-sources '' \
-  --allowedTools 'mcp__personal_chromium__outline_page,mcp__personal_chromium__find_controls,mcp__personal_chromium__read_section' \
-  'Use the personal_chromium tools. Find a section or link named Data Structures on the open Python tutorial and tell me what you found.'
+  --allowedTools 'mcp__dandy_once__outline_page,mcp__dandy_once__find_controls,mcp__dandy_once__read_section' \
+  'Use the dandy_once tools. Find a section or link named Data Structures on the open Python tutorial and tell me what you found.'
 ```
 
 3. For a navigation task, select the site interaction checkbox when connecting. Allow the named **activate_control** operation in Claude when you want it to click. For either host, session-scoped MCP settings leave your other projects’ configurations alone.

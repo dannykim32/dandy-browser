@@ -1,7 +1,5 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
-#include "personal/split_view.h"
-
 #include "base/run_loop.h"
 #include "base/test/run_until.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -16,6 +14,7 @@
 #include "personal/identity.h"
 #include "personal/organization_prefs.h"
 #include "personal/organization_row.h"
+#include "personal/split_view.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/dragdrop/drag_drop_types.h"
 #include "ui/base/dragdrop/drop_target_event.h"
@@ -28,6 +27,7 @@
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/drag_controller.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/test/button_test_api.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 
@@ -83,11 +83,21 @@ class SidebarSplitDropBrowserTest : public InProcessBrowserTest {
     return BrowserView::GetBrowserViewForBrowser(browser());
   }
 
+  void CheckCenterDrop(bool delayed_done);
   std::string source_id_, target_id_;
 };
 
 IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,
                        CenterPairsHoveredTabsAfterDragEnds) {
+  CheckCenterDrop(false);
+}
+
+IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,
+                       CenterWaitsForDelayedDragDone) {
+  CheckCenterDrop(true);
+}
+
+void SidebarSplitDropBrowserTest::CheckCenterDrop(bool delayed_done) {
   auto* tabs = browser()->GetTabStripModel();
   OrganizationModel before;
   ASSERT_TRUE(ReadOrganization(browser()->GetProfile()->GetPrefs(),
@@ -115,9 +125,13 @@ IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,
   std::move(drop).Run(event, operation, nullptr);
   EXPECT_EQ(ui::mojom::DragOperation::kMove, operation);
   EXPECT_FALSE(tabs->GetSplitForTab(0));
+  if (delayed_done) {
+    base::RunLoop().RunUntilIdle();
+    EXPECT_FALSE(tabs->GetSplitForTab(0));
+  }
   source->OnDragDone();
-  ASSERT_TRUE(base::test::RunUntil(
-      [&] { return tabs->GetSplitForTab(0).has_value(); }));
+  base::RunLoop().RunUntilIdle();
+  ASSERT_TRUE(tabs->GetSplitForTab(0));
   EXPECT_EQ(tabs->GetSplitForTab(0), tabs->GetSplitForTab(1));
   EXPECT_FALSE(tabs->GetSplitForTab(2));
   EXPECT_EQ(target_id_, TabIdentity::GetId(tabs->GetActiveWebContents()));
@@ -127,6 +141,35 @@ IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,
                                SpaceIdentity::GetId(browser()), &after,
                                nullptr));
   EXPECT_EQ(before.snapshot(), after.snapshot());
+}
+
+IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,
+                       ClearAndUndoKeepTheSplitAndRestoreTheOtherPage) {
+  auto* tabs = browser()->GetTabStripModel();
+  auto* other = tabs->GetWebContentsAt(2);
+  ASSERT_TRUE(SplitTabs(browser(), source_id_, target_id_));
+  base::RunLoop().RunUntilIdle();
+  auto pair = tabs->GetSplitForTab(0);
+  ASSERT_TRUE(pair);
+  auto* clear = Named(Root(), u"Clear Temporary tabs");
+  ASSERT_TRUE(clear);
+  views::test::ButtonTestApi(views::Button::AsButton(clear))
+      .NotifyDefaultMouseClick();
+  base::RunLoop().RunUntilIdle();
+  ASSERT_EQ(2, tabs->count());
+  EXPECT_EQ(pair, tabs->GetSplitForTab(0));
+  EXPECT_EQ(pair, tabs->GetSplitForTab(1));
+  ASSERT_TRUE(Named(Root(), u"Split and grouped tabs stay open."));
+  auto* undo = Named(Root(), u"Undo clear of Temporary tabs");
+  ASSERT_TRUE(undo);
+  views::test::ButtonTestApi(views::Button::AsButton(undo))
+      .NotifyDefaultMouseClick();
+  base::RunLoop().RunUntilIdle();
+  ASSERT_EQ(3, tabs->count());
+  EXPECT_EQ(other, tabs->GetWebContentsAt(2));
+  EXPECT_EQ(pair, tabs->GetSplitForTab(0));
+  EXPECT_EQ(pair, tabs->GetSplitForTab(1));
+  EXPECT_TRUE(Named(Root(), u"Split tabs"));
 }
 
 IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,

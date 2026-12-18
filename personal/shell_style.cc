@@ -116,8 +116,8 @@ views::ProposedLayout ShellToolbarLayout::CalculateProposedLayout(
     bool visible = false;
     if (child == c.toggle) {
       visible = true;
-      bounds =
-          collapsed ? gfx::Rect(28, 48, 32, 32) : gfx::Rect(94, 10, 28, 32);
+      bounds = collapsed ? gfx::Rect((kCollapsedWidth - 32) / 2, 48, 32, 32)
+                         : gfx::Rect(94, 10, 28, 32);
     } else if (child == c.media) {
       // Keep the media controller's visibility state when the rail is
       // collapsed.

@@ -107,13 +107,21 @@ def install_host(host, pair_dir, install_root=None, executable=None):
         return subprocess.run([cli, *args], cwd=directory, capture_output=True,
                               text=True, timeout=30, env={**os.environ, "PATH": search_path})
 
-    name = "personal_chromium"
-    existing = run(["mcp", "get", name, *(["--json"] if host == "codex" else [])])
+    # Keep a working legacy registration in place on renewal. Never replace
+    # an unrelated server or create a second name for the same connector.
+    name = "dandy"
+    for candidate in (name, "personal_chromium"):
+        existing = run(["mcp", "get", candidate, *(["--json"] if host == "codex" else [])])
+        if existing.returncode == 0:
+            name = candidate
+            break
+        if "no mcp server named" not in (existing.stdout + existing.stderr).lower():
+            raise BridgeError("The host could not read its MCP settings. Resolve its reported configuration error before connecting.")
     if existing.returncode == 0:
         if host == "codex":
             record = json.loads(existing.stdout)
             if record.get("enabled") is False:
-                raise BridgeError("Enable personal_chromium in Codex MCP settings, then connect again.")
+                raise BridgeError(f"Enable {name} in Codex MCP settings, then connect again.")
             transport = record.get("transport", {})
             matches = (transport.get("command") == spec[0] and
                        transport.get("args") == spec[1:] and transport.get("type") == "stdio")
@@ -122,15 +130,13 @@ def install_host(host, pair_dir, install_root=None, executable=None):
             matches = ("Command: " + spec[0] in lines and
                        "Args: " + " ".join(spec[1:]) in lines and "Type: stdio" in lines)
         if not matches:
-            raise BridgeError("An existing personal_chromium registration points elsewhere. Remove or rename it in the host before connecting.")
-    elif "no mcp server named" not in (existing.stdout + existing.stderr).lower():
-        raise BridgeError("The host could not read its MCP settings. Resolve its reported configuration error before connecting.")
+            raise BridgeError(f"An existing {name} registration points elsewhere. Remove or rename it in the host before connecting.")
     atomic_write(adapter, Path(__file__).read_bytes())
     if existing.returncode:
         args = (["mcp", "add", name, "--", *spec] if host == "codex" else
                 ["mcp", "add", "--scope", "user", "--transport", "stdio", name, "--", *spec])
         if run(args).returncode:
-            raise BridgeError("The host could not register personal_chromium. Check its MCP settings and retry Connect.")
+            raise BridgeError("The host could not register dandy. Check its MCP settings and retry Connect.")
     atomic_write(directory / "binding", os.fsencode(pair_dir))
 
 
@@ -554,7 +560,7 @@ class Adapter:
                 response["result"] = {
                     "protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "personal-chromium", "version": "0.5.1"},
+                    "serverInfo": {"name": "dandy", "version": "0.5.2"},
                     "instructions": (
                         ("Use Dandy for website tasks. If the site is not already open, start with open_page when Browse in assistant tabs is enabled. "
                          "Use open_page results first. For missing details use read_section or find_controls. In assistant-tab mode these tools target the last page you opened in this connection. "

@@ -71,6 +71,11 @@ void ModelAccessSettings::Change(const base::ListValue& args) {
         args[0], "Open Model access in the intended space and try again.");
     return;
   }
+  if (args[3].GetString() == "update") {
+    ResolveJavascriptCallback(
+        args[0], UpdateModelPairing(owner, host, args[4].GetString()));
+    return;
+  }
   if (args[3].GetString() == "revoke") {
     RevokeModelPairing(owner, host);
     ResolveJavascriptCallback(args[0], "");

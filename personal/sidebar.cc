@@ -21,6 +21,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/cancelable_task_tracker.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/timer/timer.h"
 #include "base/uuid.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
@@ -95,6 +96,7 @@ enum SavedPageMenuCommand {
   kResetSavedPage = 33,
   kReplaceSavedPage = 34,
 };
+constexpr int kSplitWithNewTab = 35;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -214,7 +216,8 @@ class Sidebar final : public views::View,
     space_options_ = heading_row->AddChildView(MakeButton(
         u"···", base::BindRepeating(&Sidebar::OpenSpaceOptions,
                                     base::Unretained(this))));
-    space_options_->SetMinSize(gfx::Size(30, 30));
+    space_options_->SetLabelStyle(views::style::STYLE_BODY_1_BOLD);
+    space_options_->SetMinSize(gfx::Size(34, 34));
     space_options_->SetTooltipText(u"Space color, icon, and smart folders");
     space_options_->GetViewAccessibility().SetName(u"Space options");
     editor_ = AddChildView(std::make_unique<SidebarEditor>(
@@ -268,8 +271,9 @@ class Sidebar final : public views::View,
     undo_organization_->GetViewAccessibility().SetName(
         u"Undo last sidebar organization edit");
     undo_organization_->SetVisible(false);
-    empty_saved_ = contents->AddChildView(
-        std::make_unique<views::Label>(u"Pin a tab with ⌘D"));
+    empty_saved_ = contents->AddChildView(std::make_unique<views::Label>(
+        u"⌘D to pin · Right-click a tab for Favorites"));
+    empty_saved_->SetMultiLine(true);
     empty_saved_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     empty_saved_->SetBorder(
         views::CreateEmptyBorder(gfx::Insets::TLBR(0, 9, 8, 9)));
@@ -322,10 +326,12 @@ class Sidebar final : public views::View,
     new_tab_ = actions->AddChildView(MakeButton(
         u"＋ New tab",
         base::BindRepeating(&Sidebar::NewTab, base::Unretained(this))));
+    new_tab_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
     action_layout->SetFlexForView(new_tab_, 1);
     status_ = AddChildView(std::make_unique<views::Label>());
     status_->SetMultiLine(true);
-    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    status_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    status_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
     status_->SetVisible(false);
     dock_ = AddChildView(std::make_unique<views::View>());
     dock_->SetLayoutManager(std::make_unique<views::BoxLayout>(
@@ -337,6 +343,8 @@ class Sidebar final : public views::View,
     manage_spaces_ = dock_->AddChildView(
         MakeButton(u"＋", base::BindRepeating(&Sidebar::OpenSpaceEditor,
                                               base::Unretained(this), true)));
+    manage_spaces_->SetLabelStyle(views::style::STYLE_BODY_1);
+    manage_spaces_->SetMinSize(gfx::Size(34, 34));
     manage_spaces_->SetTooltipText(
         u"New space · Right-click to manage and customize spaces");
     manage_spaces_->GetViewAccessibility().SetName(u"New space");
@@ -605,6 +613,12 @@ class Sidebar final : public views::View,
       return;
     }
     const int index = ResolveTab(id);
+    if (command == kSplitWithNewTab) {
+      if (index >= 0 && index == browser_->GetTabStripModel()->active_index()) {
+        QueueSplitViewChange(browser_, SplitViewChange::kAddPane);
+      }
+      return;
+    }
     if (command >= 28 && command <= 30) {
       const auto action = command == 28   ? SplitAction::kBesideCurrent
                           : command == 29 ? SplitAction::kStackWithCurrent
@@ -662,6 +676,12 @@ class Sidebar final : public views::View,
     QueueRefresh();
   }
   bool IsCommandIdEnabled(int command) const override {
+    if (command == kSplitWithNewTab) {
+      return writable_ && CanChangeTabLayout(browser_) &&
+             CanAddSplitView(browser_) &&
+             ResolveTab(context_id_) ==
+                 browser_->GetTabStripModel()->active_index();
+    }
     if (command == kResetSavedPage || command == kReplaceSavedPage)
       return writable_ &&
              CanRunSavedPageAction(browser_, organization_, context_id_,
@@ -681,8 +701,12 @@ class Sidebar final : public views::View,
 
  private:
   void ClearOrUndoTemporary() {
-    if (!writable_ || drag_hold_ || !editing_node_.empty())
+    if (!writable_ || drag_hold_ || !editing_node_.empty()) {
+      SetStatus(!writable_
+                    ? "Temporary tabs are read-only."
+                    : "Finish editing or dragging before clearing tabs.");
       return;
+    }
     if (temporary_clear_->can_undo()) {
       temporary_clear_->Undo();
       SetStatus("");
@@ -704,6 +728,10 @@ class Sidebar final : public views::View,
       base::RepeatingClosure callback) {
     auto button =
         std::make_unique<views::LabelButton>(std::move(callback), title);
+    // These are standalone actions and tiles. Tab rows keep a leading title.
+    button->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    if (!title.empty())
+      button->SetLabelStyle(views::style::STYLE_BODY_3);
     button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(6, 8)));
     button->SetEnabledTextColors(palette_.muted);
     button->SetMinSize(gfx::Size(0, 32));
@@ -711,6 +739,13 @@ class Sidebar final : public views::View,
     return button;
   }
   void SetStatus(const std::string& text) {
+    status_timeout_.Stop();
+    if (!text.empty()) {
+      status_timeout_.Start(
+          FROM_HERE, base::Seconds(8),
+          base::BindOnce(&Sidebar::SetStatus, weak_factory_.GetWeakPtr(),
+                         std::string()));
+    }
     status_->SetText(base::UTF8ToUTF16(text));
     status_->SetVisible(!text.empty());
   }
@@ -984,6 +1019,10 @@ class Sidebar final : public views::View,
   void FinishDrag() {
     ClearDropIndicator();
     drag_hold_.RunAndReset();
+    if (pending_split_) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, std::move(pending_split_));
+    }
     QueueRefresh();
   }
   std::optional<std::string> DragSource(const ui::OSExchangeData& data) const {
@@ -1156,17 +1195,41 @@ class Sidebar final : public views::View,
                 self->DragSource(event.data()) != split.item ||
                 !CanSplitTabs(self->browser_, split.item, split.target))
               return;
-            // AppKit still owns the source view until OnDragDone. Perform the
-            // native model mutation only after that drag loop has unwound.
-            base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
-                FROM_HERE,
-                base::BindOnce(
-                    [](base::WeakPtr<Sidebar> self, std::string space,
-                       SplitDrop split) {
-                      if (self && self->writable_ && self->space_id_ == space)
-                        SplitTabs(self->browser_, split.item, split.target);
-                    },
-                    self, space, std::move(split)));
+            // A task can run before AppKit delivers OnDragDone. Release the
+            // drag guard first, then mutate the model outside the callback.
+            auto* tabs = self->browser_->GetTabStripModel();
+            auto source = tabs->GetWebContentsAt(self->ResolveTab(split.item))
+                              ->GetWeakPtr();
+            auto target = tabs->GetWebContentsAt(self->ResolveTab(split.target))
+                              ->GetWeakPtr();
+            auto commit = base::BindOnce(
+                [](base::WeakPtr<Sidebar> self, std::string space,
+                   base::WeakPtr<content::WebContents> source,
+                   base::WeakPtr<content::WebContents> target,
+                   SplitDrop split) {
+                  if (!self || !self->writable_ || self->space_id_ != space) {
+                    return;
+                  }
+                  auto* tabs = self->browser_->GetTabStripModel();
+                  const int from = self->ResolveTab(split.item);
+                  const int to = self->ResolveTab(split.target);
+                  self->SetStatus(
+                      source && target && from >= 0 && to >= 0 &&
+                              tabs->GetWebContentsAt(from) == source.get() &&
+                              tabs->GetWebContentsAt(to) == target.get() &&
+                              SplitTabs(self->browser_, split.item,
+                                        split.target)
+                          ? ""
+                          : "Couldn’t split. Choose two open tabs in this "
+                            "space.");
+                },
+                self, space, source, target, std::move(split));
+            if (self->drag_hold_) {
+              self->pending_split_ = std::move(commit);
+            } else {
+              base::SequencedTaskRunner::GetCurrentDefault()
+                  ->PostNonNestableTask(FROM_HERE, std::move(commit));
+            }
             operation = ui::mojom::DragOperation::kMove;
           },
           weak_factory_.GetWeakPtr(), space_id_, *split);
@@ -1534,7 +1597,7 @@ class Sidebar final : public views::View,
     clear_temporary_->SetTooltipText(
         temporary_clear_->can_undo()
             ? u"Undo clear of Temporary tabs · ⇧⌘K"
-            : u"Clear Temporary · ⇧⌘K (Undo available for 20 seconds)");
+            : u"Clear eligible Temporary tabs · ⇧⌘K (Undo for 20 seconds)");
     clear_temporary_->GetViewAccessibility().SetName(
         temporary_clear_->can_undo() ? u"Undo clear of Temporary tabs"
                                      : u"Clear Temporary tabs");
@@ -1966,6 +2029,9 @@ class Sidebar final : public views::View,
                 : u"Add to Favorites");
       if (CanRunSplitAction(browser_, context_id_, SplitAction::kSeparate)) {
         menu_->AddItem(30, u"Show tabs separately");
+      } else if (live &&
+                 index == browser_->GetTabStripModel()->active_index()) {
+        menu_->AddItem(kSplitWithNewTab, u"Split with new tab");
       } else if (live) {
         menu_->AddItem(28, u"Open beside current tab");
         menu_->AddItem(29, u"Stack with current tab");
@@ -2023,6 +2089,7 @@ class Sidebar final : public views::View,
   raw_ptr<views::View> saved_rows_ = nullptr;
   raw_ptr<views::View> temporary_rows_ = nullptr;
   raw_ptr<views::Label> status_ = nullptr;
+  base::OneShotTimer status_timeout_;
   ShellPalette palette_{};
   OrganizationModel organization_;
   OrganizationUndo organization_undo_;
@@ -2037,6 +2104,7 @@ class Sidebar final : public views::View,
   std::vector<std::string> pin_ids_;
   std::string space_id_, active_id_, context_id_, editing_id_, editing_node_;
   base::ScopedClosureRunner drag_hold_;
+  base::OnceClosure pending_split_;
   bool writable_ = false, queued_ = false;
   base::CallbackListSubscription workspace_changed_;
   base::CallbackListSubscription github_changed_;

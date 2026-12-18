@@ -93,6 +93,7 @@ class ModelAccessView final : public views::View, public views::WidgetObserver {
         base::BindRepeating(&ModelAccessView::CopyEndpoint,
                             weak_factory_.GetWeakPtr()),
         u"Copy connection path"));
+    copy_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
     copy_->SetEnabled(false);
     label(
         u"A client label is supplied by its process; it does not verify "
@@ -129,6 +130,7 @@ class ModelAccessView final : public views::View, public views::WidgetObserver {
         base::BindRepeating(&ModelAccessView::Allow,
                             weak_factory_.GetWeakPtr()),
         u"Allow selected access"));
+    allow_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
     allow_->SetEnabled(false);
     owner_closed_ = browser->RegisterBrowserDidClose(base::BindRepeating(
         [](base::WeakPtr<ModelAccessView> view, BrowserWindowInterface*) {

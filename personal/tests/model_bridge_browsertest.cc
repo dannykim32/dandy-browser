@@ -1164,6 +1164,7 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   ASSERT_TRUE(content::NavigateToURL(
       task, embedded_test_server()->GetURL("localhost", "/model_page.html")));
   EXPECT_EQ(read().FindBool("ok"), false);
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
   strip->CloseWebContentsAt(strip->GetIndexOfWebContents(task),
                             TabCloseTypes::CLOSE_NONE);
   EXPECT_EQ(read().FindBool("ok"), false);
@@ -1296,6 +1297,7 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   auto* other = presented();
   ASSERT_EQ(other->GetProfile(), profile);
   EXPECT_NE(SpaceIdentity::GetId(other), space_id);
+  EXPECT_FALSE(UpdateModelPairing(other, "codex", "assistant-tabs").empty());
   EXPECT_EQ(Call(peer, lookup.Clone()).FindBool("ok"), false);
   WorkspaceController::Get().Select(space_id);
   ASSERT_TRUE(base::test::RunUntil([&] { return presented() == browser(); }));
@@ -1350,6 +1352,56 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, ExpiredPairingIsNotRestored) {
   EXPECT_EQ(
       content::EvalJs(settings, "modelControls.querySelector('#site').value"),
       "");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
+                       UpdateAccessInSettingsPreservesExpiryAndRotatesPeer) {
+  auto* profile = browser()->GetProfile();
+  AuthorizeModelPairing(browser(), "codex", {});
+  AuthorizeModelPairing(browser(), "claude", {});
+  auto record = PairedEndpoint(profile);
+  ASSERT_TRUE(record.FindString("endpoint"));
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  const auto before = ModelPairingSettings(browser());
+  auto* settings = OpenModelSettings();
+  ASSERT_TRUE(settings);
+  ASSERT_FALSE(
+      UpdateModelPairing(browser(), "codex", "https://unopened.example")
+          .empty());
+  ASSERT_TRUE(content::ExecJs(settings, R"(
+    (async () => {
+      const menu = modelControls.querySelector('#site');
+      menu.value = 'assistant-tabs';
+      menu.dispatchEvent(new Event('change'));
+      await modelControls.host.updateComplete;
+      modelControls.querySelector('#codex-update').click();
+    })()
+  )"));
+  auto current = [&] { return ModelPairingSettings(browser()); };
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    const auto state = current();
+    auto* mode = state.FindStringByDottedPath("clients.codex.actions");
+    return mode && *mode == "assistant-tabs";
+  }));
+  const auto after = current();
+  EXPECT_EQ(before.FindDoubleByDottedPath("clients.codex.expires"),
+            after.FindDoubleByDottedPath("clients.codex.expires"));
+  EXPECT_EQ(*after.FindStringByDottedPath("clients.claude.actions"), "");
+  EXPECT_NE(Call(peer, Tool("page_preview", base::DictValue())).FindBool("ok"),
+            true);
+  auto next = PairedEndpoint(profile, *record.FindString("endpoint"));
+  ASSERT_TRUE(next.FindString("token"));
+  EXPECT_NE(*next.FindString("token"), *record.FindString("token"));
+  EXPECT_TRUE(UpdateModelPairing(browser(), "codex", "").empty());
+  const auto downgraded = current();
+  EXPECT_EQ(*downgraded.FindStringByDottedPath("clients.codex.actions"), "");
+  RevokeModelPairing(browser(), "codex");
+  RevokeModelPairing(browser(), "claude");
+  EXPECT_FALSE(
+      UpdateModelPairing(browser(), "codex", "assistant-tabs").empty());
 }
 
 IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, SettingsOffersOnlyOpenWebSites) {

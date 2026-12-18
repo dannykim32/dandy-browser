@@ -21,7 +21,7 @@ The cost is that parked windows still have live state. Delayed commands must che
 
 Folders, order, saved addresses and stable IDs are organization metadata in profile preferences, scoped to each space. A closed saved page can be reopened without retaining a copy of Chromium's browsing session. Splits use Chromium's native tab pair and sizing; the sidebar presents that pair as one row. [Organization model](../personal/organization_model.cc) · [Persistence](../personal/organization_prefs.cc) · [Saved pages](../personal/saved_pages.cc) · [Split views](../personal/split_view.cc)
 
-The GitHub folder is a dedicated provider. It requests search pages using the owning regular profile and parses the returned results. Review and assignment queries, caching and expiry live together. GitHub can change its markup, and a user's organization policy can affect the results. [GitHub folder](../personal/github_folder.cc)
+The GitHub folder is a dedicated provider. It requests search pages using the owning regular profile and parses the returned results. Review, assignment and author queries, caching and expiry live together. GitHub can change its markup, and a user's organization policy can affect the results. [GitHub folder](../personal/github_folder.cc)
 
 ## Assistant access
 

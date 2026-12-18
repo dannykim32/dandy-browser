@@ -1,10 +1,13 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/github_folder.h"
+
 #include <algorithm>
+#include <array>
 #include <map>
 #include <optional>
 #include <utility>
+
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
@@ -25,6 +28,15 @@
 namespace personal {
 namespace {
 const char kUserDataKey = 0;
+struct SearchFilter {
+  GitHubFilter kind;
+  const char* query;
+};
+constexpr auto kFilters = std::to_array<SearchFilter>({
+    {GitHubFilter::kReview, "review-requested%3A%40me"},
+    {GitHubFilter::kAssigned, "assignee%3A%40me"},
+    {GitHubFilter::kAuthored, "author%3A%40me"},
+});
 constexpr int kMaxPagesPerFilter = 10;
 constexpr size_t kMaxResultsPerFilter = 100;
 bool ValidLogin(std::string_view text) {
@@ -62,7 +74,7 @@ bool ValidItem(GitHubPullRequest* item) {
 }  // namespace
 
 bool ParseGitHubSearch(std::string_view body,
-                       bool review,
+                       GitHubFilter filter,
                        std::vector<GitHubPullRequest>* results,
                        bool* limited) {
   auto root = base::JSONReader::Read(body, base::JSON_PARSE_RFC);
@@ -87,8 +99,14 @@ bool ParseGitHubSearch(std::string_view body,
     auto number = row->FindInt("number");
     if (!url || !title || !updated || !number)
       return false;
-    GitHubPullRequest item{*url,    *title,  "",    *updated,
-                           *number, !review, review};
+    GitHubPullRequest item{*url,
+                           *title,
+                           "",
+                           *updated,
+                           *number,
+                           filter == GitHubFilter::kAssigned,
+                           filter == GitHubFilter::kReview};
+    item.authored = filter == GitHubFilter::kAuthored;
     if (const auto* author = row->FindString("author");
         author && author->size() <= 100 && base::IsStringUTF8(*author) &&
         author->find('\0') == std::string::npos) {
@@ -113,6 +131,10 @@ void MergeGitHubPullRequests(std::vector<GitHubPullRequest>* results) {
     } else {
       unique[it->second].assigned |= item.assigned;
       unique[it->second].review |= item.review;
+      unique[it->second].authored |= item.authored;
+      if (unique[it->second].author.empty()) {
+        unique[it->second].author = item.author;
+      }
     }
   }
   *results = std::move(unique);
@@ -143,10 +165,15 @@ constexpr char16_t kReadSearch[] =
   }
   const unique = new Map();
   for (const a of Array.from(main?.querySelectorAll('a[href]') || []).slice(0, 5000)) {
-    const u = new URL(a.href, location.href);
+    const u = URL.parse(a.href, location.href);
+    if (!u || u.username || u.password) continue;
+    // GitHub may link directly to a comment or attach search context.
+    // Only store the canonical pull request URL, never the query/fragment.
+    u.search = '';
+    u.hash = '';
     const m = /^\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)\/pull\/([1-9][0-9]*)$/.exec(u.pathname);
     const title = (a.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 512);
-    if (u.origin !== 'https://github.com' || u.href.length > 512 || u.search || u.hash || !m ||
+    if (u.origin !== 'https://github.com' || u.href.length > 512 || !m ||
         !title || /^#?\d+$/.test(title) || !Number.isSafeInteger(Number(m[3])) || Number(m[3]) > 2147483647) continue;
     if (!unique.has(u.href)) unique.set(u.href, {
       html_url: u.href, title, number: Number(m[3]), state: 'open',
@@ -158,7 +185,7 @@ constexpr char16_t kReadSearch[] =
     .some(e => !e.querySelector('a[href*="/pull/"]') &&
       /^(?:0 results?\b|no (?:results|pull requests)\b|your search did not match|we couldn.t find)/i
         .test((e.textContent || '').trim().replace(/\s+/g, ' ')));
-  const more = !!document.querySelector('a[rel="next"][href], a.next_page:not(.disabled)[href], a[aria-label="Next Page"][href], button[aria-label="Next Page"]:not([disabled])');
+  const more = !!document.querySelector('a[rel="next"][href], a.next_page:not(.disabled)[href], a[aria-label="Next Page" i][href], a[aria-label="Next" i][href], button[aria-label="Next Page" i]:not([disabled]):not([aria-disabled="true"])');
   return {
     page_url: location.href, account,
     signed_out: !account && !!document.querySelector('a[href^="/login"], form[action="/session"]'),
@@ -191,7 +218,7 @@ GitHubFolder::GitHubFolder(Profile* profile) : profile_(profile) {
       login && ValidLogin(*login))
     login_ = *login;
   if (const auto* cache = stored.FindList("cache");
-      cache && cache->size() <= 200) {
+      cache && cache->size() <= std::size(kFilters) * kMaxResultsPerFilter) {
     for (const auto& value : *cache) {
       const auto* row = value.GetIfDict();
       if (!row)
@@ -209,6 +236,7 @@ GitHubFolder::GitHubFolder(Profile* profile) : profile_(profile) {
                              *number,
                              row->FindBool("assigned").value_or(false),
                              row->FindBool("review").value_or(false)};
+      item.authored = row->FindBool("authored").value_or(false);
       if (const auto* author = row->FindString("author");
           author && author->size() <= 100 && base::IsStringUTF8(*author))
         item.author = *author;
@@ -288,7 +316,7 @@ void GitHubFolder::Refresh() {
   errored_ = false;
   message_ = "Checking GitHub in this space…";
   Changed();
-  Fetch(1);
+  Fetch(0);
 }
 void GitHubFolder::Fetch(int stage, int page_number) {
   stage_ = stage;
@@ -299,8 +327,7 @@ void GitHubFolder::Fetch(int stage, int page_number) {
   reading_ = false;
   std::string url =
       std::string("https://github.com/search?q=is%3Apr+is%3Aopen+") +
-      (stage == 1 ? "review-requested%3A%40me" : "assignee%3A%40me") +
-      "+sort%3Aupdated-desc&type=pullrequests";
+      kFilters.at(stage).query + "+sort%3Aupdated-desc&type=pullrequests";
   if (page_number > 1)
     url += "&p=" + base::NumberToString(page_number);
   expected_url_ = GURL(url);
@@ -402,8 +429,8 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
   }
   auto json = base::WriteJson(value);
   bool has_next_page = false;
-  if (!json ||
-      !ParseGitHubSearch(*json, stage == 1, &pending_, &has_next_page)) {
+  if (!json || !ParseGitHubSearch(*json, kFilters.at(stage).kind, &pending_,
+                                  &has_next_page)) {
     Fail("GitHub results were incomplete. Last successful results are kept.");
     return;
   }
@@ -419,8 +446,8 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
   }
   if (has_next_page)
     limited_ = true;
-  if (stage == 1) {
-    Fetch(2);
+  if (stage + 1 < static_cast<int>(std::size(kFilters))) {
+    Fetch(stage + 1);
     return;
   }
   MergeGitHubPullRequests(&pending_);
@@ -446,6 +473,7 @@ void GitHubFolder::SaveSnapshot() {
     row.Set("author", item.author);
     row.Set("assigned", item.assigned);
     row.Set("review", item.review);
+    row.Set("authored", item.authored);
     cache.Append(std::move(row));
   }
   auto pref = profile_->GetPrefs()->GetDict(kGitHubPref).Clone();

@@ -308,7 +308,7 @@ class Lease {
       if (!task_mode) {
         std::move(reply).Run(
             Fail("Choose Browse in assistant tabs in Model access and "
-                 "reconnect this host."));
+                 "update access for this host."));
         return;
       }
       const auto* address = args->FindString("url");
@@ -598,8 +598,10 @@ base::DictValue ModelPairingSettings(BrowserWindowInterface* browser) {
       if (!paired_space || !actions || !expires) {
         continue;
       }
-      auto details =
-          base::DictValue().Set("actions", *actions).Set("expires", *expires);
+      auto details = base::DictValue()
+                         .Set("actions", *actions)
+                         .Set("expires", *expires)
+                         .Set("here", *paired_space == space.id);
       for (const auto& known : WorkspaceController::Get().Spaces()) {
         if (known.id == *paired_space) {
           details.Set("name", known.name);
@@ -615,6 +617,36 @@ base::DictValue ModelPairingSettings(BrowserWindowInterface* browser) {
       .Set("sites", std::move(sites))
       .Set("clients", std::move(clients));
 }
+std::string UpdateModelPairing(BrowserWindowInterface* browser,
+                               const std::string& host,
+                               const std::string& origin) {
+  if (!HasModelPairing(browser, host) || browser->IsDeleteScheduled() ||
+      browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+    return "The connection changed. Refresh Settings.";
+  }
+  auto* profile = browser->GetProfile();
+  auto* prefs = profile->GetPrefs();
+  const auto* saved = prefs->GetDict(kPref).FindDict(host);
+  const auto* space = saved ? saved->FindString("space") : nullptr;
+  if (!space || space->empty() || *space != SpaceIdentity::GetId(browser)) {
+    return "Switch to the connected space to update access.";
+  }
+  if (!origin.empty() && origin != kTaskTabs &&
+      !OpenSites(browser).contains(origin)) {
+    return "That site is no longer open in this space.";
+  }
+  if (saved->FindString("actions") && *saved->FindString("actions") == origin) {
+    return {};
+  }
+  auto updated = saved->Clone();
+  updated.Set("actions", origin);
+  // Rotate the lease so old references and pending peers cannot carry a
+  // permission across the change. Keep the existing MCP registration.
+  ScopedDictPrefUpdate(prefs, kPref)->Set(host, updated.Clone());
+  Pairings::Get(profile).Start(host, updated);
+  return {};
+}
+
 void InstallModelPairing(BrowserWindowInterface* browser,
                          std::string host,
                          std::string origin,

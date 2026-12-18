@@ -21,14 +21,16 @@
 class Profile;
 namespace personal {
 inline constexpr char kGitHubPref[] = "personal.github";
+enum class GitHubFilter { kReview, kAssigned, kAuthored };
 struct GitHubPullRequest {
   std::string url, title, repository, updated;
   int number = 0;
   bool assigned = false, review = false;
   std::string author;
+  bool authored = false;
 };
 bool ParseGitHubSearch(std::string_view body,
-                       bool review,
+                       GitHubFilter filter,
                        std::vector<GitHubPullRequest>* results,
                        bool* limited);
 void MergeGitHubPullRequests(std::vector<GitHubPullRequest>* results);

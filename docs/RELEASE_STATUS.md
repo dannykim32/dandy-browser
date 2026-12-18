@@ -16,6 +16,10 @@ A three-space upgrade retained folders and pinned pages, including the saved tit
 - Production Safe Browsing is unconfigured. In development, a configured key allowed site warnings after the database initialized. The initial empty-database check allowed the visit, and the download-verdict endpoint returned HTTP 403. [Protection and data flows](PRIVACY_AND_DATA.md)
 - Chromium's open media formats are available. H.264/AAC and Widevine are outside this build. Sync, complete Arc migration and parity across extensions and assistive technology remain open.
 
+## What to verify on a candidate
+
+Run the [native qualification checks](../CONTRIBUTING.md#repeatable-beta-checks) and verify the signed ZIP separately. The website search behind Pull Requests checks open reviews, assignments and authored PRs. It reads up to ten pages and 100 results per search. Team coverage depends on which requests GitHub includes for that account. Search results are a convenience, and can be incomplete.
+
 ## Before offering a download
 
 Review the Chromium pin and relevant fixes, test the exact release commit, generate notices and third-party credits, and build and stage the standalone app. Sign and notarize it, staple the result and verify the returned archive. On a second Mac, test the actual quarantined download through Finder, including first launch, restart, spaces, external links and extension behavior. A binary release also needs a verified private reporting route, known limitations and manual update instructions. [Distribution](DISTRIBUTION.md) · [Security reports](../SECURITY.md)

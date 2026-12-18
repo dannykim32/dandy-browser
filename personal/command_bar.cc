@@ -221,10 +221,13 @@ class CommandTabButton final : public views::Button {
     AddChildView(std::make_unique<views::ImageView>(
         ui::ImageModel::FromVectorIcon(kTabIcon, palette_.muted, 17)));
     auto* labels = AddChildView(std::make_unique<views::View>());
-    labels->SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 0));
+    auto* lines = labels->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical));
+    lines->set_main_axis_alignment(
+        views::BoxLayout::MainAxisAlignment::kCenter);
     auto* title_label =
         labels->AddChildView(std::make_unique<views::Label>(title));
+    title_label->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
     title_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     title_label->SetElideBehavior(gfx::ELIDE_TAIL);
     title_label->SetEnabledColor(palette_.ink);
@@ -233,7 +236,7 @@ class CommandTabButton final : public views::Button {
     detail_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     detail_label->SetElideBehavior(gfx::ELIDE_TAIL);
     detail_label->SetEnabledColor(palette_.muted);
-    detail_label->SetFontList(gfx::FontList().DeriveWithSizeDelta(-1));
+    detail_label->SetFontList(gfx::FontList());
     layout->SetFlexForView(labels, 1);
     GetViewAccessibility().SetName(title + u" · " + detail);
   }
@@ -360,8 +363,7 @@ CommandBar::CommandBar(BrowserWindowInterface* browser,
       AddChildView(std::make_unique<views::Label>(u"QUICK ACTIONS"));
   actions_title_->SetEnabledColor(palette.muted);
   actions_title_->SetFontList(
-      gfx::FontList().DeriveWithSizeDelta(-1).DeriveWithWeight(
-          gfx::Font::Weight::MEDIUM));
+      gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
   actions_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   actions_title_->SetBorder(
       views::CreateEmptyBorder(gfx::Insets::TLBR(10, 11, 3, 0)));
@@ -380,8 +382,7 @@ CommandBar::CommandBar(BrowserWindowInterface* browser,
       AddChildView(std::make_unique<views::Label>(u"TABS & PINNED PAGES"));
   tabs_title_->SetEnabledColor(palette.muted);
   tabs_title_->SetFontList(
-      gfx::FontList().DeriveWithSizeDelta(-1).DeriveWithWeight(
-          gfx::Font::Weight::MEDIUM));
+      gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
   tabs_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   tabs_title_->SetBorder(
       views::CreateEmptyBorder(gfx::Insets::TLBR(10, 11, 3, 0)));

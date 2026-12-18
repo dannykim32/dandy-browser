@@ -3,18 +3,18 @@
 #include "base/test/run_until.h"
 #include "base/uuid.h"
 #include "chrome/browser/extensions/chrome_test_extension_loader.h"
-#include "chrome/browser/sessions/tab_restore_service_factory.h"
-#include "chrome/browser/ui/browser_live_tab_context.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/sessions/tab_restore_service_factory.h"
 #include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/browser_live_tab_context.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "components/history/core/common/pref_names.h"
-#include "components/sessions/core/tab_restore_service.h"
 #include "components/prefs/pref_service.h"
+#include "components/sessions/core/tab_restore_service.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/browser_test.h"
@@ -28,7 +28,9 @@
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/button/button.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/test/button_test_api.h"
 
 namespace personal {
 namespace {
@@ -111,6 +113,37 @@ IN_PROC_BROWSER_TEST_F(TemporaryClearBrowserTest,
   slow.Done();
   ASSERT_TRUE(content::WaitForLoadStop(original));
   EXPECT_EQ(destination, original->GetLastCommittedURL());
+}
+
+IN_PROC_BROWSER_TEST_F(TemporaryClearBrowserTest,
+                       ClickClearKeepsProtectedPageAndUndoRestoresSibling) {
+  auto* strip = browser()->GetTabStripModel();
+  auto* original = strip->GetActiveWebContents();
+  ASSERT_TRUE(
+      content::NavigateToURL(original, GURL("data:text/html,ordinary")));
+  chrome::NewTab(browser(), NewTabTypes::kNewTabCommand);
+  auto* protected_page = strip->GetActiveWebContents();
+  ASSERT_TRUE(
+      content::NavigateToURL(protected_page, GURL("data:text/html,protected")));
+  ASSERT_TRUE(content::ExecJs(protected_page, "window.onpagehide = () => {};"));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return protected_page->NeedToFireBeforeUnloadOrUnloadEvents(); }));
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* clear = Named(view, u"Clear Temporary tabs");
+  ASSERT_TRUE(clear);
+  views::test::ButtonTestApi(views::Button::AsButton(clear))
+      .NotifyDefaultMouseClick();
+  ASSERT_EQ(strip->count(), 1);
+  EXPECT_EQ(strip->GetActiveWebContents(), protected_page);
+  EXPECT_TRUE(Named(view, u"Some pages need to be closed individually."));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return Named(view, u"Undo clear of Temporary tabs"); }));
+  auto* undo = Named(view, u"Undo clear of Temporary tabs");
+  views::test::ButtonTestApi(views::Button::AsButton(undo))
+      .NotifyDefaultMouseClick();
+  ASSERT_EQ(strip->count(), 2);
+  EXPECT_EQ(strip->GetWebContentsAt(0), original);
+  EXPECT_EQ(strip->GetActiveWebContents(), protected_page);
 }
 
 IN_PROC_BROWSER_TEST_F(TemporaryClearBrowserTest,

@@ -28,3 +28,17 @@ Native tests can open windows. Use a disposable test session. For a shell change
 Edit canonical owned source under `personal/`. For an upstream hook, edit the numbered patch under `patches/` and replay the complete series against the lockfile revision. The build tool refuses conflicting patches and unmanaged edits. Use a separate checkout for a new upstream revision. [Build instructions](docs/BUILD.md)
 
 A change description should state what a user could observe, where ownership is enforced, which test was run and any remaining limits. Use fictional data in tests and issue reports. For a sensitive report, follow the [security policy](SECURITY.md).
+
+## Repeatable beta checks
+
+Build the three native test executables from the same configured checkout as the candidate. From the repository root run
+
+```sh
+source_dir="${CHROMIUM_WORKSPACE:-$PWD/.chromium}/src"
+.tools/depot_tools/autoninja -C "$source_dir/out/Distribution" workspace_browser_tests personal_session_unit_tests organization_prefs_tests
+python3 scripts/qualify_beta.py --configuration distribution
+```
+
+The default run keeps browser tests headless and lists three deferred macOS checks. When a visible test session is available, add `--include-visible` to the Python command. For development builds use `out/Personal` and `--configuration development`. The runner checks the source overlay, then runs the binaries already built. Rebuild them after changes. It cannot attest that a ZIP contains those binaries.
+
+The report under `.build/qualification/` separates restart setup phases from final cases. A missing, skipped, retried or failed test fails its suite. Keep raw logs local. This checks native handlers and restoration. A drop callback test does not verify physical trackpad delivery. Signed app acceptance and live service coverage are separate.

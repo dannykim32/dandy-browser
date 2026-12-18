@@ -103,10 +103,10 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         client_dir = root / "Connectors" / host
         missing = subprocess.CompletedProcess([], 1, "", "No MCP server named personal_chromium")
         added = subprocess.CompletedProcess([], 0, "", "")
-        with mock.patch.object(bridge.subprocess, "run", side_effect=[missing, added]) as cli:
+        with mock.patch.object(bridge.subprocess, "run", side_effect=[missing, missing, added]) as cli:
             bridge.install_host(host, pair_dir, client_dir.parent, executable="/fixture/host")
         add = cli.call_args_list[-1].args[0]
-        self.assertIn("personal_chromium", add)
+        self.assertIn("dandy", add)
         self.assertEqual(add[add.index("--") + 1:], [sys.executable, str(client_dir / "browser_mcp.py"), "--installed", host])
         return client_dir, pair_dir
 
@@ -472,9 +472,25 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         added = subprocess.CompletedProcess([], 0, "", "")
         with mock.patch.object(bridge.shutil, "which", return_value=None), \
                 mock.patch.object(Path, "home", return_value=home), \
-                mock.patch.object(bridge.subprocess, "run", side_effect=[missing, added]) as run:
+                mock.patch.object(bridge.subprocess, "run", side_effect=[missing, missing, added]) as run:
             bridge.install_host("codex", home / "profile", home / "connectors")
-        self.assertEqual([call.args[0][0] for call in run.call_args_list], [str(host), str(host)])
+        self.assertEqual([call.args[0][0] for call in run.call_args_list], [str(host)] * 3)
+
+    def test_renewal_uses_matching_legacy_registration_without_duplicate(self):
+        for host in ("codex", "claude"):
+            with self.subTest(host=host):
+                client, pair = self.install_fixture(host)
+                spec = [str(client / "browser_mcp.py"), "--installed", host]
+                record = {"transport": {"type": "stdio", "command": sys.executable, "args": spec}}
+                details = (json.dumps(record) if host == "codex" else
+                           f"Type: stdio\nCommand: {sys.executable}\nArgs: {' '.join(spec)}")
+                missing = subprocess.CompletedProcess([], 1, "", "No MCP server named dandy")
+                found = subprocess.CompletedProcess([], 0, details, "")
+                with mock.patch.object(bridge.subprocess, "run", side_effect=[missing, found]) as run:
+                    bridge.install_host(host, pair, client.parent, executable="/fixture/host")
+                self.assertEqual([c.args[0][1:4] for c in run.call_args_list],
+                                 [["mcp", "get", "dandy"], ["mcp", "get", "personal_chromium"]])
+                self.assertEqual((client / "binding").read_text(), str(pair))
 
     def test_disabled_codex_server_is_reported_without_rebinding(self):
         client, pair = self.install_fixture()
@@ -484,7 +500,7 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         }}
         existing = subprocess.CompletedProcess([], 0, json.dumps(record), "")
         with mock.patch.object(bridge.subprocess, "run", return_value=existing) as run:
-            with self.assertRaisesRegex(bridge.BridgeError, "Enable personal_chromium"):
+            with self.assertRaisesRegex(bridge.BridgeError, "Enable dandy"):
                 bridge.install_host("codex", pair.parent / "other", client.parent, executable="/fixture/host")
             run.assert_called_once()
         self.assertEqual((client / "binding").read_text(), str(pair))

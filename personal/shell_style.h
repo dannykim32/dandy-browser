@@ -24,7 +24,7 @@ int ClampSidebarWidth(int requested, int available = kSidebarMaxWidth);
 int ShellOverlayCenterX(const gfx::Rect& window, int sidebar, int overlay_width);
 inline constexpr int kShellToolbarHeight = 96;
 inline constexpr int kPageInset = 8;
-inline constexpr int kCollapsedWidth = 92;
+inline constexpr int kCollapsedWidth = 78;
 extern const ui::ClassProperty<bool>* const kShellCollapsedKey;
 // Only the transient external-link preview hides Chromium's normal toolbar.
 extern const ui::ClassProperty<bool>* const kExternalLinkPreviewKey;

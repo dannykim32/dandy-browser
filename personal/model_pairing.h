@@ -16,6 +16,10 @@ base::TimeDelta ModelPairingRetryDelayForTesting(
     BrowserWindowInterface* browser,
     const std::string& host);
 base::DictValue ModelPairingSettings(BrowserWindowInterface* browser);
+// Change an existing grant in its owning Space without renewing its expiry.
+std::string UpdateModelPairing(BrowserWindowInterface* browser,
+                               const std::string& host,
+                               const std::string& origin);
 void InstallModelPairing(BrowserWindowInterface* browser,
                          std::string host,
                          std::string action_origin,

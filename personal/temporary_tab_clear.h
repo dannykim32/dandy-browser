@@ -34,7 +34,8 @@ class TemporaryTabClear final {
   TemporaryTabClear& operator=(const TemporaryTabClear&) = delete;
 
   bool can_undo() const { return !cleared_tabs_.empty(); }
-  // Empty means success or no eligible tabs; otherwise returns a UI message.
+  // Returns feedback for skipped tabs or a refusal. Check can_undo() for
+  // success.
   std::string Clear(const OrganizationModel& organization);
   void Undo();
 

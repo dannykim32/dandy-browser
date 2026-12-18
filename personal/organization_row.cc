@@ -119,6 +119,7 @@ OrganizationRow::OrganizationRow(std::u16string title,
             collapsed ? vector_icons::kKeyboardArrowRightFlippableIcon
                       : vector_icons::kKeyboardArrowDownIcon,
             palette_.muted, 12));
+    disclosure_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
     disclosure_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
     disclosure_->SetMinSize(gfx::Size(16, 32));
     disclosure_->SetMaxSize(gfx::Size(16, 32));
@@ -143,7 +144,7 @@ OrganizationRow::OrganizationRow(std::u16string title,
   button->SetImageModel(views::Button::STATE_NORMAL, icon);
   button->SetTooltipText(title_);
   button->label()->SetFontList(
-      gfx::FontList().DeriveWithSizeDelta(split_segment_ ? 0 : 1));
+      gfx::FontList().DeriveWithSizeDelta(1));
   button->set_context_menu_controller(actions_.context);
   button->set_drag_controller(actions_.drag);
   if (folder) {
@@ -161,6 +162,8 @@ OrganizationRow::OrganizationRow(std::u16string title,
     close_ = AddChildView(std::make_unique<RowButton>(
         actions_.close, u"×", focus,
         base::RepeatingCallback<bool(const ui::KeyEvent&)>()));
+    close_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    close_->SetLabelStyle(views::style::STYLE_BODY_1);
     close_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
     close_->SetMinSize(gfx::Size(split_segment_ ? 20 : 24, 28));
     close_->SetMaxSize(gfx::Size(split_segment_ ? 20 : 24, 28));

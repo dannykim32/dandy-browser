@@ -201,7 +201,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, ArcPinShortcutMovesTemporaryTab) {
            FirstRow(NamedView(view, u"Temporary tabs"));
   }));
   EXPECT_TRUE(NamedView(view, u"Pinned"));
-  EXPECT_TRUE(NamedView(view, u"Pin a tab with ⌘D"));
+  EXPECT_TRUE(NamedView(view, u"⌘D to pin · Right-click a tab for Favorites"));
   const auto id =
       TabIdentity::GetId(browser()->GetTabStripModel()->GetActiveWebContents());
   ASSERT_TRUE(view->GetFocusManager()->ProcessAccelerator(
@@ -211,7 +211,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, ArcPinShortcutMovesTemporaryTab) {
     return pinned && FirstRow(pinned) &&
            !FirstRow(NamedView(view, u"Temporary tabs"));
   }));
-  EXPECT_FALSE(NamedView(view, u"Pin a tab with ⌘D"));
+  EXPECT_FALSE(NamedView(view, u"⌘D to pin · Right-click a tab for Favorites"));
   OrganizationModel saved;
   ASSERT_TRUE(ReadOrganization(browser()->GetProfile()->GetPrefs(),
                                SpaceIdentity::GetId(browser()), &saved,
@@ -393,7 +393,8 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
                        ClearTemporaryRefusesUnloadSensitivePage) {
   auto* tabs = browser()->GetTabStripModel();
-  chrome::NewTab(browser(), NewTabTypes::kNewTabCommand);
+  ASSERT_EQ(tabs->count(), 1);
+  auto* protected_page = tabs->GetActiveWebContents();
   ASSERT_TRUE(content::NavigateToURL(tabs->GetActiveWebContents(),
                                      GURL("chrome://settings/")));
   ASSERT_TRUE(
@@ -403,7 +404,9 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
       [&] { return NamedView(view, u"Clear Temporary tabs"); }));
   ASSERT_TRUE(view->GetFocusManager()->ProcessAccelerator(ui::Accelerator(
       ui::VKEY_K, ui::EF_PLATFORM_ACCELERATOR | ui::EF_SHIFT_DOWN)));
-  EXPECT_EQ(tabs->count(), 2);
+  EXPECT_EQ(tabs->count(), 1);
+  EXPECT_EQ(tabs->GetActiveWebContents(), protected_page);
+  EXPECT_TRUE(NamedView(view, u"Some pages need to be closed individually."));
   EXPECT_FALSE(NamedView(view, u"Undo clear of Temporary tabs"));
 }
 

@@ -24,10 +24,13 @@
 #include "ui/base/base_window.h"
 #include "ui/events/event.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/button/label_button.h"
+#include "ui/views/controls/label.h"
 #include "ui/views/controls/resize_area.h"
 #include "ui/views/controls/resize_area_delegate.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 
 namespace personal {
@@ -73,6 +76,57 @@ class SidebarResizeBrowserTest : public InProcessBrowserTest {
     Layout();
   }
 };
+
+views::LabelButton* FindSidebarButton(views::View* root,
+                                       std::u16string_view name) {
+  if (!root->GetVisible())
+    return nullptr;
+  if (auto* button = views::AsViewClass<views::LabelButton>(root);
+      button && button->GetViewAccessibility().GetCachedName() == name)
+    return button;
+  for (const auto& child : root->children()) {
+    if (auto* found = FindSidebarButton(child, name))
+      return found;
+  }
+  return nullptr;
+}
+
+IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,
+                       StandaloneActionsStayCenteredAsSidebarWidens) {
+  WideWindow();
+  ui::AXActionData activate;
+  activate.action = ax::mojom::Action::kDoDefault;
+  auto* add = FindSidebarButton(Region(), u"New space");
+  ASSERT_TRUE(add);
+  ASSERT_TRUE(add->HandleAccessibleAction(activate));
+  Layout();
+  for (int width : {kSidebarWidth, kSidebarMaxWidth}) {
+    if (width != Region()->width())
+      Widen(width - Region()->width(), true);
+    ASSERT_EQ(width, Region()->width());
+    for (auto name : {u"Create space", u"Cancel", u"＋ New tab",
+                      u"Clear Temporary tabs", u"Space options"}) {
+      SCOPED_TRACE(testing::Message() << name << " at " << width);
+      auto* button = FindSidebarButton(Region(), name);
+      ASSERT_TRUE(button);
+      views::Label* label = nullptr;
+      for (const auto& child : button->children()) {
+        if (auto* text = views::AsViewClass<views::Label>(child))
+          label = text;
+      }
+      ASSERT_TRUE(label);
+      EXPECT_FALSE(label->bounds().IsEmpty());
+      EXPECT_GE(label->font_list().GetFontSize(), 13);
+      EXPECT_NEAR(label->bounds().CenterPoint().x(), button->width() / 2, 1);
+      EXPECT_NEAR(label->bounds().CenterPoint().y(), button->height() / 2, 1);
+      EXPECT_GE(label->width(), label->GetPreferredSize().width());
+    }
+    auto* folder = FindSidebarButton(Region(), u"New folder in Pinned");
+    ASSERT_TRUE(folder);
+    EXPECT_EQ(gfx::ALIGN_CENTER, folder->GetHorizontalAlignment());
+  }
+}
+
 IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,
                        NativeHandleWidensWithoutReloadingThePage) {
   WideWindow();
