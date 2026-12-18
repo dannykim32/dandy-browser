@@ -1,8 +1,8 @@
 # Security reports
 
-This project is an experimental source snapshot. No signed browser build or supported release series has been published. Before a public beta, the repository's private vulnerability-reporting option must be enabled and checked.
+Dandy is an experimental browser with manual updates. Check the [latest release notes](https://github.com/dannykim32/dandy-browser/releases) before testing. Older previews do not receive backported fixes.
 
-Please do not post exploit details, credentials, private pages or browser profiles in a public issue. Once the repository is public, use **Security → Report a vulnerability** for a private report. If that option is unavailable, open a public issue titled **Private security contact requested** without technical details so the maintainer can arrange a private channel.
+Please do not post exploit details, credentials, private pages or browser profiles in a public issue. Use [Security → Report a vulnerability](https://github.com/dannykim32/dandy-browser/security/advisories/new) for a private report. If that option is unavailable, open a public issue titled **Private security contact requested** without technical details so the maintainer can arrange a private channel.
 
 Include the affected source commit or app version, macOS version, a minimal reproduction and the impact. Use a disposable profile and public or fictional data when possible.
 

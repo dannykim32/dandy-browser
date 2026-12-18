@@ -22,7 +22,7 @@ One-time connections use a fresh panel and require approval of the connecting cl
 
 ## Online protection and extensions
 
-The unsigned source-bound app has no production browser-service key. Local development tested site warnings with an owner-supplied Safe Browsing key after its database initialized; a first visit before initialization loaded, and download-verdict requests returned HTTP 403. Do not treat this snapshot as having Chrome-equivalent online protection.
+The beta has no production Safe Browsing key. Local development tested site warnings with an owner-supplied Safe Browsing key after its database initialized; a first visit before initialization loaded, and download-verdict requests returned HTTP 403. Do not treat this snapshot as having Chrome-equivalent online protection.
 
 Websites and extensions can access information under ordinary Chromium navigation and permissions. Review extension permissions before installing. The project does not operate a new account, sync or telemetry service for the features above; this does not establish absence of upstream Chromium traffic or third-party collection.
 

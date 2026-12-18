@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from qualify_beta import VISIBLE, summarize
+from qualify_beta import ORGANIZATION_CASES, VISIBLE, summarize, summarize_organization
 
 
 class QualificationTests(unittest.TestCase):
@@ -30,3 +30,15 @@ class QualificationTests(unittest.TestCase):
     def test_filter_matching_no_final_cases_cannot_pass(self):
         self.results.clear()
         self.assertFalse(summarize(self.data, "headless", self.log)["passed"])
+
+
+class OrganizationQualificationTest(unittest.TestCase):
+    def test_each_named_check_must_complete_exactly_once(self):
+        lines = ["PASS: " + name for name in sorted(ORGANIZATION_CASES)]
+        report = summarize_organization("\n".join(["diagnostic", *lines]))
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["cases"], 6)
+        for bad in ([], lines[:1], lines[:-1], lines + lines[:1],
+                    lines[:-1] + lines[:1], lines + ["PASS: unknown"]):
+            with self.subTest(results=bad):
+                self.assertFalse(summarize_organization("\n".join(bad))["passed"])

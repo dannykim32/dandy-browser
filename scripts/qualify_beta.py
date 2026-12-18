@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Run the Dandy native suites in disposable profiles and record coverage."""
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 import re
@@ -16,6 +17,29 @@ VISIBLE = {
     "WorkspaceBrowserTest.MultipleExtensionsAcrossProfileAndSharedSpace",
     "WorkspaceBrowserTest.TextInputThenSpaceSwitch",
 }
+
+
+# The standalone organization binary has no gtest inventory. Keep these
+# messages in sync with personal/tests/organization_prefs_test.cc.
+ORGANIZATION_CASES = frozenset({
+    "corrupt organization preserved",
+    "organization round trip and independent space/profile stores",
+    "unchanged refresh keeps saved organization intact",
+    "existing organization migrates without losing tabs",
+    "saved-page and Favorite intent round trip, unpin and malformed schema refusal",
+    "future schema preserved on read and write",
+})
+
+
+def summarize_organization(log):
+    results = Counter(line.removeprefix("PASS: ").strip()
+                      for line in log.splitlines() if line.startswith("PASS:"))
+    missing = sorted(ORGANIZATION_CASES - results.keys())
+    unexpected = sorted(results.keys() - ORGANIZATION_CASES)
+    repeated = sorted(name for name, count in results.items() if count > 1)
+    return {"cases": len(ORGANIZATION_CASES & results.keys()), "missing": missing,
+            "unexpected": unexpected, "repeated": repeated,
+            "passed": not (missing or unexpected or repeated)}
 
 
 def summarize(data, mode, log):
@@ -83,9 +107,7 @@ def main():
         with log.open("wb") as stream:
             code = subprocess.run(command, cwd=checkout.src, stdout=stream, stderr=subprocess.STDOUT).returncode
         if mode == "organization":
-            lines = log.read_text(errors="replace").splitlines()
-            count = sum(line.startswith("PASS:") for line in lines)
-            status = {"cases": count, "passed": count > 0}
+            status = summarize_organization(log.read_text(errors="replace"))
         else:
             try:
                 status = summarize(json.loads(result.read_text()), mode, log.read_text(errors="replace"))

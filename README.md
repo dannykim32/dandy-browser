@@ -4,7 +4,9 @@
 
 Dandy is a Chromium browser for Apple Silicon Macs. It gives each project a space in the sidebar and lets Codex or Claude Code browse in a tab of its own. You can keep reading while your assistant looks something up using the sign-in for that space.
 
-**Beta status:** An earlier Dandy build passed signing and notarization. The current candidate still needs signing, notarization and a fresh install test on another Mac. Updates are manual, and this beta has no production Safe Browsing service configured. [Download and installation](docs/PUBLIC_RELEASE.md) · [Beta limitations](docs/RELEASE_STATUS.md)
+[**Download for Mac · Apple Silicon**](https://github.com/dannykim32/dandy-browser/releases) · [Installation guide](docs/PUBLIC_RELEASE.md) · [Known limits](docs/RELEASE_STATUS.md)
+
+Look for a DMG under **Assets**. Until one appears, only the source is available. This experimental beta has manual updates and no production Safe Browsing configuration. Use it as a second browser for testing.
 
 ## A window for work and personal browsing
 
