@@ -1,0 +1,2264 @@
+// Copyright 2026 Personal Chromium Authors.
+// SPDX-License-Identifier: MPL-2.0
+#include "personal/sidebar.h"
+
+#include <algorithm>
+#include <array>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <set>
+#include <utility>
+#include <variant>
+
+#include "base/functional/bind.h"
+#include "base/memory/ptr_util.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
+#include "base/pickle.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
+#include "base/task/cancelable_task_tracker.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/timer/timer.h"
+#include "base/uuid.h"
+#include "chrome/app/vector_icons/vector_icons.h"
+#include "chrome/browser/favicon/favicon_service_factory.h"
+#include "chrome/browser/first_run/first_run.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/chrome_pages.h"
+#include "chrome/browser/ui/tabs/tab_data.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "components/favicon/core/favicon_service.h"
+#include "components/favicon_base/favicon_types.h"
+#include "components/vector_icons/vector_icons.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/page_navigator.h"
+#include "content/public/browser/web_contents.h"
+#include "personal/browser_import.h"
+#include "personal/command_bar.h"
+#include "personal/github_folder.h"
+#include "personal/github_folder_view.h"
+#include "personal/identity.h"
+#include "personal/model_bridge.h"
+#include "personal/model_pairing.h"
+#include "personal/organization_drop.h"
+#include "personal/organization_model.h"
+#include "personal/organization_row.h"
+#include "personal/organization_undo.h"
+#include "personal/recent_tab_navigation.h"
+#include "personal/saved_pages.h"
+#include "personal/shell_style.h"
+#include "personal/sidebar_editor.h"
+#include "personal/space_icon.h"
+#include "personal/split_view.h"
+#include "personal/tab_shortcut_dispatch.h"
+#include "personal/temporary_tab_clear.h"
+#include "personal/updates.h"
+#include "personal/workspace.h"
+#include "ui/base/accelerators/accelerator.h"
+#include "ui/base/clipboard/clipboard_format_type.h"
+#include "ui/base/dragdrop/drag_drop_types.h"
+#include "ui/base/dragdrop/drop_target_event.h"
+#include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
+#include "ui/base/dragdrop/os_exchange_data.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/base/models/image_model.h"
+#include "ui/base/mojom/dialog_button.mojom.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
+#include "ui/compositor/layer_tree_owner.h"
+#include "ui/events/event.h"
+#include "ui/gfx/font_list.h"
+#include "ui/gfx/image/image.h"
+#include "ui/menus/simple_menu_model.h"
+#include "ui/native_theme/native_theme.h"
+#include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/background.h"
+#include "ui/views/border.h"
+#include "ui/views/bubble/bubble_dialog_delegate_view.h"
+#include "ui/views/button_drag_utils.h"
+#include "ui/views/context_menu_controller.h"
+#include "ui/views/controls/button/label_button.h"
+#include "ui/views/controls/image_view.h"
+#include "ui/views/controls/label.h"
+#include "ui/views/controls/menu/menu_runner.h"
+#include "ui/views/controls/scroll_view.h"
+#include "ui/views/drag_controller.h"
+#include "ui/views/layout/box_layout.h"
+#include "ui/views/widget/widget.h"
+#include "url/gurl.h"
+
+namespace personal {
+namespace {
+enum SavedPageMenuCommand {
+  kRemoveSavedPage = 32,
+  kResetSavedPage = 33,
+  kReplaceSavedPage = 34,
+};
+constexpr int kSplitWithNewTab = 35;
+constexpr int kImportBrowser = 36;
+constexpr int kCheckUpdates = 37;
+constexpr int kAutomaticUpdates = 38;
+constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
+ui::Accelerator SpaceAccelerator(size_t index) {
+  return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
+                         kSpaceModifiers);
+}
+ui::Accelerator ArcSpaceAccelerator(size_t index) {
+  return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
+                         ui::EF_CONTROL_DOWN);
+}
+ui::Accelerator AdjacentSpaceAccelerator(bool next) {
+  return ui::Accelerator(next ? ui::VKEY_RIGHT : ui::VKEY_LEFT,
+                         kSpaceModifiers);
+}
+ui::Accelerator ArcSidebarAccelerator() {
+  return ui::Accelerator(ui::VKEY_S, ui::EF_PLATFORM_ACCELERATOR);
+}
+ui::Accelerator AddSplitAccelerator() {
+  return ui::Accelerator(ui::VKEY_OEM_PLUS,
+                         ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN);
+}
+ui::Accelerator CloseSplitAccelerator() {
+  return ui::Accelerator(ui::VKEY_OEM_MINUS,
+                         ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN);
+}
+ui::Accelerator SplitPaneAccelerator(size_t pane) {
+  return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + pane),
+                         ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN);
+}
+ui::Accelerator CycleSplitAccelerator(bool previous) {
+  return ui::Accelerator(previous ? ui::VKEY_OEM_4 : ui::VKEY_OEM_6,
+                         ui::EF_CONTROL_DOWN | ui::EF_SHIFT_DOWN);
+}
+ui::Accelerator SidebarAccelerator() {
+  return ui::Accelerator(ui::VKEY_S, kSpaceModifiers);
+}
+ui::Accelerator PinTabAccelerator() {
+  return ui::Accelerator(ui::VKEY_D, ui::EF_PLATFORM_ACCELERATOR);
+}
+ui::Accelerator SidebarItemAccelerator(size_t index, bool numpad = false) {
+  return ui::Accelerator(static_cast<ui::KeyboardCode>(
+                             (numpad ? ui::VKEY_NUMPAD1 : ui::VKEY_1) + index),
+                         ui::EF_PLATFORM_ACCELERATOR);
+}
+ui::Accelerator LastSidebarItemAccelerator(bool numpad = false) {
+  return ui::Accelerator(numpad ? ui::VKEY_NUMPAD9 : ui::VKEY_9,
+                         ui::EF_PLATFORM_ACCELERATOR);
+}
+ui::Accelerator RecentTabAccelerator(bool previous) {
+  return ui::Accelerator(ui::VKEY_TAB,
+                         ui::EF_CONTROL_DOWN |
+                             (previous ? ui::EF_SHIFT_DOWN : 0));
+}
+ui::Accelerator ClearTemporaryAccelerator() {
+  return ui::Accelerator(ui::VKEY_K,
+                         ui::EF_PLATFORM_ACCELERATOR | ui::EF_SHIFT_DOWN);
+}
+// Folder destination commands are disjoint from fixed menu commands (up to
+// 3105), even for the organization model's 100,000-item limit.
+constexpr int kMoveToFolderCommand = 4000;
+constexpr std::array<std::string_view, 6> kThemeKeys = {
+    "", "lavender", "mint", "sky", "rose", "sand"};
+constexpr std::array<std::u16string_view, 6> kThemeNames = {
+    u"Original", u"Lavender", u"Mint", u"Sky", u"Rose", u"Sand"};
+constexpr std::array<std::string_view, 6> kIconKeys = {
+    "", "work", "globe", "book", "home", "code"};
+constexpr std::array<std::u16string_view, 6> kIconNames = {
+    u"Automatic", u"Briefcase", u"Globe", u"Book", u"Home", u"Code"};
+const ui::ClipboardFormatType& OrganizationDragFormat() {
+  static const base::NoDestructor<ui::ClipboardFormatType> format(
+      ui::ClipboardFormatType::CustomPlatformType(
+          "org.personal-chromium.organization-node"));
+  return *format;
+}
+
+// A drop either changes saved organization or pairs two live tabs. Keeping the
+// operations distinct prevents a split gesture from moving either saved node.
+struct SplitDrop {
+  std::string item;
+  std::string target;
+};
+using SidebarDrop = std::variant<OrganizationMove, SplitDrop>;
+
+class Sidebar final : public views::View,
+                      public views::ContextMenuController,
+                      public views::DragController,
+                      public ui::SimpleMenuModel::Delegate,
+                      public TabStripModelObserver {
+ public:
+  explicit Sidebar(BrowserWindowInterface* browser) : browser_(browser) {
+    palette_ = Palette(browser_, false);
+    SetBackground(views::CreateSolidBackground(palette_.surface));
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical,
+        gfx::Insets::TLBR(0, 10, 8, 10), 6));
+    pins_ = AddChildView(std::make_unique<views::View>());
+    pins_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(3, 0), 8));
+    auto* heading_row = AddChildView(std::make_unique<views::View>());
+    auto* heading_layout =
+        heading_row->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal,
+            gfx::Insets::TLBR(8, 9, 6, 0), 8));
+    heading_icon_ =
+        heading_row->AddChildView(std::make_unique<views::ImageView>());
+    heading_icon_->GetViewAccessibility().SetIsIgnored(true);
+    auto* identity = heading_row->AddChildView(std::make_unique<views::View>());
+    identity->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
+    heading_layout->SetFlexForView(identity, 1);
+    heading_ = identity->AddChildView(std::make_unique<views::Label>());
+    heading_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    heading_->SetFontList(
+        gfx::FontList().DeriveWithSizeDelta(2).DeriveWithWeight(
+            gfx::Font::Weight::SEMIBOLD));
+    account_label_ = identity->AddChildView(std::make_unique<views::Label>());
+    account_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    space_options_ = heading_row->AddChildView(MakeButton(
+        u"···", base::BindRepeating(&Sidebar::OpenSpaceOptions,
+                                    base::Unretained(this))));
+    space_options_->SetLabelStyle(views::style::STYLE_BODY_1_BOLD);
+    space_options_->SetMinSize(gfx::Size(34, 34));
+    space_options_->SetTooltipText(u"Space options and browser import");
+    space_options_->GetViewAccessibility().SetName(u"Space options");
+    editor_ = AddChildView(std::make_unique<SidebarEditor>(
+        base::BindRepeating(
+            [](base::WeakPtr<Sidebar> self, SidebarEditor::Purpose purpose,
+               std::u16string text, bool share) {
+              return self &&
+                     self->AcceptEditor(purpose, std::move(text), share);
+            },
+            weak_factory_.GetWeakPtr()),
+        base::BindRepeating(&Sidebar::CloseEditor,
+                            weak_factory_.GetWeakPtr())));
+    scroll_ = AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    // BoxLayout allocates the remaining height to the viewport. Measure the
+    // list independently at that width so expanded rows can scroll past it.
+    scroll_->ClipHeightTo(0, 0);
+    scroll_->SetDrawOverflowIndicator(false);
+    auto* contents = scroll_->SetContents(std::make_unique<views::View>());
+    contents->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 5));
+    // Chromium's first-run sentinel handles restarts. A populated catalog
+    // also excludes upgrades, later windows and profile switches in this run.
+    if (first_run::IsChromeFirstRun() && UseShell(browser_) &&
+        browser_->GetProfile()->GetPath().BaseName().value() == "Default" &&
+        WorkspaceController::Get().Spaces().empty()) {
+      AddWelcome(contents);
+    }
+    auto* pinned_heading_row =
+        contents->AddChildView(std::make_unique<views::View>());
+    auto* pinned_heading_layout = pinned_heading_row->SetLayoutManager(
+        std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 0));
+    saved_heading_ = pinned_heading_row->AddChildView(
+        std::make_unique<views::Label>(u"Pinned"));
+    saved_heading_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    saved_heading_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
+    saved_heading_->SetFontList(
+        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
+    pinned_heading_layout->SetFlexForView(saved_heading_, 1);
+    new_folder_ = pinned_heading_row->AddChildView(MakeButton(
+        u"", base::BindRepeating(&Sidebar::NewFolder,
+                                  base::Unretained(this), false)));
+    new_folder_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 4)));
+    new_folder_->SetImageModel(views::Button::STATE_NORMAL,
+                               ui::ImageModel::FromVectorIcon(kAddIcon,
+                                                                palette_.muted,
+                                                                16));
+    new_folder_->SetMinSize(gfx::Size(28, 28));
+    new_folder_->SetMaxSize(gfx::Size(28, 28));
+    new_folder_->SetTooltipText(u"New folder in Pinned");
+    new_folder_->GetViewAccessibility().SetName(u"New folder in Pinned");
+    undo_organization_ = pinned_heading_row->AddChildView(
+        MakeButton(u"Undo", base::BindRepeating(&Sidebar::UndoOrganizationEdit,
+                                                weak_factory_.GetWeakPtr())));
+    undo_organization_->SetBorder(
+        views::CreateEmptyBorder(gfx::Insets::VH(0, 4)));
+    undo_organization_->SetMinSize(gfx::Size(44, 28));
+    undo_organization_->SetTooltipText(u"Undo last sidebar organization edit");
+    undo_organization_->GetViewAccessibility().SetName(
+        u"Undo last sidebar organization edit");
+    undo_organization_->SetVisible(false);
+    empty_saved_ = contents->AddChildView(std::make_unique<views::Label>(
+        u"⌘D to pin · Right-click a tab for Favorites"));
+    empty_saved_->SetMultiLine(true);
+    empty_saved_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    empty_saved_->SetBorder(
+        views::CreateEmptyBorder(gfx::Insets::TLBR(0, 9, 8, 9)));
+    github_ = contents->AddChildView(std::make_unique<GitHubFolderView>(
+        browser_, base::BindRepeating(
+                      [](base::WeakPtr<Sidebar> self, const std::string& id) {
+                        const auto* node =
+                            self ? self->organization_.Find(id) : nullptr;
+                        return node && (node->saved || !node->parent.empty() ||
+                                        !node->title.empty());
+                      },
+                      weak_factory_.GetWeakPtr())));
+    saved_rows_ = contents->AddChildView(std::make_unique<views::View>());
+    saved_rows_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 3));
+    saved_rows_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
+    saved_rows_->GetViewAccessibility().SetName(u"Pinned tabs and folders");
+    temporary_rule_ = contents->AddChildView(std::make_unique<views::View>());
+    temporary_rule_->SetPreferredSize(gfx::Size(0, 1));
+    auto* temporary_heading_row =
+        contents->AddChildView(std::make_unique<views::View>());
+    auto* temporary_heading_layout = temporary_heading_row->SetLayoutManager(
+        std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 0));
+    temporary_heading_ = temporary_heading_row->AddChildView(
+        std::make_unique<views::Label>(u"Temporary"));
+    temporary_heading_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    temporary_heading_->SetBorder(
+        views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
+    temporary_heading_->SetFontList(
+        gfx::FontList().DeriveWithWeight(gfx::Font::Weight::MEDIUM));
+    temporary_heading_layout->SetFlexForView(temporary_heading_, 1);
+    clear_temporary_ = temporary_heading_row->AddChildView(MakeButton(
+        u"Clear", base::BindRepeating(&Sidebar::ClearOrUndoTemporary,
+                                       weak_factory_.GetWeakPtr())));
+    clear_temporary_->SetBorder(
+        views::CreateEmptyBorder(gfx::Insets::VH(0, 4)));
+    clear_temporary_->SetMinSize(gfx::Size(48, 28));
+    clear_temporary_->SetMaxSize(gfx::Size(60, 28));
+    temporary_rows_ = contents->AddChildView(std::make_unique<views::View>());
+    temporary_rows_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 3));
+    temporary_rows_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
+    temporary_rows_->GetViewAccessibility().SetName(u"Temporary tabs");
+    layout->SetFlexForView(scroll_, 1);
+    auto* actions = AddChildView(std::make_unique<views::View>());
+    auto* action_layout =
+        actions->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 8));
+    new_tab_ = actions->AddChildView(MakeButton(
+        u"＋ New tab",
+        base::BindRepeating(&Sidebar::NewTab, base::Unretained(this))));
+    new_tab_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
+    action_layout->SetFlexForView(new_tab_, 1);
+    status_ = AddChildView(std::make_unique<views::Label>());
+    status_->SetMultiLine(true);
+    status_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    status_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
+    status_->SetVisible(false);
+    restart_ = AddChildView(MakeButton(
+        u"Restart to update", base::BindRepeating(&updates::Restart)));
+    restart_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    restart_->SetMinSize(gfx::Size(0, 32));
+    update_changed_ = updates::Observe(base::BindRepeating(
+        &Sidebar::RefreshUpdate, weak_factory_.GetWeakPtr()));
+    RefreshUpdate();
+    dock_ = AddChildView(std::make_unique<views::View>());
+    dock_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 2), 5));
+    dock_->GetViewAccessibility().SetRole(ax::mojom::Role::kToolbar);
+    dock_->GetViewAccessibility().SetName(u"Spaces");
+    // Keep New space live across tab refreshes. Replacing the button loses
+    // focus and leaves accessibility clicks with empty bounds until layout.
+    manage_spaces_ = dock_->AddChildView(
+        MakeButton(u"＋", base::BindRepeating(&Sidebar::OpenSpaceEditor,
+                                              base::Unretained(this), true)));
+    manage_spaces_->SetLabelStyle(views::style::STYLE_BODY_1);
+    manage_spaces_->SetMinSize(gfx::Size(34, 34));
+    manage_spaces_->SetTooltipText(
+        u"New space · Right-click to manage and customize spaces");
+    manage_spaces_->GetViewAccessibility().SetName(u"New space");
+    manage_spaces_->set_context_menu_controller(this);
+    recent_tabs_ = std::make_unique<RecentTabNavigation>(
+        browser_, this,
+        base::BindRepeating(&Sidebar::RecentTitle, base::Unretained(this)));
+    temporary_clear_ = std::make_unique<TemporaryTabClear>(
+        browser_, base::BindRepeating(&Sidebar::QueueRefresh,
+                                      weak_factory_.GetWeakPtr()));
+    browser_->GetTabStripModel()->AddObserver(this);
+    recent_tab_dispatch_ = std::make_unique<TabShortcutDispatch>(
+        browser_,
+        base::BindRepeating(&Sidebar::HandleRecentTabCommand,
+                            weak_factory_.GetWeakPtr()),
+        base::BindRepeating(&Sidebar::HandleNativeTabShortcut,
+                            weak_factory_.GetWeakPtr()),
+        base::BindRepeating(
+            [](base::WeakPtr<Sidebar> self) {
+              return self && self->CloseLastSavedPage();
+            },
+            weak_factory_.GetWeakPtr()));
+    workspace_changed_ = WorkspaceController::Get().Observe(
+        base::BindRepeating(&Sidebar::QueueRefresh, base::Unretained(this)));
+    if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile()))
+      github_changed_ = folder->Observe(base::BindRepeating(
+          &Sidebar::QueueRefresh, weak_factory_.GetWeakPtr()));
+    AddAccelerator(SidebarAccelerator());
+    AddAccelerator(ArcSidebarAccelerator());
+    AddAccelerator(AddSplitAccelerator());
+    AddAccelerator(CloseSplitAccelerator());
+    for (size_t i = 0; i < 2; ++i)
+      AddAccelerator(SplitPaneAccelerator(i));
+    AddAccelerator(CycleSplitAccelerator(false));
+    AddAccelerator(CycleSplitAccelerator(true));
+    AddAccelerator(PinTabAccelerator());
+    AddAccelerator(AdjacentSpaceAccelerator(false));
+    AddAccelerator(AdjacentSpaceAccelerator(true));
+    AddAccelerator(RecentTabAccelerator(false));
+    AddAccelerator(RecentTabAccelerator(true));
+    AddAccelerator(ClearTemporaryAccelerator());
+    for (size_t i = 0; i < 8; ++i) {
+      AddAccelerator(SidebarItemAccelerator(i));
+      AddAccelerator(SidebarItemAccelerator(i, true));
+    }
+    AddAccelerator(LastSidebarItemAccelerator());
+    AddAccelerator(LastSidebarItemAccelerator(true));
+    for (size_t i = 0; i < 9; ++i) {
+      AddAccelerator(SpaceAccelerator(i));
+      AddAccelerator(ArcSpaceAccelerator(i));
+    }
+    Refresh();
+    recent_tabs_->RecordActiveTab();
+  }
+  ~Sidebar() override {
+    recent_tabs_.reset();
+    recent_tab_dispatch_.reset();
+    browser_->GetTabStripModel()->RemoveObserver(this);
+  }
+  void AddedToWidget() override {
+    views::View::AddedToWidget();
+    RestoreModelPairings(browser_);
+    QueueRefresh();
+  }
+  void RemovedFromWidget() override {
+    if (recent_tabs_)
+      recent_tabs_->Finish();
+    views::View::RemovedFromWidget();
+  }
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    QueueRefresh();
+  }
+  bool CanHandleAccelerators() const override {
+    // Space shortcuts also work when this sidebar is collapsed. Registration
+    // and teardown still belong to View/FocusManager's normal lifecycle.
+    return GetWidget() && GetEnabledInViewsSubtree() &&
+           CanChangeTabLayout(browser_);
+  }
+  bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    if (!CanHandleAccelerators())
+      return false;
+    if (accelerator == SidebarAccelerator() ||
+        accelerator == ArcSidebarAccelerator()) {
+      ToggleSidebar();
+      return true;
+    }
+    if (accelerator == AddSplitAccelerator()) {
+      AddSplitView(browser_);
+      return true;
+    }
+    if (accelerator == CloseSplitAccelerator()) {
+      CloseActiveSplitPane(browser_);
+      return true;
+    }
+    for (size_t i = 0; i < 2; ++i)
+      if (accelerator == SplitPaneAccelerator(i)) {
+        FocusSplitPane(browser_, i);
+        return true;
+      }
+    if (accelerator == CycleSplitAccelerator(false) ||
+        accelerator == CycleSplitAccelerator(true)) {
+      CycleSplitPane(browser_, accelerator == CycleSplitAccelerator(true));
+      return true;
+    }
+    if (accelerator == PinTabAccelerator()) {
+      PinActiveTab(true);
+      return true;
+    }
+    if (accelerator == ClearTemporaryAccelerator()) {
+      ClearOrUndoTemporary();
+      return true;
+    }
+    if (accelerator == RecentTabAccelerator(false) ||
+        accelerator == RecentTabAccelerator(true)) {
+      recent_tabs_->Cycle(accelerator == RecentTabAccelerator(true));
+      return true;
+    }
+    for (size_t i = 0; i < 8; ++i) {
+      if (accelerator == SidebarItemAccelerator(i) ||
+          accelerator == SidebarItemAccelerator(i, true)) {
+        SelectSidebarItem(i);
+        return true;
+      }
+    }
+    if (accelerator == LastSidebarItemAccelerator() ||
+        accelerator == LastSidebarItemAccelerator(true)) {
+      const auto ids = SidebarItemIds();
+      if (!ids.empty())
+        Activate(ids.back());
+      return true;
+    }
+    const auto spaces = WorkspaceController::Get().Spaces();
+    for (size_t i = 0; i < spaces.size() && i < 9; ++i) {
+      if (accelerator == SpaceAccelerator(i) ||
+          accelerator == ArcSpaceAccelerator(i)) {
+        SelectSpace(spaces[i].id);
+        return true;
+      }
+    }
+    if (accelerator == AdjacentSpaceAccelerator(false) ||
+        accelerator == AdjacentSpaceAccelerator(true)) {
+      const auto current = SpaceIdentity::GetId(browser_);
+      const auto at = std::ranges::find(spaces, current, &Space::id);
+      if (at == spaces.end())
+        return false;
+      const bool next = accelerator == AdjacentSpaceAccelerator(true);
+      if ((next && at + 1 == spaces.end()) || (!next && at == spaces.begin()))
+        return true;
+      SelectSpace((next ? at + 1 : at - 1)->id);
+      return true;
+    }
+    return false;
+  }
+  bool GetAcceleratorForCommandId(int command,
+                                  ui::Accelerator* accelerator) const override {
+    if (command == 13) {
+      *accelerator = ArcSidebarAccelerator();
+      return true;
+    }
+    if (command >= 1000 && command < 1009) {
+      *accelerator = SpaceAccelerator(command - 1000);
+      return true;
+    }
+    return false;
+  }
+  void OnTabStripModelChanged(TabStripModel*,
+                              const TabStripModelChange&,
+                              const TabStripSelectionChange&) override {
+    ClearMissingFavicons();
+    recent_tabs_->RecordActiveTab();
+    QueueRefresh();
+  }
+  void OnTabChangedAt(tabs::TabInterface*, TabChangeType) override {
+    ClearMissingFavicons();
+    QueueRefresh();
+  }
+  void OnTabPinnedStateChanged(tabs::TabInterface*, int index) override {
+    auto* tabs = browser_->GetTabStripModel();
+    if (writable_ && space_id_ == SpaceIdentity::GetId(browser_) &&
+        index >= 0 && index < tabs->count()) {
+      const auto id = TabIdentity::GetId(tabs->GetWebContentsAt(index));
+      std::string error;
+      if (organization_.AdoptTab(id, &error) &&
+          organization_.SetFavorite(id, tabs->GetTabAtIndex(index)->IsPinned(),
+                                    &error)) {
+        // Native pinning is a separate live-tab edit; organization Undo must
+        // not undo only its persisted half.
+        organization_undo_.Clear();
+        Persist();
+      } else {
+        SetStatus(error);
+      }
+    }
+    QueueRefresh();
+  }
+  void OnSplitTabChanged(const SplitTabChange&) override { QueueRefresh(); }
+  void ExecuteCommand(int command, int) override {
+    if (command == kCheckUpdates) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, base::BindOnce(updates::Ready() ? &updates::Restart
+                                                    : &updates::Check));
+      return;
+    }
+    if (command == kAutomaticUpdates) {
+      updates::SetAutomatic(!updates::Automatic());
+      return;
+    }
+    if (command == kImportBrowser) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, base::BindOnce([](base::WeakPtr<BrowserWindowInterface> owner) {
+            if (owner) migration::ShowImport(owner.get());
+          }, browser_->GetWeakPtr()));
+      return;
+    }
+    if (command == 13) {
+      ToggleSidebar();
+      return;
+    }
+    if (command >= 1000 && command < 2000) {
+      const size_t index = command - 1000;
+      if (index < menu_spaces_.size())
+        SelectSpace(menu_spaces_[index].id);
+      return;
+    }
+    if (command == 10 || command == 12) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, base::BindOnce(&Sidebar::OpenSpaceEditor,
+                                    weak_factory_.GetWeakPtr(), command == 10));
+      return;
+    }
+    if (command == 14) {
+      if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile())) {
+        const auto space = SpaceIdentity::GetId(browser_);
+        folder->SetEnabled(space, !folder->Enabled(space));
+      }
+      QueueRefresh();
+      return;
+    }
+    if (command >= 3000 && command < 3006) {
+      WorkspaceController::Get().SetTheme(
+          browser_, std::string(kThemeKeys.at(command - 3000)));
+      QueueRefresh();
+      return;
+    }
+    if (command >= 3100 && command < 3106) {
+      WorkspaceController::Get().SetIcon(
+          browser_, std::string(kIconKeys.at(command - 3100)));
+      QueueRefresh();
+      return;
+    }
+    if (!writable_)
+      return;
+    const auto before = BeginOrganizationEdit();
+    const auto id = context_id_;
+    const auto* node = organization_.Find(id);
+    if (!node)
+      return;
+    std::string error;
+    if (command == 20) {
+      NewFolder(true);
+      return;
+    }
+    if (command == 21) {
+      BeginNodeRename(id);
+      return;
+    }
+    if (command == 22 && node->kind == Node::Kind::kFolder)
+      organization_.DissolveFolder(id, &error);
+    if (command == kRemoveSavedPage) {
+      if (ResolveTab(id) < 0) {
+        organization_.ForgetTab(id, &error);
+      } else {
+        organization_.Move(id, "", "", &error);
+        organization_.SetSaved(id, false, &error);
+      }
+      CommitOrganizationEdit(before);
+      QueueRefresh();
+      return;
+    }
+    if (command == kResetSavedPage || command == kReplaceSavedPage) {
+      RunSavedPageCommand(id, static_cast<SavedPageMenuCommand>(command));
+      return;
+    }
+    const int index = ResolveTab(id);
+    if (command == kSplitWithNewTab) {
+      if (index >= 0 && index == browser_->GetTabStripModel()->active_index()) {
+        QueueSplitViewChange(browser_, SplitViewChange::kAddPane);
+      }
+      return;
+    }
+    if (command >= 28 && command <= 30) {
+      const auto action = command == 28   ? SplitAction::kBesideCurrent
+                          : command == 29 ? SplitAction::kStackWithCurrent
+                                          : SplitAction::kSeparate;
+      QueueSplitAction(
+          browser_, id, action,
+          base::BindOnce(
+              [](base::WeakPtr<Sidebar> self, bool accepted) {
+                if (!self)
+                  return;
+                self->SetStatus(
+                    accepted ? "" : "Choose two ordinary tabs in this space.");
+                self->QueueRefresh();
+              },
+              weak_factory_.GetWeakPtr()));
+      return;
+    }
+    if (command == 23) {
+      CloseTab(id);
+      return;
+    }
+    if (command == 24 && (index >= 0 || node->favorite)) {
+      if (index >= 0) {
+        auto* tabs = browser_->GetTabStripModel();
+        tabs->SetTabPinned(index, !tabs->GetTabAtIndex(index)->IsPinned());
+      } else if (organization_.SetFavorite(id, false, &error)) {
+        CommitOrganizationEdit(before);
+        QueueRefresh();
+      }
+      return;
+    }
+    if (command == 31 && node->kind == Node::Kind::kTab &&
+        node->parent.empty())
+      organization_.SetSaved(id, !node->saved, &error);
+    if (command == 25)
+      organization_.Move(id, "", "", &error);
+    if (command == 26 || command == 27) {
+      auto siblings = organization_.Children(node->parent);
+      auto at = std::ranges::find(siblings, id);
+      if (at != siblings.end()) {
+        if (command == 26 && at != siblings.begin())
+          organization_.Move(id, node->parent, *(at - 1), &error);
+        if (command == 27 && at + 1 != siblings.end())
+          organization_.Move(id, node->parent,
+                             at + 2 == siblings.end() ? "" : *(at + 2), &error);
+      }
+    }
+    if (command >= kMoveToFolderCommand &&
+        static_cast<size_t>(command - kMoveToFolderCommand) <
+            menu_folders_.size())
+      organization_.Move(id, menu_folders_[command - kMoveToFolderCommand],
+                         "", &error);
+    CommitOrganizationEdit(before);
+    SetStatus(error);
+    QueueRefresh();
+  }
+  bool IsCommandIdEnabled(int command) const override {
+    if (command == kSplitWithNewTab) {
+      return writable_ && CanChangeTabLayout(browser_) &&
+             CanAddSplitView(browser_) &&
+             ResolveTab(context_id_) ==
+                 browser_->GetTabStripModel()->active_index();
+    }
+    if (command == kResetSavedPage || command == kReplaceSavedPage)
+      return writable_ &&
+             CanRunSavedPageAction(browser_, organization_, context_id_,
+                                   command == kResetSavedPage
+                                       ? SavedPageAction::kReset
+                                       : SavedPageAction::kReplace);
+    if (command >= 28 && command <= 30) {
+      const auto action = command == 28   ? SplitAction::kBesideCurrent
+                          : command == 29 ? SplitAction::kStackWithCurrent
+                                          : SplitAction::kSeparate;
+      return writable_ && CanRunSplitAction(browser_, context_id_, action);
+    }
+    if (command == 13)
+      return CanChangeTabLayout(browser_);
+    return command < 20 || (command >= 1000 && command < 2000) || writable_;
+  }
+
+ private:
+  void ClearOrUndoTemporary() {
+    if (!writable_ || drag_hold_ || !editing_node_.empty()) {
+      SetStatus(!writable_
+                    ? "Temporary tabs are read-only."
+                    : "Finish editing or dragging before clearing tabs.");
+      return;
+    }
+    if (temporary_clear_->can_undo()) {
+      temporary_clear_->Undo();
+      SetStatus("");
+    } else {
+      SetStatus(temporary_clear_->Clear(organization_));
+    }
+    QueueRefresh();
+  }
+
+  void ToggleSidebar() {
+    if (!CanChangeTabLayout(browser_) || !editing_node_.empty() || drag_hold_)
+      return;
+    if (auto* shell = BrowserView::GetBrowserViewForBrowser(browser_))
+      SetShellCollapsed(shell, !shell->GetProperty(kShellCollapsedKey));
+  }
+  void AddWelcome(views::View* contents) {
+    welcome_ = contents->AddChildView(std::make_unique<views::View>());
+    welcome_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(8, 9), 8));
+    welcome_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
+    welcome_->GetViewAccessibility().SetName(u"Browser setup");
+    welcome_title_ = welcome_->AddChildView(
+        std::make_unique<views::Label>(u"Welcome to Dandy"));
+    welcome_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    welcome_title_->SetFontList(
+        gfx::FontList().DeriveWithSizeDelta(4).DeriveWithWeight(
+            gfx::Font::Weight::SEMIBOLD));
+    welcome_detail_ = welcome_->AddChildView(std::make_unique<views::Label>(
+        u"Review tabs and bookmarks first."));
+    welcome_detail_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
+    welcome_detail_->SetMultiLine(true);
+    welcome_detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    auto* sources = welcome_->AddChildView(std::make_unique<views::View>());
+    auto* layout = sources->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 8));
+    for (auto source : {migration::Source::kArc, migration::Source::kChrome}) {
+      const bool arc = source == migration::Source::kArc;
+      auto* button = sources->AddChildView(
+          MakeButton(arc ? u"From Arc" : u"From Chrome",
+                     base::BindRepeating(
+                         [](base::WeakPtr<BrowserWindowInterface> owner,
+                            migration::Source source) {
+                           if (owner)
+                             migration::ShowProfilePicker(owner.get(), source);
+                         },
+                         browser_->GetWeakPtr(), source)));
+      button->SetLabelStyle(views::style::STYLE_BODY_3_BOLD);
+      button->SetMinSize(gfx::Size(0, 36));
+      button->GetViewAccessibility().SetName(arc ? u"Import from Arc"
+                                                 : u"Import from Chrome");
+      layout->SetFlexForView(button, 1);
+      welcome_sources_.push_back(button);
+    }
+    gfx::Size source_size;
+    for (const auto& button : welcome_sources_)
+      source_size.SetToMax(button->GetPreferredSize());
+    for (auto& button : welcome_sources_)
+      button->SetPreferredSize(source_size);
+    welcome_skip_ = welcome_->AddChildView(MakeButton(
+        u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
+                                            weak_factory_.GetWeakPtr())));
+    welcome_skip_->SetTooltipText(u"Import later from Space options");
+  }
+
+  void DismissWelcome() {
+    welcome_->SetVisible(false);
+    new_tab_->RequestFocus();
+    SetStatus("Import later from Space options (···).");
+  }
+
+  void UpdateWelcome() {
+    if (!welcome_ || !welcome_->GetVisible())
+      return;
+    if (WorkspaceController::Get().Spaces().size() > 1) {
+      welcome_->SetVisible(false);
+      return;
+    }
+    welcome_title_->SetEnabledColor(palette_.ink);
+    welcome_title_->SetBackgroundColor(palette_.surface);
+    welcome_detail_->SetEnabledColor(palette_.muted);
+    welcome_detail_->SetBackgroundColor(palette_.surface);
+    for (auto& button : welcome_sources_) {
+      button->SetBackground(
+          views::CreateRoundedRectBackground(palette_.selected, 9));
+      button->SetEnabledTextColors(palette_.ink);
+    }
+    welcome_skip_->SetEnabledTextColors(palette_.muted);
+  }
+
+  void OpenSpaceOptions() { SpaceMenu(space_options_, false); }
+  std::unique_ptr<views::LabelButton> MakeButton(
+      std::u16string_view title,
+      base::RepeatingClosure callback) {
+    auto button =
+        std::make_unique<views::LabelButton>(std::move(callback), title);
+    // These are standalone actions and tiles. Tab rows keep a leading title.
+    button->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    if (!title.empty())
+      button->SetLabelStyle(views::style::STYLE_BODY_3);
+    button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(6, 8)));
+    button->SetEnabledTextColors(palette_.muted);
+    button->SetMinSize(gfx::Size(0, 32));
+    button->SetFocusRingCornerRadius(7);
+    return button;
+  }
+  void SetStatus(const std::string& text) {
+    status_timeout_.Stop();
+    if (!text.empty()) {
+      status_timeout_.Start(
+          FROM_HERE, base::Seconds(8),
+          base::BindOnce(&Sidebar::SetStatus, weak_factory_.GetWeakPtr(),
+                         std::string()));
+    }
+    status_->SetText(base::UTF8ToUTF16(text));
+    status_->SetVisible(!text.empty());
+  }
+  void QueueRefresh() {
+    if (queued_)
+      return;
+    queued_ = true;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&Sidebar::Refresh, weak_factory_.GetWeakPtr()));
+  }
+  int ResolveTab(const std::string& id) const {
+    auto* tabs = browser_->GetTabStripModel();
+    for (int i = 0; i < tabs->count(); ++i)
+      if (TabIdentity::GetId(tabs->GetWebContentsAt(i)) == id)
+        return i;
+    return -1;
+  }
+  std::vector<std::string> SidebarItemIds() const {
+    std::vector<std::string> ids;
+    std::set<std::string> seen;
+    for (const auto& id : pin_ids_) {
+      if (ResolveTab(id) >= 0 ||
+          (organization_.Find(id) &&
+           !organization_.Find(id)->saved_url.empty())) {
+        ids.push_back(id);
+        seen.insert(id);
+      }
+    }
+    for (const auto& id : visible_ids_) {
+      const auto* node = organization_.Find(id);
+      if (!node || node->kind != Node::Kind::kTab || seen.contains(id))
+        continue;
+      const int index = ResolveTab(id);
+      if (index < 0 && node->saved_url.empty())
+        continue;
+      const auto members = SplitTabIds(browser_, index);
+      if (members.size() == 2 && node_rows_.contains(members[0]) &&
+          node_rows_.contains(members[1])) {
+        // Number shortcuts address the same divided row the user sees. Pane
+        // shortcuts remain independent. Reuse the existing recency owner so
+        // selecting the row does not unnecessarily change its focused page.
+        auto selected = members.front();
+        for (const auto& recent : recent_tabs_->recent_ids()) {
+          if (std::ranges::find(members, recent) != members.end()) {
+            selected = recent;
+            break;
+          }
+        }
+        seen.insert(members.begin(), members.end());
+        ids.push_back(selected);
+      } else {
+        seen.insert(id);
+        ids.push_back(id);
+      }
+    }
+    return ids;
+  }
+  void SelectSidebarItem(size_t index) {
+    const auto ids = SidebarItemIds();
+    if (index < ids.size())
+      Activate(ids[index]);
+  }
+  std::u16string RecentTitle(const std::string& id) const {
+    const auto* node = organization_.Find(id);
+    return node ? Title(*node) : std::u16string();
+  }
+  void HandleRecentTabCommand(bool previous) {
+    if (CanHandleAccelerators())
+      recent_tabs_->Cycle(previous);
+  }
+  OrganizationModel BeginOrganizationEdit() {
+    CaptureSavedPages(browser_, &organization_);
+    return organization_;
+  }
+  void CommitOrganizationEdit(const OrganizationModel& before) {
+    Persist();
+    if (writable_)
+      organization_undo_.Record(before, organization_);
+    else
+      organization_undo_.Clear();
+  }
+  void UndoOrganizationEdit() {
+    if (!writable_ || drag_hold_ || !editing_node_.empty() ||
+        editor_->GetVisible() || space_id_ != SpaceIdentity::GetId(browser_) ||
+        !CanHandleAccelerators())
+      return;
+    OrganizationModel proposed;
+    std::string error;
+    // Read the owning space again: cached view state is not authority to undo
+    // over a later persisted edit.
+    if (!ReadOrganization(browser_->GetProfile()->GetPrefs(), space_id_,
+                          &proposed, &error)) {
+      writable_ = false;
+      organization_undo_.Clear();
+      SetStatus(error);
+      QueueRefresh();
+      return;
+    }
+    if (!organization_undo_.Undo(proposed)) {
+      // Refresh from the valid newer state rather than writing our stale cache
+      // back over the edit that caused this refusal.
+      organization_ = std::move(proposed);
+      organization_undo_.Clear();
+      SetStatus("Undo is no longer available.");
+      QueueRefresh();
+      return;
+    }
+    organization_ = std::move(proposed);
+    Persist();
+    if (writable_)
+      SetStatus("");
+    QueueRefresh();
+  }
+  void Persist() {
+    if (!writable_)
+      return;
+    std::string error;
+    CaptureSavedPages(browser_, &organization_);
+    if (!WriteOrganization(browser_->GetProfile()->GetPrefs(), space_id_,
+                           organization_, &error)) {
+      writable_ = false;
+      SetStatus(error);
+    }
+  }
+  std::u16string Title(const Node& node) const {
+    if (!node.title.empty())
+      return base::UTF8ToUTF16(node.title);
+    const int index = ResolveTab(node.id);
+    if (index >= 0) {
+      auto* contents = browser_->GetTabStripModel()->GetWebContentsAt(index);
+      if (!node.saved_title.empty() &&
+          IsFailedSavedPage(contents, node.saved_url)) {
+        return base::UTF8ToUTF16(node.saved_title);
+      }
+      // Freshly reopened saved pages already have a useful label. Do not
+      // replace it with the native Untitled fallback before their first load.
+      if (!contents->GetController().IsInitialNavigation() ||
+          !contents->GetTitle().empty() || node.saved_url.empty()) {
+        auto text = tabs::TabData::FromTabInterface(
+                        browser_->GetTabStripModel()->GetTabAtIndex(index))
+                        .title;
+        if (!text.empty())
+          return text;
+      }
+    }
+    if (!node.saved_title.empty())
+      return base::UTF8ToUTF16(node.saved_title);
+    if (!node.saved_url.empty())
+      return base::UTF8ToUTF16(node.saved_url);
+    return u"New tab";
+  }
+  void Activate(const std::string& id) {
+    context_id_ = id;
+    const auto* node = organization_.Find(id);
+    if (!node)
+      return;
+    if (node->kind == Node::Kind::kFolder) {
+      if (!writable_)
+        return;
+      std::string error;
+      organization_.SetCollapsed(id, !node->collapsed, &error);
+      Persist();
+      QueueRefresh();
+    } else if (const int index = ResolveTab(id); index >= 0) {
+      browser_->GetTabStripModel()->ActivateTabAt(index);
+    } else if (writable_) {
+      if (!OpenSavedPage(browser_, organization_, id))
+        SetStatus(WorkspaceController::Get().error().empty()
+                      ? "This pinned page is unavailable. Try again after "
+                        "closing any dialog."
+                      : WorkspaceController::Get().error());
+    }
+  }
+  bool CloseLastSavedPage() {
+    auto* tabs = browser_->GetTabStripModel();
+    if (!writable_ || tabs->count() != 1 || !CanChangeTabLayout(browser_))
+      return false;
+    const auto id = TabIdentity::ExistingId(tabs->GetActiveWebContents());
+    const auto* node = organization_.Find(id);
+    if (!node || (!node->saved && !node->favorite) ||
+        node->saved_url.empty())
+      return false;
+    CloseTab(id);
+    return true;
+  }
+  void CloseTab(const std::string& id) {
+    const int index = ResolveTab(id);
+    if (index >= 0) {
+      const auto* node = organization_.Find(id);
+      if (writable_ && node && (node->saved || node->favorite) &&
+          !node->saved_url.empty() &&
+          browser_->GetTabStripModel()->count() == 1)
+        NewTab();
+      browser_->GetTabStripModel()->CloseWebContentsAt(
+          index, TabCloseTypes::CLOSE_USER_GESTURE |
+                     TabCloseTypes::CLOSE_CREATE_HISTORICAL_TAB);
+    }
+  }
+  bool RowKey(std::string id, const ui::KeyEvent& event) {
+    if (event.key_code() == ui::VKEY_UP || event.key_code() == ui::VKEY_DOWN) {
+      auto at = std::ranges::find(visible_ids_, id);
+      if (at != visible_ids_.end()) {
+        if (event.key_code() == ui::VKEY_UP && at != visible_ids_.begin())
+          --at;
+        else if (event.key_code() == ui::VKEY_DOWN &&
+                 at + 1 != visible_ids_.end())
+          ++at;
+        node_rows_.at(*at)->button()->RequestFocus();
+      }
+      return true;
+    }
+    const auto* node = organization_.Find(id);
+    if (!node)
+      return false;
+    if (event.key_code() == ui::VKEY_F2) {
+      context_id_ = id;
+      ExecuteCommand(21, 0);
+      return true;
+    }
+    if ((event.key_code() == ui::VKEY_LEFT ||
+         event.key_code() == ui::VKEY_RIGHT) &&
+        node->kind == Node::Kind::kFolder) {
+      const bool collapsed = event.key_code() == ui::VKEY_LEFT;
+      if (node->collapsed != collapsed)
+        Activate(id);
+      return true;
+    }
+    return false;
+  }
+  void BeginNodeRename(const std::string& id) {
+    if (!writable_ || drag_hold_ || !editing_node_.empty())
+      return;
+    undo_organization_->SetEnabled(false);
+    if (!node_rows_.contains(id)) {
+      if (const auto* node = organization_.Find(id)) {
+        editing_id_ = id;
+        editor_->SetPalette(palette_);
+        editor_->Open(SidebarEditor::Purpose::kRenamePinnedTab, Title(*node));
+      }
+      return;
+    }
+    CloseEditor();
+    editing_node_ = id;
+    node_rows_.at(id)->StartEditing();
+  }
+  bool CommitNodeRename(const std::string& id, std::u16string text) {
+    if (!writable_ || editing_node_ != id)
+      return false;
+    const auto before = BeginOrganizationEdit();
+    std::string error;
+    if (!organization_.Rename(id, base::UTF16ToUTF8(text), &error)) {
+      SetStatus(error);
+      return false;
+    }
+    CommitOrganizationEdit(before);
+    editing_node_.clear();
+    SetStatus(error);
+    QueueRefresh();
+    return true;
+  }
+  void CancelNodeRename() {
+    editing_node_.clear();
+    QueueRefresh();
+  }
+  void ClearDropIndicator() {
+    temporary_heading_->parent()->SetBackground(nullptr);
+    for (auto& [id, row] : node_rows_)
+      row->SetDropIndicator(OrganizationRow::DropIndicator::kNone);
+  }
+  void FinishDrag() {
+    ClearDropIndicator();
+    drag_hold_.RunAndReset();
+    if (pending_split_) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, std::move(pending_split_));
+    }
+    QueueRefresh();
+  }
+  std::optional<std::string> DragSource(const ui::OSExchangeData& data) const {
+    auto pickle = data.GetPickledData(OrganizationDragFormat());
+    if (!writable_ || !pickle || pickle->size() > 1024)
+      return std::nullopt;
+    base::PickleIterator reader(*pickle);
+    int version = 0;
+    std::string space, source;
+    if (!reader.ReadInt(&version) || version != 1 ||
+        !reader.ReadString(&space) || space != space_id_ ||
+        !reader.ReadString(&source) || !reader.ReachedEnd() ||
+        !organization_.Find(source))
+      return std::nullopt;
+    return source;
+  }
+  void WriteDragDataForView(views::View* sender,
+                            const gfx::Point& press_pt,
+                            ui::OSExchangeData* data) override {
+    const auto found = context_views_.find(sender);
+    if (found == context_views_.end())
+      return;
+    base::Pickle pickle;
+    pickle.WriteInt(1);
+    pickle.WriteString(space_id_);
+    pickle.WriteString(found->second);
+    data->SetPickledData(OrganizationDragFormat(), pickle);
+    // AppKit requires a nonempty drag image. This helper writes only an image,
+    // never a URL or text flavor that could escape into a different profile.
+    auto* button = static_cast<views::LabelButton*>(sender);
+    button_drag_utils::SetDragImage(
+        GURL(), Title(*organization_.Find(found->second)),
+        button->GetImage(views::Button::STATE_NORMAL), &press_pt, data);
+  }
+  int GetDragOperationsForView(views::View* sender,
+                               const gfx::Point&) override {
+    return writable_ && editing_node_.empty() && !editor_->GetVisible() &&
+                   context_views_.contains(sender)
+               ? ui::DragDropTypes::DRAG_MOVE
+               : ui::DragDropTypes::DRAG_NONE;
+  }
+  bool CanStartDragForView(views::View* sender,
+                           const gfx::Point& press,
+                           const gfx::Point& current) override {
+    return GetDragOperationsForView(sender, current) &&
+           views::View::ExceededDragThreshold(current - press);
+  }
+  void OnWillStartDragForView(views::View*) override {
+    drag_hold_ = WorkspaceController::Get().PreventSwitchingDuringDrag();
+  }
+  bool GetDropFormats(int* formats,
+                      std::set<ui::ClipboardFormatType>* types) override {
+    *formats = 0;
+    types->insert(OrganizationDragFormat());
+    return true;
+  }
+  bool AreDropTypesRequired() override { return true; }
+  bool CanDrop(const ui::OSExchangeData& data) override {
+    return editing_node_.empty() && !editor_->GetVisible() &&
+           DragSource(data).has_value();
+  }
+  std::optional<SidebarDrop> DropAt(const ui::DropTargetEvent& event,
+                                    bool indicate) {
+    if (indicate)
+      ClearDropIndicator();
+    auto source = DragSource(event.data());
+    if (!source)
+      return std::nullopt;
+    gfx::Point point = event.location();
+    views::View::ConvertPointToTarget(this, scroll_, &point);
+    if (!scroll_->GetLocalBounds().Contains(point))
+      return std::nullopt;
+    for (const auto& id : visible_ids_) {
+      auto* row = node_rows_.at(id).get();
+      point = event.location();
+      views::View::ConvertPointToTarget(this, row, &point);
+      if (!row->GetLocalBounds().Contains(point))
+        continue;
+      const auto* node = organization_.Find(id);
+      if (node->kind == Node::Kind::kTab && point.y() >= row->height() / 4 &&
+          point.y() < row->height() * 3 / 4) {
+        const auto* from = organization_.Find(*source);
+        if (from->kind != Node::Kind::kTab ||
+            !CanSplitTabs(browser_, *source, id))
+          return std::nullopt;
+        if (indicate)
+          row->SetDropIndicator(OrganizationRow::DropIndicator::kSplit);
+        return SplitDrop{*source, id};
+      }
+      const auto placement =
+          node->kind == Node::Kind::kFolder && point.y() >= 8 &&
+                  point.y() < row->height() - 8
+              ? DropPlacement::kInside
+              : (point.y() < row->height() / 2 ? DropPlacement::kBefore
+                                               : DropPlacement::kAfter);
+      auto move =
+          ProposeOrganizationMove(organization_, *source, id, placement);
+      if (move && move->parent.empty()) {
+        const bool target_saved = node->kind == Node::Kind::kFolder ||
+                                  node->saved;
+        const auto* source_node = organization_.Find(*source);
+        if (source_node->kind == Node::Kind::kFolder && !target_saved)
+          return std::nullopt;
+        if (source_node->kind == Node::Kind::kTab) {
+          auto proposed = organization_;
+          std::string error;
+          if (!proposed.Move(move->item, move->parent, move->before, &error) ||
+              !proposed.SetSaved(move->item, target_saved, &error))
+            return std::nullopt;
+          move->saved = target_saved;
+        }
+      }
+      if (move && indicate)
+        row->SetDropIndicator(placement == DropPlacement::kInside
+                                  ? OrganizationRow::DropIndicator::kInside
+                              : placement == DropPlacement::kBefore
+                                  ? OrganizationRow::DropIndicator::kBefore
+                                  : OrganizationRow::DropIndicator::kAfter);
+      if (move)
+        return *move;
+      return std::nullopt;
+    }
+    // The Temporary heading is a direct destination, including when empty or
+    // above existing rows. Dropping here must not require finding a tiny gap.
+    auto heading_point = event.location();
+    views::View::ConvertPointToTarget(this, temporary_heading_->parent(),
+                                      &heading_point);
+    const bool temporary_header =
+        temporary_heading_->parent()->GetLocalBounds().Contains(heading_point);
+    if (!temporary_header && !visible_ids_.empty()) {
+      auto* last = node_rows_.at(visible_ids_.back()).get();
+      point = event.location();
+      views::View::ConvertPointToTarget(this, last, &point);
+      if (point.y() < last->height())
+        return std::nullopt;
+      if (indicate)
+        last->SetDropIndicator(OrganizationRow::DropIndicator::kAfter);
+    }
+    if (temporary_header && indicate)
+      temporary_heading_->parent()->SetBackground(
+          views::CreateRoundedRectBackground(palette_.selected, 8));
+    auto proposed = organization_;
+    std::string error;
+    if (!proposed.Move(*source, "", "", &error))
+      return std::nullopt;
+    if (organization_.Find(*source)->kind == Node::Kind::kFolder)
+      return std::nullopt;
+    if (!proposed.SetSaved(*source, false, &error))
+      return std::nullopt;
+    return OrganizationMove{*source, "", "", false};
+  }
+  int OnDragUpdated(const ui::DropTargetEvent& event) override {
+    return DropAt(event, true) ? ui::DragDropTypes::DRAG_MOVE
+                               : ui::DragDropTypes::DRAG_NONE;
+  }
+  void OnDragExited() override { ClearDropIndicator(); }
+  DropCallback GetDropCallback(const ui::DropTargetEvent& event) override {
+    auto drop = DropAt(event, false);
+    ClearDropIndicator();
+    if (!drop)
+      return {};
+    if (const auto* split = std::get_if<SplitDrop>(&*drop)) {
+      return base::BindOnce(
+          [](base::WeakPtr<Sidebar> self, std::string space, SplitDrop split,
+             const ui::DropTargetEvent& event,
+             ui::mojom::DragOperation& operation,
+             std::unique_ptr<ui::LayerTreeOwner>) {
+            operation = ui::mojom::DragOperation::kNone;
+            if (!self || !self->writable_ || self->space_id_ != space ||
+                self->DragSource(event.data()) != split.item ||
+                !CanSplitTabs(self->browser_, split.item, split.target))
+              return;
+            // A task can run before AppKit delivers OnDragDone. Release the
+            // drag guard first, then mutate the model outside the callback.
+            auto* tabs = self->browser_->GetTabStripModel();
+            auto source = tabs->GetWebContentsAt(self->ResolveTab(split.item))
+                              ->GetWeakPtr();
+            auto target = tabs->GetWebContentsAt(self->ResolveTab(split.target))
+                              ->GetWeakPtr();
+            auto commit = base::BindOnce(
+                [](base::WeakPtr<Sidebar> self, std::string space,
+                   base::WeakPtr<content::WebContents> source,
+                   base::WeakPtr<content::WebContents> target,
+                   SplitDrop split) {
+                  if (!self || !self->writable_ || self->space_id_ != space) {
+                    return;
+                  }
+                  auto* tabs = self->browser_->GetTabStripModel();
+                  const int from = self->ResolveTab(split.item);
+                  const int to = self->ResolveTab(split.target);
+                  self->SetStatus(
+                      source && target && from >= 0 && to >= 0 &&
+                              tabs->GetWebContentsAt(from) == source.get() &&
+                              tabs->GetWebContentsAt(to) == target.get() &&
+                              SplitTabs(self->browser_, split.item,
+                                        split.target)
+                          ? ""
+                          : "Couldn’t split. Choose two open tabs in this "
+                            "space.");
+                },
+                self, space, source, target, std::move(split));
+            if (self->drag_hold_) {
+              self->pending_split_ = std::move(commit);
+            } else {
+              base::SequencedTaskRunner::GetCurrentDefault()
+                  ->PostNonNestableTask(FROM_HERE, std::move(commit));
+            }
+            operation = ui::mojom::DragOperation::kMove;
+          },
+          weak_factory_.GetWeakPtr(), space_id_, *split);
+    }
+    auto move = std::get<OrganizationMove>(std::move(*drop));
+    return base::BindOnce(
+        [](base::WeakPtr<Sidebar> self, std::string space,
+           OrganizationMove move, const ui::DropTargetEvent& event,
+           ui::mojom::DragOperation& operation,
+           std::unique_ptr<ui::LayerTreeOwner>) {
+          operation = ui::mojom::DragOperation::kNone;
+          if (!self || !self->writable_ || self->space_id_ != space ||
+              self->DragSource(event.data()) != move.item)
+            return;
+          const int index = self->ResolveTab(move.item);
+          const auto split =
+              index >= 0
+                  ? self->browser_->GetTabStripModel()->GetSplitForTab(index)
+                  : std::nullopt;
+          if (split) {
+            base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+                FROM_HERE,
+                base::BindOnce(
+                    [](base::WeakPtr<Sidebar> self, std::string space,
+                       OrganizationMove move, split_tabs::SplitTabId split) {
+                      if (!self || !self->writable_ ||
+                          self->space_id_ != space ||
+                          !CanChangeTabLayout(self->browser_))
+                        return;
+                      const int index = self->ResolveTab(move.item);
+                      auto* tabs = self->browser_->GetTabStripModel();
+                      if (index < 0 || tabs->GetSplitForTab(index) != split)
+                        return;
+                      self->CommitOrganizationMove(move, true);
+                    },
+                    self, space, std::move(move), *split));
+          } else if (index < 0 && move.saved == false) {
+            base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+                FROM_HERE, base::BindOnce(
+                               [](base::WeakPtr<Sidebar> self,
+                                  std::string space, OrganizationMove move) {
+                                 if (self && self->writable_ &&
+                                     self->space_id_ == space &&
+                                     CanChangeTabLayout(self->browser_))
+                                   self->CommitOrganizationMove(move, false);
+                               },
+                               self, space, std::move(move)));
+          } else if (!self->CommitOrganizationMove(move, false)) {
+            return;
+          }
+          operation = ui::mojom::DragOperation::kMove;
+        },
+        weak_factory_.GetWeakPtr(), space_id_, std::move(move));
+  }
+  bool CommitOrganizationMove(const OrganizationMove& move, bool separate) {
+    const auto before = BeginOrganizationEdit();
+    const int original_index = ResolveTab(move.item);
+    const bool native_favorite =
+        original_index >= 0 &&
+        browser_->GetTabStripModel()->GetTabAtIndex(original_index)->IsPinned();
+    std::string error;
+    auto proposed = organization_;
+    if (!proposed.Move(move.item, move.parent, move.before, &error) ||
+        (proposed.Find(move.item)->favorite &&
+         !proposed.SetFavorite(move.item, false, &error)) ||
+        (move.saved && !proposed.SetSaved(move.item, *move.saved, &error))) {
+      SetStatus(error);
+      return false;
+    }
+    if (!move.parent.empty())
+      proposed.SetCollapsed(move.parent, false, &error);
+    auto* tabs = browser_->GetTabStripModel();
+    if (move.saved == false && ResolveTab(move.item) < 0 &&
+        (!OpenSavedPage(browser_, organization_, move.item,
+                        SavedPageOpenMode::kCurrentSpaceOnly) ||
+         ResolveTab(move.item) < 0)) {
+      SetStatus(
+          "This page is open in another window. Close it there, then try "
+          "again.");
+      return false;
+    }
+    if (const int index = ResolveTab(move.item); index >= 0) {
+      if (separate) {
+        const auto split = tabs->GetSplitForTab(index);
+        if (split)
+          tabs->RemoveSplit(*split);
+      }
+      if (tabs->GetTabAtIndex(index)->IsPinned())
+        tabs->SetTabPinned(index, false);
+    }
+    organization_ = std::move(proposed);
+    if (native_favorite) {
+      // Native pinning has its own state owner; do not advertise a partial
+      // Undo.
+      organization_undo_.Clear();
+      Persist();
+    } else {
+      CommitOrganizationEdit(before);
+    }
+    QueueRefresh();
+    return true;
+  }
+  void ClearMissingFavicons() {
+    for (auto it = dormant_favicons_.begin(); it != dormant_favicons_.end();) {
+      if (it->second.IsEmpty())
+        it = dormant_favicons_.erase(it);
+      else
+        ++it;
+    }
+  }
+  void OnDormantFavicon(const std::string& url,
+                       const favicon_base::FaviconImageResult& result) {
+    requested_favicons_.erase(url);
+    dormant_favicons_[url] = result.image;
+    if (!result.image.IsEmpty())
+      QueueRefresh();
+  }
+  ui::ImageModel DormantFavicon(const Node& node, int size) {
+    auto fallback = ui::ImageModel::FromVectorIcon(
+        vector_icons::kGlobeIcon, palette_.muted, size);
+    const GURL url(node.saved_url);
+    if (!url.is_valid())
+      return fallback;
+    const std::string key = url.spec();
+    if (const auto it = dormant_favicons_.find(key);
+        it != dormant_favicons_.end()) {
+      return it->second.IsEmpty() ? fallback
+                                  : ui::ImageModel::FromImage(it->second);
+    }
+    if (requested_favicons_.insert(key).second) {
+      auto* service = FaviconServiceFactory::GetForProfile(
+          browser_->GetProfile(), ServiceAccessType::EXPLICIT_ACCESS);
+      if (service) {
+        service->GetFaviconImageForPageURL(
+            url,
+            base::BindOnce(&Sidebar::OnDormantFavicon,
+                           weak_factory_.GetWeakPtr(), key),
+            &favicon_tracker_);
+      } else {
+        requested_favicons_.erase(key);
+      }
+    }
+    return fallback;
+  }
+  std::unique_ptr<OrganizationRow> MakeNodeRow(const std::string& id,
+                                                int depth,
+                                                bool split_segment = false) {
+    const auto* node = organization_.Find(id);
+    const bool folder = node->kind == Node::Kind::kFolder;
+    const int index = folder ? -1 : ResolveTab(id);
+    ui::ImageModel icon = ui::ImageModel::FromVectorIcon(
+        folder ? (node->collapsed ? vector_icons::kFolderFlippableIcon
+                                  : vector_icons::kFolderOpenIcon)
+               : vector_icons::kGlobeIcon,
+        palette_.muted, 16);
+    if (!folder && index >= 0) {
+      auto data = tabs::TabData::FromTabInterface(
+          browser_->GetTabStripModel()->GetTabAtIndex(index));
+      const GURL visible_url = browser_->GetTabStripModel()
+                                   ->GetWebContentsAt(index)
+                                   ->GetVisibleURL();
+      const bool built_in_new_tab = visible_url.SchemeIs("chrome") &&
+                                    (visible_url.host() == "newtab" ||
+                                     visible_url.host() == "new-tab-page");
+      // Keep a neutral tab glyph for our start page. Real sites and
+      // extension-provided new-tab pages retain their own favicons.
+      if (!built_in_new_tab && !data.favicon.IsEmpty())
+        icon = data.favicon;
+    } else if (!folder && !node->saved_url.empty()) {
+      icon = DormantFavicon(*node, 16);
+    }
+    const bool selected = !folder && id == active_id_ &&
+                          (split_segment || !github_->RepresentsTab(index));
+    auto row = std::make_unique<OrganizationRow>(
+        Title(*node), icon, depth, folder, selected, node->collapsed, palette_,
+        OrganizationRowActions{
+            .activate = base::BindRepeating(&Sidebar::Activate,
+                                            weak_factory_.GetWeakPtr(), id),
+            .close = index >= 0
+                         ? base::BindRepeating(&Sidebar::CloseTab,
+                                               weak_factory_.GetWeakPtr(), id)
+                         : base::RepeatingClosure(),
+            .begin_rename = base::BindRepeating(&Sidebar::BeginNodeRename,
+                                                weak_factory_.GetWeakPtr(), id),
+            .commit_rename = base::BindRepeating(
+                [](base::WeakPtr<Sidebar> self, std::string id,
+                   std::u16string text) {
+                  return self && self->CommitNodeRename(id, std::move(text));
+                },
+                weak_factory_.GetWeakPtr(), id),
+            .cancel_rename = base::BindRepeating(&Sidebar::CancelNodeRename,
+                                                 weak_factory_.GetWeakPtr()),
+            .key = base::BindRepeating(
+                [](base::WeakPtr<Sidebar> self, std::string id,
+                   const ui::KeyEvent& event) {
+                  return self && self->RowKey(id, event);
+                },
+                weak_factory_.GetWeakPtr(), id),
+            .drag_done = base::BindRepeating(&Sidebar::FinishDrag,
+                                             weak_factory_.GetWeakPtr()),
+            .context = this,
+            .drag = this},
+        split_segment ? OrganizationRow::Presentation::kSplitSegment
+                      : OrganizationRow::Presentation::kNormal);
+    return row;
+  }
+  void AddNodeRow(const std::string& id,
+                  int depth,
+                  views::View* target,
+                  bool split_segment = false) {
+    auto row = MakeNodeRow(id, depth, split_segment);
+    context_views_[row->button()] = id;
+    node_rows_[id] = target->AddChildView(std::move(row));
+    visible_ids_.push_back(id);
+  }
+  void AddChildren(const std::string& parent,
+                   int depth,
+                   views::View* target,
+                   std::optional<bool> root_saved) {
+    for (const auto& id : organization_.Children(parent)) {
+      const auto* node = organization_.Find(id);
+      const bool folder = node->kind == Node::Kind::kFolder;
+      const int index = folder ? -1 : ResolveTab(id);
+      const bool favorite = node->favorite ||
+          (index >= 0 &&
+           browser_->GetTabStripModel()->GetTabAtIndex(index)->IsPinned());
+      if (parent.empty() && root_saved &&
+          (folder || node->saved || favorite) != *root_saved)
+        continue;
+      if (!folder && index < 0 && (!node->saved || node->saved_url.empty()))
+        continue;  // Unsaved closed metadata remains for Chromium restore.
+      if (!folder && std::ranges::find(pin_ids_, id) != pin_ids_.end())
+        continue;
+      if (!folder && node_rows_.contains(id))
+        continue;  // Already shown as the other half of a native split pair.
+      const auto members =
+          folder ? std::vector<std::string>() : SplitTabIds(browser_, index);
+      if (members.size() == 2 && organization_.Find(members[0]) &&
+          organization_.Find(members[1])) {
+        // One presentation row, two original tab IDs. Neither saved location,
+        // ordering nor collapse state changes when joining/separating panes.
+        auto wrapper = std::make_unique<views::View>();
+        wrapper->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal,
+            gfx::Insets::TLBR(0, depth * 18, 0, 0)));
+        auto pair = std::make_unique<views::View>();
+        pair->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
+        pair->GetViewAccessibility().SetName(u"Split tabs");
+        pair->SetBackground(
+            views::CreateRoundedRectBackground(palette_.selected, 11));
+        auto* layout =
+            pair->SetLayoutManager(std::make_unique<views::BoxLayout>(
+                views::BoxLayout::Orientation::kHorizontal, gfx::Insets(4), 4));
+        for (const auto& member : members) {
+          AddNodeRow(member, 0, pair.get(), true);
+          layout->SetFlexForView(node_rows_.at(member), 1);
+        }
+        auto* group = wrapper->AddChildView(std::move(pair));
+        static_cast<views::BoxLayout*>(wrapper->GetLayoutManager())
+            ->SetFlexForView(group, 1);
+        target->AddChildView(std::move(wrapper));
+        continue;
+      }
+      const bool represented =
+          !folder && index >= 0 && github_->RepresentsTab(index);
+      // An untouched root tab is already available through the live result.
+      // Keep deliberate folder placements, aliases and split pairs available.
+      if (represented && parent.empty() && node->title.empty())
+        continue;
+      AddNodeRow(id, depth, target);
+      if (folder && !node->collapsed)
+        AddChildren(id, depth + 1, target, std::nullopt);
+    }
+  }
+  void SelectSpace(std::string id) {
+    CloseEditor();
+    // Defer native menu loops and keep only durable IDs across presentation.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<Sidebar> self, std::string target) {
+                         if (!self)
+                           return;
+                         WorkspaceController::Get().Select(target);
+                         if (self)
+                           self->QueueRefresh();
+                       },
+                       weak_factory_.GetWeakPtr(), std::move(id)));
+  }
+  void RefreshUpdate() {
+    restart_->SetVisible(updates::Ready());
+    restart_->SetEnabledTextColors(palette_.ink);
+    restart_->SetBackground(
+        views::CreateRoundedRectBackground(palette_.selected, 8));
+  }
+  void RefreshDock(const Space& current) {
+    // Only the Space shortcuts change. New space stays at the trailing edge.
+    while (dock_->children().size() > 1) {
+      dock_->RemoveChildViewT(dock_->children().front());
+    }
+    auto spaces = WorkspaceController::Get().Spaces();
+    // The current provisional window is displayed without writing its catalog.
+    if (std::ranges::none_of(
+            spaces, [&](const Space& s) { return s.id == current.id; }))
+      spaces.push_back(current);
+    const size_t shown = std::min(spaces.size(), size_t{5});
+    for (size_t i = 0; i < shown; ++i) {
+      const auto& space = spaces[i];
+      auto button = MakeButton(
+          u"", base::BindRepeating(&Sidebar::SelectSpace,
+                                   base::Unretained(this), space.id));
+      button->SetImageModel(
+          views::Button::STATE_NORMAL,
+          ui::ImageModel::FromVectorIcon(
+              SpaceVectorIcon(space),
+              space.id == current.id ? palette_.accent : palette_.muted, 18));
+      button->SetMinSize(gfx::Size(34, 34));
+      button->SetMaxSize(gfx::Size(34, 34));
+      button->SetTooltipText(base::UTF8ToUTF16(space.name) + u" · " +
+                             ArcSpaceAccelerator(i).GetShortcutText());
+      button->GetViewAccessibility().SetName(base::UTF8ToUTF16(space.name));
+      button->GetViewAccessibility().SetIsSelected(space.id == current.id);
+      if (space.id == current.id) {
+        button->set_context_menu_controller(this);
+        button->SetBackground(
+            views::CreateRoundedRectBackground(palette_.selected, 8));
+      }
+      dock_->AddChildViewAt(std::move(button), i);
+    }
+    manage_spaces_->SetEnabledTextColors(palette_.muted);
+  }
+  void Refresh() {
+    queued_ = false;
+    if (!editing_node_.empty() || drag_hold_)
+      return;
+    palette_ =
+        Palette(browser_, GetWidget() &&
+                              GetNativeTheme()->preferred_color_scheme() ==
+                                  ui::NativeTheme::PreferredColorScheme::kDark);
+    SetBackground(views::CreateSolidBackground(palette_.surface));
+    scroll_->SetBackgroundColor(palette_.surface);
+    UpdateWelcome();
+    saved_rows_->SetBackground(views::CreateSolidBackground(palette_.surface));
+    temporary_rows_->SetBackground(
+        views::CreateSolidBackground(palette_.surface));
+    temporary_rule_->SetBackground(
+        views::CreateSolidBackground(palette_.hover));
+    for (auto* label : {saved_heading_.get(), empty_saved_.get(),
+                        temporary_heading_.get()}) {
+      label->SetEnabledColor(palette_.muted);
+      label->SetBackgroundColor(palette_.surface);
+    }
+    auto space = WorkspaceController::Get().SpaceForBrowser(browser_);
+    heading_->SetText(base::UTF8ToUTF16(space.name));
+    heading_icon_->SetImage(ui::ImageModel::FromVectorIcon(
+        SpaceVectorIcon(space), palette_.accent, 20));
+    heading_->SetEnabledColor(palette_.ink);
+    heading_->SetBackgroundColor(palette_.surface);
+    const auto accounts = WorkspaceController::Get().AccountName(browser_);
+    const auto account_note = base::UTF8ToUTF16(
+        space.name == accounts ? accounts + " profile"
+                               : "Uses " + accounts + " accounts");
+    heading_->SetTooltipText(account_note);
+    account_label_->SetText(account_note);
+    account_label_->SetVisible(true);
+    account_label_->SetEnabledColor(palette_.muted);
+    account_label_->SetBackgroundColor(palette_.surface);
+    for (auto* button :
+         {new_tab_.get(), new_folder_.get(), space_options_.get(),
+          clear_temporary_.get(), undo_organization_.get()})
+      button->SetEnabledTextColors(palette_.muted);
+    clear_temporary_->SetText(temporary_clear_->can_undo() ? u"Undo" : u"Clear");
+    clear_temporary_->SetTooltipText(
+        temporary_clear_->can_undo()
+            ? u"Undo clear of Temporary tabs · ⇧⌘K"
+            : u"Clear eligible Temporary tabs · ⇧⌘K (Undo for 20 seconds)");
+    clear_temporary_->GetViewAccessibility().SetName(
+        temporary_clear_->can_undo() ? u"Undo clear of Temporary tabs"
+                                     : u"Clear Temporary tabs");
+    new_folder_->SetImageModel(
+        views::Button::STATE_NORMAL,
+        ui::ImageModel::FromVectorIcon(kAddIcon, palette_.muted, 16));
+    editor_->SetPalette(palette_);
+    status_->SetEnabledColor(palette_.ink);
+    status_->SetBackgroundColor(palette_.surface);
+    const auto id = SpaceIdentity::GetId(browser_);
+    if (space_id_ != id) {
+      space_id_ = id;
+      organization_undo_.Clear();
+      std::string error;
+      writable_ = ReadOrganization(browser_->GetProfile()->GetPrefs(), id,
+                                   &organization_, &error);
+      SetStatus(error);
+    }
+    undo_organization_->SetVisible(writable_ &&
+                                   organization_undo_.CanUndo(organization_));
+    undo_organization_->SetEnabled(editing_node_.empty() && !drag_hold_ &&
+                                   !editor_->GetVisible() &&
+                                   CanChangeTabLayout(browser_));
+    github_->SetSpace(id, palette_);
+    RefreshDock(space);
+    RefreshUpdate();
+    if (!writable_)
+      return;
+    std::string focused;
+    for (const auto& [node_id, row] : node_rows_)
+      if (row->ContainsFocus())
+        focused = node_id;
+    const int scroll_y = scroll_->GetVisibleRect().y();
+    context_views_.clear();
+    node_rows_.clear();
+    visible_ids_.clear();
+    pin_ids_.clear();
+    saved_rows_->RemoveAllChildViews();
+    temporary_rows_->RemoveAllChildViews();
+    pins_->RemoveAllChildViews();
+    auto* tabs = browser_->GetTabStripModel();
+    active_id_ = tabs->GetActiveWebContents()
+                     ? TabIdentity::GetId(tabs->GetActiveWebContents())
+                     : "";
+    std::string error;
+    for (int i = 0; i < tabs->count(); ++i) {
+      auto* tab = tabs->GetTabAtIndex(i);
+      const auto tab_id = TabIdentity::GetId(tabs->GetWebContentsAt(i));
+      organization_.AdoptTab(tab_id, &error);
+      if (tab->IsPinned() && organization_.Find(tab_id) &&
+          !organization_.Find(tab_id)->favorite)
+        organization_.SetFavorite(tab_id, true, &error);
+    }
+    for (const auto& node : organization_.snapshot()) {
+      if (!node.favorite || pin_ids_.size() >= 4 ||
+          (ResolveTab(node.id) < 0 && node.saved_url.empty()))
+        continue;
+      pin_ids_.push_back(node.id);
+      ui::ImageModel icon = ui::ImageModel::FromVectorIcon(
+          vector_icons::kGlobeIcon, palette_.muted, 20);
+      if (const int index = ResolveTab(node.id); index >= 0) {
+        auto data = tabs::TabData::FromTabInterface(tabs->GetTabAtIndex(index));
+        if (!data.favicon.IsEmpty())
+          icon = data.favicon;
+      } else {
+        icon = DormantFavicon(node, 20);
+      }
+      auto pin = MakeButton(
+          u"", base::BindRepeating(&Sidebar::Activate, base::Unretained(this),
+                                   node.id));
+      pin->SetImageModel(views::Button::STATE_NORMAL, icon);
+      pin->SetMinSize(gfx::Size(57, 48));
+      pin->SetMaxSize(gfx::Size(57, 48));
+      auto title = Title(node);
+      pin->SetTooltipText(title);
+      pin->GetViewAccessibility().SetName(title);
+      pin->GetViewAccessibility().SetIsSelected(node.id == active_id_);
+      pin->SetBackground(views::CreateRoundedRectBackground(
+          node.id == active_id_ ? palette_.selected : palette_.hover, 12));
+      pin->set_context_menu_controller(this);
+      context_views_[pin.get()] = node.id;
+      pins_->AddChildView(std::move(pin));
+    }
+    pins_->SetVisible(!pin_ids_.empty());
+    AddChildren("", 0, saved_rows_, true);
+    AddChildren("", 0, temporary_rows_, false);
+    const auto shortcut_items = SidebarItemIds();
+    for (size_t i = 0; i < shortcut_items.size(); ++i) {
+      if (i >= 8 && i + 1 != shortcut_items.size())
+        continue;
+      const auto& tab_id = shortcut_items[i];
+      std::u16string suffix;
+      if (i < 8)
+        suffix += u" · " + SidebarItemAccelerator(i).GetShortcutText();
+      if (i + 1 == shortcut_items.size())
+        suffix += u" · " + LastSidebarItemAccelerator().GetShortcutText();
+      const auto pin = std::ranges::find(pin_ids_, tab_id);
+      if (pin != pin_ids_.end()) {
+        pins_->children()[pin - pin_ids_.begin()]->SetTooltipText(
+            Title(*organization_.Find(tab_id)) + suffix);
+      } else {
+        auto members = SplitTabIds(browser_, ResolveTab(tab_id));
+        if (members.empty())
+          members.push_back(tab_id);
+        for (size_t pane = 0; pane < members.size(); ++pane) {
+          if (auto row = node_rows_.find(members[pane]);
+              row != node_rows_.end()) {
+            auto hint = suffix;
+            if (members.size() == 2)
+              hint += u" · " + SplitPaneAccelerator(pane).GetShortcutText();
+            row->second->button()->SetTooltipText(
+                Title(*organization_.Find(members[pane])) + hint);
+          }
+        }
+      }
+    }
+    empty_saved_->SetVisible(!github_->GetVisible() &&
+                             saved_rows_->children().empty());
+    if (!focused.empty() && node_rows_.contains(focused))
+      node_rows_.at(focused)->button()->RequestFocus();
+    scroll_->ScrollToPosition(scroll_->vertical_scroll_bar(), scroll_y);
+    Persist();
+    const auto& controller_error = WorkspaceController::Get().error();
+    if (!controller_error.empty())
+      SetStatus(controller_error);
+  }
+  void NewTab() {
+    content::OpenURLParams params(GURL("chrome://newtab/"), content::Referrer(),
+                                  WindowOpenDisposition::kNewForegroundTab,
+                                  ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
+    browser_->OpenURL(params, {});
+  }
+  void HandleNativeTabShortcut(TabShortcutAction action) {
+    if (!CanHandleAccelerators())
+      return;
+    switch (action) {
+      case TabShortcutAction::kCommandBar:
+        ShowCommandBar();
+        return;
+      case TabShortcutAction::kToggleSidebar:
+        ToggleSidebar();
+        return;
+      case TabShortcutAction::kAddSplit:
+        AddSplitView(browser_);
+        return;
+    }
+  }
+  void ShowCommandBar() {
+    if (command_bar_) {
+      command_bar_->FocusQuery();
+      return;
+    }
+    recent_tabs_->RecordActiveTab();
+    command_bar_ =
+        CommandBar::Show(browser_,
+                         base::BindRepeating(&Sidebar::RunCommandBarAction,
+                                             weak_factory_.GetWeakPtr()),
+                         recent_tabs_->recent_ids());
+  }
+  void RunSavedPageCommand(std::string id, SavedPageMenuCommand command) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<Sidebar> self, std::string id,
+                          SavedPageMenuCommand command) {
+                         if (!self || !self->writable_)
+                           return;
+                         if (command == kResetSavedPage)
+                           ResetSavedPage(self->browser_, self->organization_,
+                                          id);
+                         else {
+                           const auto before = self->BeginOrganizationEdit();
+                           if (ReplaceSavedPage(self->browser_,
+                                                &self->organization_, id))
+                             self->CommitOrganizationEdit(before);
+                         }
+                         self->QueueRefresh();
+                       },
+                       weak_factory_.GetWeakPtr(), std::move(id), command));
+  }
+  void RunCommandBarAction(CommandBarAction action) {
+    if (!CanHandleAccelerators() || !CanRunCommandBarAction(browser_, action))
+      return;
+    switch (action) {
+      case CommandBarAction::kNewTab:
+        NewTab();
+        return;
+      case CommandBarAction::kPinTab:
+        PinActiveTab();
+        return;
+      case CommandBarAction::kUnpinTab:
+        PinActiveTab(true);
+        return;
+      case CommandBarAction::kResetPin:
+      case CommandBarAction::kReplacePin:
+        if (auto* contents =
+                browser_->GetTabStripModel()->GetActiveWebContents())
+          RunSavedPageCommand(TabIdentity::ExistingId(contents),
+                              action == CommandBarAction::kResetPin
+                                  ? kResetSavedPage
+                                  : kReplaceSavedPage);
+        return;
+      case CommandBarAction::kNewFolder:
+        NewFolder(false);
+        return;
+      case CommandBarAction::kImportBrowser:
+        ExecuteCommand(kImportBrowser, 0);
+        return;
+      case CommandBarAction::kNewSpace:
+        OpenSpaceEditor(true);
+        return;
+      case CommandBarAction::kModelAccess:
+        chrome::ShowSettingsSubPage(browser_, "modelAccess");
+        return;
+      case CommandBarAction::kOneTimeModelConnection:
+        ShowOneTimeModelBridge(browser_);
+        return;
+      case CommandBarAction::kAddSplit:
+      case CommandBarAction::kRemoveSplit:
+        QueueSplitViewChange(browser_, action == CommandBarAction::kAddSplit
+                                           ? SplitViewChange::kAddPane
+                                           : SplitViewChange::kSeparate);
+        return;
+    }
+  }
+  void PinActiveTab(bool toggle = false) {
+    if (!writable_ || drag_hold_)
+      return;
+    auto* tabs = browser_->GetTabStripModel();
+    auto* contents = tabs->GetActiveWebContents();
+    if (!contents || tabs->active_index() < 0 ||
+        tabs->GetActiveTab()->IsPinned())
+      return;
+    const auto id = TabIdentity::GetId(contents);
+    std::string error;
+    if (!organization_.AdoptTab(id, &error)) {
+      SetStatus(error);
+      return;
+    }
+    const auto before = BeginOrganizationEdit();
+    const auto* node = organization_.Find(id);
+    if (!node)
+      return;
+    if (node->saved) {
+      if (!toggle)
+        return;
+      auto proposed = organization_;
+      if ((!node->parent.empty() && !proposed.Move(id, "", "", &error)) ||
+          !proposed.SetSaved(id, false, &error)) {
+        SetStatus(error);
+        return;
+      }
+      organization_ = std::move(proposed);
+      CommitOrganizationEdit(before);
+      QueueRefresh();
+      return;
+    }
+    if (organization_.SetSaved(id, true, &error)) {
+      CommitOrganizationEdit(before);
+      QueueRefresh();
+    } else {
+      SetStatus(error);
+    }
+  }
+  void NewFolder(bool in_context) {
+    if (!writable_ || editor_->GetVisible() || !editing_node_.empty() ||
+        drag_hold_)
+      return;
+    std::string parent;
+    if (in_context) {
+      if (const auto* node = organization_.Find(context_id_))
+        parent = node->kind == Node::Kind::kFolder ? node->id : node->parent;
+    }
+    std::string name = "New folder";
+    for (int number = 2;; ++number) {
+      bool used = false;
+      for (const auto& child_id : organization_.Children(parent)) {
+        const auto* sibling = organization_.Find(child_id);
+        if (sibling && sibling->kind == Node::Kind::kFolder &&
+            sibling->title == name) {
+          used = true;
+          break;
+        }
+      }
+      if (!used)
+        break;
+      name = "New folder " + std::to_string(number);
+    }
+    const auto id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+    const auto before = BeginOrganizationEdit();
+    std::string error;
+    if (!organization_.AddFolder(id, parent, name, &error))
+      return;
+    if (!parent.empty())
+      organization_.SetCollapsed(parent, false, &error);
+    CommitOrganizationEdit(before);
+    Refresh();
+    BeginNodeRename(id);
+  }
+  void OpenSpaceEditor(bool creating) {
+    if (drag_hold_)
+      return;
+    if (!editing_node_.empty())
+      CancelNodeRename();
+    undo_organization_->SetEnabled(false);
+    editing_id_.clear();
+    editor_->SetPalette(palette_);
+    editor_->Open(
+        creating ? SidebarEditor::Purpose::kNewSpace
+                 : SidebarEditor::Purpose::kRenameSpace,
+        creating ? u"" : heading_->GetText(),
+        base::UTF8ToUTF16(WorkspaceController::Get().AccountName(browser_)));
+  }
+  void CloseEditor() {
+    editing_id_.clear();
+    editor_->SetVisible(false);
+    QueueRefresh();
+  }
+  bool AcceptEditor(SidebarEditor::Purpose purpose,
+                    std::u16string text,
+                    bool share) {
+    auto name = base::UTF16ToUTF8(text);
+    base::TrimWhitespaceASCII(name, base::TRIM_ALL, &name);
+    if (purpose == SidebarEditor::Purpose::kRenamePinnedTab) {
+      if (!writable_)
+        return false;
+      const auto before = BeginOrganizationEdit();
+      std::string error;
+      if (!organization_.Rename(editing_id_, name, &error)) {
+        editor_->SetError(base::UTF8ToUTF16(error));
+        return false;
+      }
+      CommitOrganizationEdit(before);
+    } else {
+      if (!IsValidSpaceName(name)) {
+        editor_->SetError(u"Enter a short space name without line breaks.");
+        return false;
+      }
+      if (purpose == SidebarEditor::Purpose::kNewSpace) {
+        base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+            FROM_HERE,
+            base::BindOnce(
+                [](base::WeakPtr<Sidebar> self, std::string name, bool share) {
+                  if (!self)
+                    return;
+                  WorkspaceController::Get().Create(self->browser_,
+                                                    std::move(name), !share);
+                  if (self)
+                    self->QueueRefresh();
+                },
+                weak_factory_.GetWeakPtr(), name, share));
+      } else {
+        WorkspaceController::Get().Rename(browser_, name);
+      }
+    }
+    CloseEditor();
+    return true;
+  }
+  void SpaceMenu(views::View* anchor, bool include_catalog) {
+    const auto current = WorkspaceController::Get().SpaceForBrowser(browser_);
+    BeginMenu();
+    if (include_catalog) {
+      menu_spaces_ = WorkspaceController::Get().Spaces();
+      for (size_t i = 0; i < menu_spaces_.size() && i < 1000; ++i)
+        menu_->AddItem(1000 + i, base::UTF8ToUTF16(menu_spaces_[i].name));
+      menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+      menu_->AddItem(10, u"New space…");
+    }
+    menu_->AddItem(12, u"Rename this space");
+    theme_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (size_t i = 0; i < std::size(kThemeKeys); ++i)
+      theme_menu_->AddItem(
+          3000 + static_cast<int>(i),
+          (current.theme == kThemeKeys.at(i) ? u"✓ " : u"") +
+              std::u16string(kThemeNames.at(i)));
+    menu_->AddSubMenu(15, u"Space color", theme_menu_.get());
+    icon_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (size_t i = 0; i < std::size(kIconKeys); ++i)
+      icon_menu_->AddItem(
+          3100 + static_cast<int>(i),
+          (current.icon == kIconKeys.at(i) ? u"✓ " : u"") +
+              std::u16string(kIconNames.at(i)));
+    menu_->AddSubMenu(16, u"Space icon", icon_menu_.get());
+    if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile()))
+      menu_->AddItem(14, folder->Enabled(SpaceIdentity::GetId(browser_))
+                            ? u"Hide GitHub PR folder"
+                            : u"Add GitHub PR folder…");
+    menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_->AddItem(kImportBrowser, u"Import from Chrome or Arc…");
+    menu_->AddItem(13, u"Toggle sidebar");
+    if (updates::Available()) {
+      menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+      menu_->AddItem(kCheckUpdates, updates::Ready() ? u"Restart to update"
+                                                    : u"Check for updates…");
+      menu_->AddItem(kAutomaticUpdates, updates::Automatic()
+                                            ? u"Turn off automatic updates"
+                                            : u"Turn on automatic updates");
+    }
+    RunMenu(anchor->GetBoundsInScreen(), ui::mojom::MenuSourceType::kMouse);
+  }
+  void ShowContextMenuForViewImpl(views::View* view,
+                                  const gfx::Point& point,
+                                  ui::mojom::MenuSourceType source) override {
+    if (view->parent() == dock_) {
+      SpaceMenu(view, true);
+      return;
+    }
+    auto found = context_views_.find(view);
+    if (found == context_views_.end())
+      return;
+    context_id_ = found->second;
+    const auto* node = organization_.Find(context_id_);
+    if (!node)
+      return;
+    BeginMenu();
+    menu_->AddItem(20, u"New folder");
+    menu_->AddItem(21, u"Rename");
+    menu_->AddItem(26, u"Move up");
+    menu_->AddItem(27, u"Move down");
+    menu_->AddItem(25, u"Move to top level");
+    if (node->kind == Node::Kind::kFolder)
+      menu_->AddItem(22, u"Remove folder, keep contents");
+    else {
+      const bool live = ResolveTab(context_id_) >= 0;
+      if (node->parent.empty() && live)
+        menu_->AddItem(31, node->saved ? u"Move to Temporary" : u"Pin tab");
+      if (node->saved) {
+        menu_->AddItem(kRemoveSavedPage, u"Remove pin");
+        if (!node->saved_url.empty())
+          menu_->AddItem(kResetSavedPage, u"Reset to pinned URL");
+        if (live)
+          menu_->AddItem(kReplaceSavedPage,
+                         u"Replace pinned URL with current page");
+      }
+      const int index = ResolveTab(context_id_);
+      if (index >= 0 || node->favorite)
+        menu_->AddItem(
+            24,
+            node->favorite ||
+                    (index >= 0 && browser_->GetTabStripModel()
+                                       ->GetTabAtIndex(index)->IsPinned())
+                ? u"Remove from Favorites"
+                : u"Add to Favorites");
+      if (CanRunSplitAction(browser_, context_id_, SplitAction::kSeparate)) {
+        menu_->AddItem(30, u"Show tabs separately");
+      } else if (live &&
+                 index == browser_->GetTabStripModel()->active_index()) {
+        menu_->AddItem(kSplitWithNewTab, u"Split with new tab");
+      } else if (live) {
+        menu_->AddItem(28, u"Open beside current tab");
+        menu_->AddItem(29, u"Stack with current tab");
+      }
+      if (live)
+        menu_->AddItem(23, u"Close tab");
+    }
+    menu_folders_.clear();
+    for (const auto& folder : organization_.snapshot()) {
+      if (folder.kind != Node::Kind::kFolder || folder.id == context_id_)
+        continue;
+      menu_->AddItem(kMoveToFolderCommand + menu_folders_.size(),
+                     base::UTF8ToUTF16("Move into: " + folder.title));
+      menu_folders_.push_back(folder.id);
+    }
+    RunMenu(gfx::Rect(point, gfx::Size()), source);
+  }
+  void BeginMenu() {
+    // Cocoa keeps a non-owning model reference after closing. Order matters.
+    menu_runner_.reset();
+    menu_.reset();
+    theme_menu_.reset();
+    icon_menu_.reset();
+    menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+  }
+  void RunMenu(const gfx::Rect& anchor, ui::mojom::MenuSourceType source) {
+    menu_runner_ = std::make_unique<views::MenuRunner>(
+        menu_.get(), views::MenuRunner::CONTEXT_MENU);
+    menu_runner_->RunMenuAt(GetWidget(), nullptr, anchor,
+                            views::MenuAnchorPosition::kTopLeft, source);
+  }
+  const raw_ptr<BrowserWindowInterface> browser_;
+  std::unique_ptr<TabShortcutDispatch> recent_tab_dispatch_;
+  std::unique_ptr<RecentTabNavigation> recent_tabs_;
+  std::unique_ptr<TemporaryTabClear> temporary_clear_;
+  base::WeakPtr<CommandBar> command_bar_;
+  raw_ptr<views::ImageView> heading_icon_ = nullptr;
+  raw_ptr<views::Label> heading_ = nullptr;
+  raw_ptr<views::Label> account_label_ = nullptr;
+  raw_ptr<views::LabelButton> space_options_ = nullptr;
+  raw_ptr<SidebarEditor> editor_ = nullptr;
+  raw_ptr<GitHubFolderView> github_ = nullptr;
+  raw_ptr<views::LabelButton> restart_ = nullptr;
+  raw_ptr<views::LabelButton> new_tab_ = nullptr;
+  raw_ptr<views::LabelButton> new_folder_ = nullptr;
+  raw_ptr<views::LabelButton> undo_organization_ = nullptr;
+  raw_ptr<views::LabelButton> manage_spaces_ = nullptr;
+  raw_ptr<views::View> pins_ = nullptr;
+  raw_ptr<views::View> dock_ = nullptr;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> welcome_ = nullptr;
+  raw_ptr<views::Label> welcome_title_ = nullptr;
+  raw_ptr<views::Label> welcome_detail_ = nullptr;
+  std::vector<raw_ptr<views::LabelButton>> welcome_sources_;
+  raw_ptr<views::LabelButton> welcome_skip_ = nullptr;
+  raw_ptr<views::Label> saved_heading_ = nullptr;
+  raw_ptr<views::Label> empty_saved_ = nullptr;
+  raw_ptr<views::Label> temporary_heading_ = nullptr;
+  raw_ptr<views::LabelButton> clear_temporary_ = nullptr;
+  raw_ptr<views::View> temporary_rule_ = nullptr;
+  raw_ptr<views::View> saved_rows_ = nullptr;
+  raw_ptr<views::View> temporary_rows_ = nullptr;
+  raw_ptr<views::Label> status_ = nullptr;
+  base::OneShotTimer status_timeout_;
+  ShellPalette palette_{};
+  OrganizationModel organization_;
+  OrganizationUndo organization_undo_;
+  std::map<std::string, raw_ptr<OrganizationRow>> node_rows_;
+  // Profile-owned history remains the source of truth; this is only a
+  // window-local image cache for dormant saved pages and Favorites.
+  std::map<std::string, gfx::Image> dormant_favicons_;
+  std::set<std::string> requested_favicons_;
+  base::CancelableTaskTracker favicon_tracker_;
+  std::map<raw_ptr<views::View, CtnExperimental>, std::string> context_views_;
+  std::vector<std::string> visible_ids_;
+  std::vector<std::string> pin_ids_;
+  std::string space_id_, active_id_, context_id_, editing_id_, editing_node_;
+  base::ScopedClosureRunner drag_hold_;
+  base::OnceClosure pending_split_;
+  bool writable_ = false, queued_ = false;
+  base::CallbackListSubscription update_changed_;
+  base::CallbackListSubscription workspace_changed_;
+  base::CallbackListSubscription github_changed_;
+  std::vector<Space> menu_spaces_;
+  std::vector<std::string> menu_folders_;
+  std::unique_ptr<ui::SimpleMenuModel> menu_;
+  std::unique_ptr<ui::SimpleMenuModel> theme_menu_;
+  std::unique_ptr<ui::SimpleMenuModel> icon_menu_;
+  std::unique_ptr<views::MenuRunner> menu_runner_;
+  base::WeakPtrFactory<Sidebar> weak_factory_{this};
+};
+}  // namespace
+std::unique_ptr<views::View> CreateSidebar(BrowserWindowInterface* browser) {
+  return std::make_unique<Sidebar>(browser);
+}
+}  // namespace personal

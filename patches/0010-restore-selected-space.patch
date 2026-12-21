@@ -1,0 +1,61 @@
+diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
+index bc75fb51b61f8957ba62458be746bd24a3b9682d..e0753361c778c6c76777c760e86830ad09ec542d 100644
+--- a/chrome/browser/sessions/session_restore.cc
++++ b/chrome/browser/sessions/session_restore.cc
+@@ -811,6 +811,21 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+ 
+     PruneWindows(windows);
+ 
++    // Snapshot the saved choice before showing any restored windows: showing
++    // a window updates this preference, and WebUI readiness may defer Show().
++    if (profile_->IsRegularProfile()) {
++      const auto selected_space =
++          profile_->GetPrefs()->GetString("personal.last_active_space");
++      for (const auto& window : *windows) {
++        const auto id = window->extra_data.find(personal::kSpaceIdKey);
++        if (window->type == sessions::SessionWindow::TYPE_NORMAL &&
++            id != window->extra_data.end() && id->second == selected_space) {
++          active_window_id = window->window_id;
++          break;
++        }
++      }
++    }
++
+     if (windows->empty()) {
+       // Restore was unsuccessful. The cookie/storage systems can also delete
+       // their data, since no session restore will happen at a later point.
+@@ -1249,7 +1264,7 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+       did_show_browser = true;
+     }
+     ShowBrowser(browser, browser->GetTabStripModel()->GetIndexOfWebContents(
+-                             web_contents));
++                             web_contents), is_active_browser);
+   }
+ 
+   void RestoreSplitTabVisualData(
+@@ -1434,7 +1449,8 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+     return browser_window;
+   }
+ 
+-  void ShowBrowser(BrowserWindowInterface* browser, int selected_tab_index) {
++  void ShowBrowser(BrowserWindowInterface* browser, int selected_tab_index,
++                   bool is_active_browser) {
+     CHECK(browser, base::NotFatalUntil::M163);
+     CHECK(browser->GetTabStripModel()->count(), base::NotFatalUntil::M163);
+     browser->GetTabStripModel()->ActivateTabAt(
+@@ -1446,7 +1462,14 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+       return;
+     }
+ 
+-    browser->GetWindow()->Show();
++    if (!is_foreign_session_restore_ && profile_->IsRegularProfile() &&
++        browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
++        !is_active_browser) {
++      // Park background spaces without queuing a deferred activating Show().
++      browser->GetWindow()->ShowInactive();
++    } else {
++      browser->GetWindow()->Show();
++    }
+     BrowserInitState::From(browser)->set_is_session_restore(false);
+   }
+ 

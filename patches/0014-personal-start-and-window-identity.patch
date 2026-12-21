@@ -1,0 +1,126 @@
+diff --git a/chrome/app/chromium_strings.grd b/chrome/app/chromium_strings.grd
+index 1cbf3e728d7482c6474207250892e3a55d6c7c2d..3f4dc93afe8610f80f3b0682566e42d265ebded4 100644
+--- a/chrome/app/chromium_strings.grd
++++ b/chrome/app/chromium_strings.grd
+@@ -294,10 +294,10 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
+         </then>
+         <else>
+           <message name="IDS_PRODUCT_NAME" desc="The Chrome application name" translateable="false">
+-            Chromium
++            Personal Chromium
+           </message>
+           <message name="IDS_SHORT_PRODUCT_NAME" desc="The Chrome application short name." translateable="false">
+-            Chromium
++            Personal Chromium
+           </message>
+         </else>
+       </if>
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 2296732d4565c66b30e4eb7bb351d12641b0f818..2c9e1fc1a78c792a71e92806944422d56bcb8548 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -3775,7 +3775,9 @@ bool BrowserView::CanActivate() const {
+ std::u16string BrowserView::GetWindowTitle() const {
+   std::u16string title =
+       WindowMetadataController::From(browser_.get())
+-          ->GetWindowTitleForCurrentTab(true /* include_app_name */);
++          ->GetWindowTitleForCurrentTab(!personal::UseShell(browser_.get()));
++  if (personal::UseShell(browser_.get()))
++    title = personal::SpaceWindowTitle(browser_.get(), std::move(title));
+ #if BUILDFLAG(IS_MAC)
+   bool any_tab_playing_audio = false;
+   bool any_tab_playing_muted_audio = false;
+@@ -3822,6 +3824,10 @@ std::u16string BrowserView::GetAccessibleWindowTitleForChannelAndProfile(
+                 ->GetWindowTitleForCurrentTab(false /* include_app_name */);
+   }
+ 
++  if (personal::UseShell(browser_.get()) && profile == browser_->GetProfile()) {
++    return personal::SpaceWindowTitle(browser_.get(), std::move(title));
++  }
++
+   // Add the name of the browser, unless this is an app window.
+   if (browser()->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL ||
+       browser()->GetType() == BrowserWindowInterface::Type::TYPE_POPUP) {
+diff --git a/chrome/browser/ui/views/location_bar/BUILD.gn b/chrome/browser/ui/views/location_bar/BUILD.gn
+index b58241b75d0839bfab0545981854cf42d815b9e6..bad5b07472131747bbdc278a3fbce1954ff357df 100644
+--- a/chrome/browser/ui/views/location_bar/BUILD.gn
++++ b/chrome/browser/ui/views/location_bar/BUILD.gn
+@@ -192,6 +192,7 @@ source_set("impl") {
+       "//extensions/browser",
+       "//extensions/common",
+       "//extensions/common:extension_features",
++      "//personal:shell_style",
+       "//third_party/blink/public:buildflags",
+       "//third_party/blink/public/common",
+       "//ui/accessibility",
+diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+index a6921243f52866a61e1a2a66009f26ecb7bb8a95..861e264d2683b2efccd50e355f20afe43702d16d 100644
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -124,6 +124,7 @@
+ #include "content/public/browser/render_widget_host_view.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_contents_observer.h"
++#include "personal/shell_style.h"
+ #include "services/device/public/cpp/device_features.h"
+ #include "third_party/metrics_proto/omnibox_event.pb.h"
+ #include "third_party/skia/include/core/SkColor.h"
+@@ -1524,6 +1525,17 @@ void LocationBarView::RefreshBackground() {
+   SkColor hovered =
+       color_provider->GetColor(kColorLocationBarBackgroundHovered);
+ 
++  const bool compact_background =
++      personal::UseShell(browser_) && browser_->GetWindow() &&
++      !browser_->GetWindow()->IsFullscreen() && !is_popup_mode_ &&
++      !high_contrast && !is_caret_visible && !input_in_progress;
++  if (compact_background) {
++    const auto palette = personal::Palette(
++        browser_, GetNativeTheme()->preferred_color_scheme() ==
++                      ui::NativeTheme::PreferredColorScheme::kDark);
++    normal = palette.hover;
++    hovered = palette.selected;
++  }
+   background_color_ = gfx::Tween::ColorValueBetween(opacity, normal, hovered);
+   if (is_caret_visible) {
+     // Match the background color to the popup if the Omnibox is visibly
+@@ -1555,6 +1567,8 @@ void LocationBarView::RefreshBackground() {
+ 
+   if (is_popup_mode_) {
+     SetBackground(views::CreateSolidBackground(background_color_));
++  } else if (compact_background) {
++    SetBackground(views::CreateRoundedRectBackground(background_color_, 9));
+   } else {
+     SetBackground(CreateRoundRectBackground(
+         background_color_, border_color, size(),
+diff --git a/chrome/browser/ui/webui/new_tab_page/BUILD.gn b/chrome/browser/ui/webui/new_tab_page/BUILD.gn
+index 6e655a95b43ca4732eb6cbfd5fbd6710e3121c24..96e546651ed9acd7666f30e7aeb4f88b634e48bb 100644
+--- a/chrome/browser/ui/webui/new_tab_page/BUILD.gn
++++ b/chrome/browser/ui/webui/new_tab_page/BUILD.gn
+@@ -160,6 +160,7 @@ source_set("core") {
+     "//components/sync",
+     "//content/public/common",
+     "//net",
++    "//personal:start_page",
+     "//services/network/public/cpp",
+     "//services/network/public/mojom",
+     "//skia",
+diff --git a/chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.cc b/chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.cc
+index 5671a3f1aa459e9e456484915cf5d2be2bdddf07..dee5aa56588785560eb39b1ce063588354b43b90 100644
+--- a/chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.cc
++++ b/chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.cc
+@@ -48,6 +48,7 @@
+ #include "content/public/browser/web_ui.h"
+ #include "content/public/browser/web_ui_data_source.h"
+ #include "content/public/common/url_constants.h"
++#include "personal/start_page.h"
+ #include "services/network/public/mojom/content_security_policy.mojom.h"
+ #include "ui/base/resource/resource_bundle.h"
+ #include "ui/webui/tracked_element/tracked_element_handler_document_singleton.h"
+@@ -139,6 +140,7 @@ content::WebUIDataSource* CreateAndAddNewTabPageUiHtmlSource(
+       base::StrCat(
+           {webui::kDefaultTrustedTypesPolicies, " composebox-input;"}));
+ 
++  personal::ConfigureStartPage(profile, source);
+   return source;
+ }
+ 

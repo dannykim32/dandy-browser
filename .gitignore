@@ -1,0 +1,6 @@
+.DS_Store
+.chromium/
+.tools/
+__pycache__/
+*.pyc
+.build/

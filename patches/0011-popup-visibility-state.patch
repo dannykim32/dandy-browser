@@ -1,0 +1,161 @@
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc
+index e2406ab8041f4898535df2bd2528798efcb26fdd..bd38fd91b24cecdaeb343f42aaf68fe00bdefa80 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.cc
+@@ -40,6 +40,7 @@ OmniboxPopupViewWebUI::OmniboxPopupViewWebUI(
+ }
+ 
+ OmniboxPopupViewWebUI::~OmniboxPopupViewWebUI() {
++  widget_observation_.Reset();
+   controller()->edit_model()->set_popup_view(nullptr);
+ }
+ 
+@@ -75,6 +76,9 @@ void OmniboxPopupViewWebUI::UpdatePopupAppearance() {
+       has_results_or_chips && !omnibox_view_->IsImeShowingPopup();
+ 
+   if (!should_be_visible) {
++    // This close already updates the state below. Do not re-enter it through
++    // the widget visibility notification.
++    widget_observation_.Reset();
+     popup_host_->Hide();
+     // Update the popup state manager that the classic popup is closing.
+     // Do this AFTER widget operations. LocationBarView is subscribed to state
+@@ -91,6 +95,11 @@ void OmniboxPopupViewWebUI::UpdatePopupAppearance() {
+     const bool was_visible = IsOpen();
+ 
+     popup_host_->Show();
++    if (auto* widget = popup_host_->GetPopupWidget();
++        widget && !widget_observation_.IsObservingSource(widget)) {
++      widget_observation_.Reset();
++      widget_observation_.Observe(widget);
++    }
+     if (!was_visible) {
+       // Set the request time to now when the popup is first shown. This ensures
+       // that latency is measured from the user interaction to show, even if the
+@@ -122,6 +131,25 @@ void OmniboxPopupViewWebUI::UpdatePopupAppearance() {
+   }
+ }
+ 
++void OmniboxPopupViewWebUI::OnWidgetVisibilityChanged(views::Widget* widget,
++                                                     bool visible) {
++  // Native window management can hide the popup without destroying it or
++  // blurring the parent omnibox. Reflect that close before the next edit can
++  // synchronously validate the popup state.
++  if (!visible && controller()->popup_state_manager()->popup_state() ==
++                      OmniboxPopupState::kClassic) {
++    controller()->popup_state_manager()->SetPopupState(OmniboxPopupState::kNone);
++    // The state callback may re-evaluate existing results while native
++    // visibility is changing. Clear results and pending provider callbacks too,
++    // matching an ordinary popup dismissal without changing the edit text.
++    controller()->StopAutocomplete(/*clear_result=*/true);
++  }
++}
++
++void OmniboxPopupViewWebUI::OnWidgetDestroying(views::Widget* widget) {
++  widget_observation_.Reset();
++}
++
+ void OmniboxPopupViewWebUI::OnContentsChanged() {
+   UpdatePopupAppearance();
+ }
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.h b/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.h
+index d645df9772960fd765448e5d51ed5d6199e8dd87..f0606f3547e9ed02ac35a9e91c2ebd7b82998df3 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.h
+@@ -29,7 +29,8 @@ class OmniboxController;
+ class OmniboxView;
+ 
+ class OmniboxPopupViewWebUI : public OmniboxPopupView,
+-                              OmniboxEditModel::Observer {
++                              OmniboxEditModel::Observer,
++                              public views::WidgetObserver {
+  public:
+   OmniboxPopupViewWebUI(OmniboxView* omnibox_view,
+                         OmniboxController* controller,
+@@ -63,6 +64,10 @@ class OmniboxPopupViewWebUI : public OmniboxPopupView,
+   // OmniboxPopupView:
+   bool IsOpen() const override;
+ 
++  // views::WidgetObserver:
++  void OnWidgetVisibilityChanged(views::Widget* widget, bool visible) override;
++  void OnWidgetDestroying(views::Widget* widget) override;
++
+   LocationBar* location_bar() const { return location_bar_; }
+ 
+  protected:
+@@ -84,6 +89,8 @@ class OmniboxPopupViewWebUI : public OmniboxPopupView,
+   // Observe `OmniboxEditModel` for updates that require updating the views.
+   base::ScopedObservation<OmniboxEditModel, OmniboxEditModel::Observer>
+       edit_model_observation_{this};
++  base::ScopedObservation<views::Widget, views::WidgetObserver>
++      widget_observation_{this};
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_VIEWS_OMNIBOX_OMNIBOX_POPUP_VIEW_WEBUI_H_
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_host.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_host.h
+@@ -11,6 +11,10 @@
+ 
+ #include "ui/gfx/range/range.h"
+ 
++namespace views {
++class Widget;
++}  // namespace views
++
+ class OmniboxPopupDeactivationBlocker;
+ class OmniboxPopupWebUIBaseContent;
+ 
+@@ -22,6 +26,10 @@
+ class OmniboxPopupHost {
+  public:
+   virtual ~OmniboxPopupHost() = default;
++
++  // Returns the separate popup widget for native visibility observation.
++  // Hosts embedded in the browser window have no popup widget.
++  virtual views::Widget* GetPopupWidget() const;
+ 
+   // Shows the WebUI.
+   virtual void Show() = 0;
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h
+@@ -213,6 +213,7 @@
+                                          const gfx::Size& prompt_size) override;
+   OmniboxController* GetOmniboxController() override;
+ 
++  views::Widget* GetPopupWidget() const override;
+   views::Widget* GetWidget() const { return widget_.get(); }
+ 
+   void set_widget_for_testing(std::unique_ptr<views::Widget> widget) {
+--- /dev/null
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_host.cc
+@@ -0,0 +1,7 @@
++// Copyright 2026 Personal Chromium Authors. BSD-3-Clause.
++
++#include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
++
++views::Widget* OmniboxPopupHost::GetPopupWidget() const {
++  return nullptr;
++}
+--- a/chrome/browser/ui/views/omnibox/BUILD.gn
++++ b/chrome/browser/ui/views/omnibox/BUILD.gn
+@@ -110,6 +110,7 @@
+     "omnibox_popup_closer.cc",
+     "omnibox_popup_content_config.cc",
+     "omnibox_popup_full_presenter.cc",
++    "omnibox_popup_host.cc",
+     "omnibox_popup_location_bar_host.cc",
+     "omnibox_popup_presenter.cc",
+     "omnibox_popup_presenter_base.cc",
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc
+@@ -92,6 +92,10 @@
+ DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(OmniboxPopupPresenterBase,
+                                       kRoundedResultsFrame);
+ 
++views::Widget* OmniboxPopupPresenterBase::GetPopupWidget() const {
++  return GetWidget();
++}
++
+ OmniboxPopupPresenterBase::OmniboxPopupPresenterBase(
+     LocationBar* location_bar,
+     OmniboxPopupPresenterDelegate& presenter_delegate,

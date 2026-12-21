@@ -1,0 +1,2498 @@
+{
+  "chromium": "158.0.8127.37",
+  "chromium_revision": "b8c2be851f62f6a394ec57955d7f31335d7cb6d4",
+  "application_source": "4118ca23ba07f2c2ac1d7c8e9b97b4251e6a70eb",
+  "devtools_mcp": "1.15.0",
+  "tiktoken": "0.9.0",
+  "encoding": "o200k_base",
+  "codex_cli": "0.154.0",
+  "claude_code": "2.1.341",
+  "public_corpus": {
+    "replay": [
+      {
+        "id": "python",
+        "url": "https://docs.python.org/3/tutorial/index.html",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "c45c80323f72c51c600e86747699ee1387c9e887e1ceb06410c1958f6b34e1f9",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 81,
+          "wire_result_tokens": 173,
+          "elapsed_ms": 24.26,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 8572,
+          "wire_result_tokens": 8916,
+          "elapsed_ms": 35.02,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 189,
+          "wire_result_tokens": 206,
+          "elapsed_ms": 3109.73,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 471,
+          "wire_result_tokens": 544,
+          "elapsed_ms": 52.83,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 9564,
+          "wire_result_tokens": 10505,
+          "elapsed_ms": 25.48,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "w3c",
+        "url": "https://www.w3.org/WAI/tutorials/",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "493d3bc161a41f4789af28e1e2fd5f04935d174d6b94ca3be17d95abb3b4a36b",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 116,
+          "wire_result_tokens": 246,
+          "elapsed_ms": 14.69,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 5490,
+          "wire_result_tokens": 5869,
+          "elapsed_ms": 25.89,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 189,
+          "wire_result_tokens": 206,
+          "elapsed_ms": 3108.29,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 643,
+          "wire_result_tokens": 732,
+          "elapsed_ms": 37.79,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 7125,
+          "wire_result_tokens": 7864,
+          "elapsed_ms": 19.52,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Browser_engine",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "8035cd0742f97f96497c95ff8d9164f0e5289649d0d1e0fa277df5154a5d4cde",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 117,
+          "wire_result_tokens": 247,
+          "elapsed_ms": 37.86,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 17661,
+          "wire_result_tokens": 18748,
+          "elapsed_ms": 73.29,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 204,
+          "wire_result_tokens": 221,
+          "elapsed_ms": 3108.46,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 567,
+          "wire_result_tokens": 637,
+          "elapsed_ms": 74.59,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 20396,
+          "wire_result_tokens": 22108,
+          "elapsed_ms": 48.53,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "hackernews",
+        "url": "https://news.ycombinator.com/",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "0332461387a55fe576da8ce1f10fca8ea587aa0bdfa9c44317b8843803925587",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 73,
+          "wire_result_tokens": 157,
+          "elapsed_ms": 21.58,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 9897,
+          "wire_result_tokens": 10640,
+          "elapsed_ms": 38.65,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 200,
+          "wire_result_tokens": 217,
+          "elapsed_ms": 3109.07,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 298,
+          "wire_result_tokens": 343,
+          "elapsed_ms": 63.27,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 12158,
+          "wire_result_tokens": 13468,
+          "elapsed_ms": 41.63,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "pypi",
+        "url": "https://pypi.org/",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "1bce4bbb79f151d7c0c60881c596eaad99c129b18f339047eb31b2732cca43a2",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 80,
+          "wire_result_tokens": 172,
+          "elapsed_ms": 9.88,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2208,
+          "wire_result_tokens": 2373,
+          "elapsed_ms": 14.57,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 204,
+          "wire_result_tokens": 221,
+          "elapsed_ms": 3105.7,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 514,
+          "wire_result_tokens": 585,
+          "elapsed_ms": 29.59,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 3687,
+          "wire_result_tokens": 4059,
+          "elapsed_ms": 13.98,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "github",
+        "url": "https://github.com/login",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "bce011f7000075c6e12279178afd9c94a68db6d4cbb3f77749938664719cf9fd",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 77,
+          "wire_result_tokens": 165,
+          "elapsed_ms": 3.89,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 432,
+          "wire_result_tokens": 467,
+          "elapsed_ms": 5.26,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 204,
+          "wire_result_tokens": 221,
+          "elapsed_ms": 3107.59,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 399,
+          "wire_result_tokens": 460,
+          "elapsed_ms": 24.05,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 585,
+          "wire_result_tokens": 653,
+          "elapsed_ms": 6.36,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "mozilla",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map",
+        "task": "section",
+        "mode": "replay",
+        "sha256": "8831433fc1ff2267b60a80925b9e039031f5cc37fd95d758bc5ee7e145a12126",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 207,
+          "wire_result_tokens": 420,
+          "elapsed_ms": 58.85,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 10371,
+          "wire_result_tokens": 11128,
+          "elapsed_ms": 52.26,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 335,
+          "wire_result_tokens": 352,
+          "elapsed_ms": 3108.84,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 727,
+          "wire_result_tokens": 836,
+          "elapsed_ms": 78.29,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 13731,
+          "wire_result_tokens": 14895,
+          "elapsed_ms": 44.5,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "npm",
+        "url": "https://www.npmjs.com/",
+        "task": "control",
+        "fetch_error": "curl: (56) The requested URL returned error: 403"
+      },
+      {
+        "id": "govuk",
+        "url": "https://www.gov.uk/browse/driving",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "5e795492b06a61b629972824ddd41226dc0494a7eee9f1bf55eae39c1dc98cb5",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 76,
+          "wire_result_tokens": 163,
+          "elapsed_ms": 10.38,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2838,
+          "wire_result_tokens": 2954,
+          "elapsed_ms": 18.63,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 188,
+          "wire_result_tokens": 205,
+          "elapsed_ms": 3105.12,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 376,
+          "wire_result_tokens": 429,
+          "elapsed_ms": 33.88,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 4148,
+          "wire_result_tokens": 4528,
+          "elapsed_ms": 15.95,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "books",
+        "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+        "task": "table",
+        "mode": "replay",
+        "sha256": "a6e572bec156bf80ff3149b89b6d218cdcf8866ccc26ccf69a5431db8e142c6a",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 70,
+          "wire_result_tokens": 156,
+          "elapsed_ms": 3.85,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 807,
+          "wire_result_tokens": 858,
+          "elapsed_ms": 5.0,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 210,
+          "wire_result_tokens": 225,
+          "elapsed_ms": 3110.74,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 210,
+          "wire_result_tokens": 242,
+          "elapsed_ms": 19.87,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 1062,
+          "wire_result_tokens": 1151,
+          "elapsed_ms": 6.58,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "httpbin",
+        "url": "https://httpbin.org/forms/post",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "d9cd9adbe7554d4e82a597d722dccdcea70c8dd918836670e3f9687531f54d74",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 79,
+          "wire_result_tokens": 169,
+          "elapsed_ms": 4.12,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 408,
+          "wire_result_tokens": 460,
+          "elapsed_ms": 4.0,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 190,
+          "wire_result_tokens": 207,
+          "elapsed_ms": 3104.19,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 100,
+          "wire_result_tokens": 126,
+          "elapsed_ms": 20.2,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 594,
+          "wire_result_tokens": 685,
+          "elapsed_ms": 4.89,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "postgres",
+        "url": "https://www.postgresql.org/docs/current/datatype-boolean.html",
+        "task": "table",
+        "mode": "replay",
+        "sha256": "7cdf6bd593e48e53ab3f8b8c7ab39591562e19be1bc7b0740b6c4301b8d7acb2",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 368,
+          "wire_result_tokens": 805,
+          "elapsed_ms": 9.33,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 4582,
+          "wire_result_tokens": 4937,
+          "elapsed_ms": 19.57,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 203,
+          "wire_result_tokens": 219,
+          "elapsed_ms": 3106.56,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 3140,
+          "wire_result_tokens": 3488,
+          "elapsed_ms": 30.06,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 4440,
+          "wire_result_tokens": 4896,
+          "elapsed_ms": 13.35,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "rust",
+        "url": "https://doc.rust-lang.org/book/ch01-01-installation.html",
+        "task": "section",
+        "mode": "replay",
+        "sha256": "a36167aea30bd22e4adc3d9e0a5c8ae5040f4ac8f78b2ac7dad6f720d1686a1c",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 240,
+          "wire_result_tokens": 495,
+          "elapsed_ms": 12.24,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2925,
+          "wire_result_tokens": 3144,
+          "elapsed_ms": 25.15,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 388,
+          "wire_result_tokens": 408,
+          "elapsed_ms": 3108.77,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 281,
+          "wire_result_tokens": 324,
+          "elapsed_ms": 51.75,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 3284,
+          "wire_result_tokens": 3519,
+          "elapsed_ms": 17.08,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "ietf",
+        "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "d431760660ea44e130f6e919dab216df2d0b3a490567a98089267523368fe1e5",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 112,
+          "wire_result_tokens": 238,
+          "elapsed_ms": 299.11,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 243659,
+          "wire_result_tokens": 260012,
+          "elapsed_ms": 737.15,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 205,
+          "wire_result_tokens": 222,
+          "elapsed_ms": 3120.51,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 10918,
+          "wire_result_tokens": 12282,
+          "elapsed_ms": 709.65,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 290779,
+          "wire_result_tokens": 320468,
+          "elapsed_ms": 531.75,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "gnu-es",
+        "url": "https://www.gnu.org/home.es.html",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "c1e87f8d437627d9f608ed2894cdef36fb2a4b73a76ef25cb31558926c22de6a",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 83,
+          "wire_result_tokens": 175,
+          "elapsed_ms": 16.21,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 7914,
+          "wire_result_tokens": 8480,
+          "elapsed_ms": 31.9,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 191,
+          "wire_result_tokens": 208,
+          "elapsed_ms": 3106.09,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 244,
+          "wire_result_tokens": 277,
+          "elapsed_ms": 37.83,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 8082,
+          "wire_result_tokens": 8876,
+          "elapsed_ms": 20.5,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "service-fr",
+        "url": "https://www.service-public.gouv.fr/",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "dbefae0cfc0d42a37168a1b49d020dfaa10da4cda1616ccfe1d495c8558e2204",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 38,
+          "wire_result_tokens": 86,
+          "elapsed_ms": 3.59,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 517,
+          "wire_result_tokens": 555,
+          "elapsed_ms": 6.06,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 184,
+          "wire_result_tokens": 200,
+          "elapsed_ms": 3105.59,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 24,
+          "wire_result_tokens": 37,
+          "elapsed_ms": 20.14,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 429,
+          "wire_result_tokens": 476,
+          "elapsed_ms": 5.4,
+          "outcome": "unresolved"
+        }
+      },
+      {
+        "id": "debian-de",
+        "url": "https://www.debian.org/index.de.html",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "b75b35f0351cea32cbf94ac041c0f5dcd4e3ade31b3afdd7eaaaf9d0c6210d3a",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 39,
+          "wire_result_tokens": 87,
+          "elapsed_ms": 8.57,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2847,
+          "wire_result_tokens": 3032,
+          "elapsed_ms": 12.95,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 185,
+          "wire_result_tokens": 201,
+          "elapsed_ms": 3106.47,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 254,
+          "wire_result_tokens": 289,
+          "elapsed_ms": 30.09,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 2909,
+          "wire_result_tokens": 3193,
+          "elapsed_ms": 12.62,
+          "outcome": "unresolved"
+        }
+      },
+      {
+        "id": "example",
+        "url": "https://example.org/",
+        "task": "absent",
+        "mode": "replay",
+        "sha256": "25ddf2c883e0d1958ea971d279a7e4f0fd446724ee3db7db19dadabd4a62e484",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 114,
+          "wire_result_tokens": 249,
+          "elapsed_ms": 2.5999999999999996,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 84,
+          "wire_result_tokens": 99,
+          "elapsed_ms": 7.93,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 220,
+          "wire_result_tokens": 236,
+          "elapsed_ms": 3106.74,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 2,
+          "payload_tokens": 143,
+          "wire_result_tokens": 168,
+          "elapsed_ms": 17.13,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 96,
+          "wire_result_tokens": 109,
+          "elapsed_ms": 2.24,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "quotes",
+        "url": "https://quotes.toscrape.com/js/",
+        "task": "section",
+        "mode": "replay",
+        "sha256": "a9067d4438044d45a1a895ed6939df4fa4d0487e17b82053dd694ad425466074",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 205,
+          "wire_result_tokens": 413,
+          "elapsed_ms": 3.0300000000000002,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 235,
+          "wire_result_tokens": 263,
+          "elapsed_ms": 2.42,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 433,
+          "wire_result_tokens": 452,
+          "elapsed_ms": 3107.34,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 131,
+          "wire_result_tokens": 160,
+          "elapsed_ms": 17.01,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 362,
+          "wire_result_tokens": 414,
+          "elapsed_ms": 3.69,
+          "outcome": "unresolved"
+        }
+      },
+      {
+        "id": "archive",
+        "url": "https://archive.org/",
+        "task": "control",
+        "mode": "replay",
+        "sha256": "8fd461720fa54553ec04c1d2789f4aa95150896339e57bc0618891fb2ab74098",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 38,
+          "wire_result_tokens": 86,
+          "elapsed_ms": 1.77,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 96,
+          "wire_result_tokens": 110,
+          "elapsed_ms": 2.02,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 198,
+          "wire_result_tokens": 214,
+          "elapsed_ms": 3106.17,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 110,
+          "wire_result_tokens": 123,
+          "elapsed_ms": 16.47,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 109,
+          "wire_result_tokens": 122,
+          "elapsed_ms": 2.99,
+          "outcome": "unresolved"
+        }
+      }
+    ],
+    "live": [
+      {
+        "id": "python",
+        "url": "https://docs.python.org/3/tutorial/index.html",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 72,
+          "wire_result_tokens": 155,
+          "elapsed_ms": 24.82,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 7173,
+          "wire_result_tokens": 7502,
+          "elapsed_ms": 36.36,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 127,
+          "wire_result_tokens": 143,
+          "elapsed_ms": 208.69,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 406,
+          "wire_result_tokens": 478,
+          "elapsed_ms": 56.57,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 9778,
+          "wire_result_tokens": 10741,
+          "elapsed_ms": 33.82,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "w3c",
+        "url": "https://www.w3.org/WAI/tutorials/",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 31,
+          "wire_result_tokens": 73,
+          "elapsed_ms": 11.63,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2964,
+          "wire_result_tokens": 3198,
+          "elapsed_ms": 16.31,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 121,
+          "wire_result_tokens": 136,
+          "elapsed_ms": 208.09,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 227,
+          "wire_result_tokens": 270,
+          "elapsed_ms": 41.6,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 4857,
+          "wire_result_tokens": 5345,
+          "elapsed_ms": 17.8,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "wikipedia",
+        "url": "https://en.wikipedia.org/wiki/Browser_engine",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 73,
+          "wire_result_tokens": 157,
+          "elapsed_ms": 31.5,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 12402,
+          "wire_result_tokens": 13371,
+          "elapsed_ms": 49.65,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 139,
+          "wire_result_tokens": 155,
+          "elapsed_ms": 214.21,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 243,
+          "wire_result_tokens": 280,
+          "elapsed_ms": 74.84,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 14766,
+          "wire_result_tokens": 16064,
+          "elapsed_ms": 39.33,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "hackernews",
+        "url": "https://news.ycombinator.com/",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 65,
+          "wire_result_tokens": 141,
+          "elapsed_ms": 24.6,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 8881,
+          "wire_result_tokens": 9624,
+          "elapsed_ms": 42.52,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 138,
+          "wire_result_tokens": 154,
+          "elapsed_ms": 207.65,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 233,
+          "wire_result_tokens": 277,
+          "elapsed_ms": 66.08,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 12446,
+          "wire_result_tokens": 13727,
+          "elapsed_ms": 43.21,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "pypi",
+        "url": "https://pypi.org/",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 31,
+          "wire_result_tokens": 73,
+          "elapsed_ms": 12.89,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2062,
+          "wire_result_tokens": 2219,
+          "elapsed_ms": 14.05,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 136,
+          "wire_result_tokens": 151,
+          "elapsed_ms": 208.35,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 249,
+          "wire_result_tokens": 288,
+          "elapsed_ms": 33.96,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 3525,
+          "wire_result_tokens": 3842,
+          "elapsed_ms": 13.12,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "github",
+        "url": "https://github.com/login",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 70,
+          "wire_result_tokens": 151,
+          "elapsed_ms": 7.81,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 394,
+          "wire_result_tokens": 427,
+          "elapsed_ms": 7.99,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 142,
+          "wire_result_tokens": 158,
+          "elapsed_ms": 205.35,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 349,
+          "wire_result_tokens": 410,
+          "elapsed_ms": 29.86,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 596,
+          "wire_result_tokens": 665,
+          "elapsed_ms": 6.38,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "mozilla",
+        "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map",
+        "task": "section",
+        "mode": "live",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 199,
+          "wire_result_tokens": 401,
+          "elapsed_ms": 146.29000000000002,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 16641,
+          "wire_result_tokens": 19053,
+          "elapsed_ms": 118.27,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 273,
+          "wire_result_tokens": 289,
+          "elapsed_ms": 209.6,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 801,
+          "wire_result_tokens": 915,
+          "elapsed_ms": 158.23,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 17252,
+          "wire_result_tokens": 18742,
+          "elapsed_ms": 129.55,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "npm",
+        "url": "https://www.npmjs.com/",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 112,
+          "wire_result_tokens": 237,
+          "elapsed_ms": 8.95,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 49,
+          "wire_result_tokens": 66,
+          "elapsed_ms": 10003.76,
+          "outcome": "error",
+          "error": "Timed out after 10000ms waiting for the accessibility tree. The page may have a pending navigation or a crashed renderer. Navigate or reload the page, or select"
+        },
+        "script": {
+          "calls": 0,
+          "payload_tokens": 0,
+          "wire_result_tokens": 0,
+          "elapsed_ms": 0,
+          "outcome": "error",
+          "error": "tools/call"
+        },
+        "playwright_find": {
+          "calls": 0,
+          "payload_tokens": 0,
+          "wire_result_tokens": 0,
+          "elapsed_ms": 0,
+          "outcome": "navigation error"
+        },
+        "playwright_snapshot": {
+          "calls": 0,
+          "payload_tokens": 0,
+          "wire_result_tokens": 0,
+          "elapsed_ms": 0,
+          "outcome": "navigation error"
+        }
+      },
+      {
+        "id": "govuk",
+        "url": "https://www.gov.uk/browse/driving",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 73,
+          "wire_result_tokens": 157,
+          "elapsed_ms": 15.16,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "outcome": "navigation error"
+        },
+        "script": {
+          "outcome": "navigation error"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 309,
+          "wire_result_tokens": 361,
+          "elapsed_ms": 44.57,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 4402,
+          "wire_result_tokens": 4806,
+          "elapsed_ms": 18.38,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "books",
+        "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html",
+        "task": "table",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 66,
+          "wire_result_tokens": 148,
+          "elapsed_ms": 5.52,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "outcome": "navigation error"
+        },
+        "script": {
+          "outcome": "navigation error"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 145,
+          "wire_result_tokens": 176,
+          "elapsed_ms": 23.12,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 1166,
+          "wire_result_tokens": 1266,
+          "elapsed_ms": 6.87,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "httpbin",
+        "url": "https://httpbin.org/forms/post",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 71,
+          "wire_result_tokens": 153,
+          "elapsed_ms": 4.41,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "outcome": "navigation error"
+        },
+        "script": {
+          "outcome": "navigation error"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 100,
+          "wire_result_tokens": 126,
+          "elapsed_ms": 20.38,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 585,
+          "wire_result_tokens": 676,
+          "elapsed_ms": 5.22,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "postgres",
+        "url": "https://www.postgresql.org/docs/current/datatype-boolean.html",
+        "task": "table",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 362,
+          "wire_result_tokens": 793,
+          "elapsed_ms": 13.23,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 3950,
+          "wire_result_tokens": 4279,
+          "elapsed_ms": 17.89,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 141,
+          "wire_result_tokens": 156,
+          "elapsed_ms": 207.17,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 3119,
+          "wire_result_tokens": 3471,
+          "elapsed_ms": 34.93,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 4385,
+          "wire_result_tokens": 4829,
+          "elapsed_ms": 13.39,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "rust",
+        "url": "https://doc.rust-lang.org/book/ch01-01-installation.html",
+        "task": "section",
+        "mode": "live",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 256,
+          "wire_result_tokens": 527,
+          "elapsed_ms": 18.89,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2670,
+          "wire_result_tokens": 2903,
+          "elapsed_ms": 15.43,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 330,
+          "wire_result_tokens": 347,
+          "elapsed_ms": 206.74,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 407,
+          "wire_result_tokens": 484,
+          "elapsed_ms": 60.09,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 12485,
+          "wire_result_tokens": 13427,
+          "elapsed_ms": 35.95,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "ietf",
+        "url": "https://www.rfc-editor.org/rfc/rfc9110.html",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 107,
+          "wire_result_tokens": 228,
+          "elapsed_ms": 400.36,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 239149,
+          "wire_result_tokens": 255556,
+          "elapsed_ms": 718.37,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 143,
+          "wire_result_tokens": 159,
+          "elapsed_ms": 223.77,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 10918,
+          "wire_result_tokens": 12282,
+          "elapsed_ms": 951.35,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 291446,
+          "wire_result_tokens": 321201,
+          "elapsed_ms": 539.82,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "gnu-es",
+        "url": "https://www.gnu.org/home.es.html",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "outcome": "navigation error"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 49,
+          "wire_result_tokens": 66,
+          "elapsed_ms": 10004.15,
+          "outcome": "error",
+          "error": "Timed out after 10000ms waiting for the accessibility tree. The page may have a pending navigation or a crashed renderer. Navigate or reload the page, or select"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 136,
+          "wire_result_tokens": 153,
+          "elapsed_ms": 22224.13,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 0,
+          "payload_tokens": 0,
+          "wire_result_tokens": 0,
+          "elapsed_ms": 0,
+          "outcome": "navigation error"
+        },
+        "playwright_snapshot": {
+          "calls": 0,
+          "payload_tokens": 0,
+          "wire_result_tokens": 0,
+          "elapsed_ms": 0,
+          "outcome": "navigation error"
+        }
+      },
+      {
+        "id": "service-fr",
+        "url": "https://www.service-public.gouv.fr/",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 34,
+          "wire_result_tokens": 78,
+          "elapsed_ms": 5.06,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 477,
+          "wire_result_tokens": 514,
+          "elapsed_ms": 10.54,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 122,
+          "wire_result_tokens": 137,
+          "elapsed_ms": 208.89,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 24,
+          "wire_result_tokens": 37,
+          "elapsed_ms": 22.0,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 391,
+          "wire_result_tokens": 438,
+          "elapsed_ms": 4.08,
+          "outcome": "unresolved"
+        }
+      },
+      {
+        "id": "debian-de",
+        "url": "https://www.debian.org/index.de.html",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 33,
+          "wire_result_tokens": 75,
+          "elapsed_ms": 9.68,
+          "outcome": "unresolved"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 2530,
+          "wire_result_tokens": 2714,
+          "elapsed_ms": 13.47,
+          "outcome": "unresolved"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 123,
+          "wire_result_tokens": 138,
+          "elapsed_ms": 208.82,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 186,
+          "wire_result_tokens": 221,
+          "elapsed_ms": 33.46,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 3368,
+          "wire_result_tokens": 3703,
+          "elapsed_ms": 18.14,
+          "outcome": "unresolved"
+        }
+      },
+      {
+        "id": "example",
+        "url": "https://example.org/",
+        "task": "absent",
+        "mode": "live",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 100,
+          "wire_result_tokens": 221,
+          "elapsed_ms": 5.720000000000001,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 309,
+          "wire_result_tokens": 335,
+          "elapsed_ms": 11.23,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 158,
+          "wire_result_tokens": 173,
+          "elapsed_ms": 207.85,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 2,
+          "payload_tokens": 396,
+          "wire_result_tokens": 431,
+          "elapsed_ms": 21.27,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 349,
+          "wire_result_tokens": 372,
+          "elapsed_ms": 2.23,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "quotes",
+        "url": "https://quotes.toscrape.com/js/",
+        "task": "section",
+        "mode": "live",
+        "native": {
+          "calls": 2,
+          "payload_tokens": 363,
+          "wire_result_tokens": 769,
+          "elapsed_ms": 7.26,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 1264,
+          "wire_result_tokens": 1423,
+          "elapsed_ms": 8.25,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 722,
+          "wire_result_tokens": 740,
+          "elapsed_ms": 208.96,
+          "outcome": "pass"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 131,
+          "wire_result_tokens": 160,
+          "elapsed_ms": 24.02,
+          "outcome": "unresolved"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 1079,
+          "wire_result_tokens": 1181,
+          "elapsed_ms": 7.97,
+          "outcome": "pass"
+        }
+      },
+      {
+        "id": "archive",
+        "url": "https://archive.org/",
+        "task": "control",
+        "mode": "live",
+        "native": {
+          "calls": 1,
+          "payload_tokens": 68,
+          "wire_result_tokens": 147,
+          "elapsed_ms": 8.39,
+          "outcome": "pass"
+        },
+        "devtools": {
+          "calls": 1,
+          "payload_tokens": 571,
+          "wire_result_tokens": 612,
+          "elapsed_ms": 10.65,
+          "outcome": "pass"
+        },
+        "script": {
+          "calls": 1,
+          "payload_tokens": 136,
+          "wire_result_tokens": 151,
+          "elapsed_ms": 204.94,
+          "outcome": "unresolved"
+        },
+        "playwright_find": {
+          "calls": 1,
+          "payload_tokens": 455,
+          "wire_result_tokens": 531,
+          "elapsed_ms": 35.91,
+          "outcome": "pass"
+        },
+        "playwright_snapshot": {
+          "calls": 1,
+          "payload_tokens": 949,
+          "wire_result_tokens": 1060,
+          "elapsed_ms": 14.97,
+          "outcome": "pass"
+        }
+      }
+    ]
+  },
+  "host_trials": [
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "read_section",
+        "outline_page",
+        "read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 83317,
+        "cached_input_tokens": 78592,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 163,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 16.06,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__read_section",
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 5188,
+        "cache_read_input_tokens": 9243,
+        "output_tokens": 204
+      },
+      "seconds": 12.35,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "find_controls",
+        "find_controls",
+        "activate_control",
+        "find_controls",
+        "activate_control",
+        "read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 202310,
+        "cached_input_tokens": 162816,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 253,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 32.28,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section",
+        "mcp__browser__find_controls",
+        "mcp__browser__find_controls",
+        "mcp__browser__activate_control",
+        "mcp__browser__find_controls",
+        "mcp__browser__activate_control",
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section"
+      ],
+      "document_searches": 0,
+      "usage": {
+        "input_tokens": 20,
+        "cache_creation_input_tokens": 6715,
+        "cache_read_input_tokens": 50149,
+        "output_tokens": 974
+      },
+      "seconds": 23.23,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "books",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 57541,
+        "cached_input_tokens": 49664,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 78,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "a6e572bec156bf80ff3149b89b6d218cdcf8866ccc26ccf69a5431db8e142c6a",
+      "seconds": 10.51,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "books",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__read_section",
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section"
+      ],
+      "document_searches": 2,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 3578,
+        "cache_read_input_tokens": 10254,
+        "output_tokens": 175
+      },
+      "sha256": "a6e572bec156bf80ff3149b89b6d218cdcf8866ccc26ccf69a5431db8e142c6a",
+      "seconds": 11.25,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "python",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 68265,
+        "cached_input_tokens": 56704,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 84,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "c45c80323f72c51c600e86747699ee1387c9e887e1ceb06410c1958f6b34e1f9",
+      "seconds": 8.69,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "python",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__read_section",
+        "mcp__browser__outline_page"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 4,
+        "cache_creation_input_tokens": 1111,
+        "cache_read_input_tokens": 7845,
+        "output_tokens": 138
+      },
+      "sha256": "c45c80323f72c51c600e86747699ee1387c9e887e1ceb06410c1958f6b34e1f9",
+      "seconds": 11.02,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "rust",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 49355,
+        "cached_input_tokens": 47232,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 87,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "a36167aea30bd22e4adc3d9e0a5c8ae5040f4ac8f78b2ac7dad6f720d1686a1c",
+      "seconds": 11.3,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "rust",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__read_section",
+        "mcp__browser__outline_page"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 4,
+        "cache_creation_input_tokens": 1239,
+        "cache_read_input_tokens": 7920,
+        "output_tokens": 140
+      },
+      "sha256": "a36167aea30bd22e4adc3d9e0a5c8ae5040f4ac8f78b2ac7dad6f720d1686a1c",
+      "seconds": 12.0,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "postgres",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 68947,
+        "cached_input_tokens": 56704,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 84,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "7cdf6bd593e48e53ab3f8b8c7ab39591562e19be1bc7b0740b6c4301b8d7acb2",
+      "seconds": 8.98,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "postgres",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__read_section",
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 1570,
+        "cache_read_input_tokens": 12614,
+        "output_tokens": 280
+      },
+      "sha256": "7cdf6bd593e48e53ab3f8b8c7ab39591562e19be1bc7b0740b6c4301b8d7acb2",
+      "seconds": 12.54,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "gnu-es",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "find_controls"
+      ],
+      "document_searches": 0,
+      "usage": {
+        "input_tokens": 69212,
+        "cached_input_tokens": 41984,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 87,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "c1e87f8d437627d9f608ed2894cdef36fb2a4b73a76ef25cb31558926c22de6a",
+      "seconds": 11.09,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "gnu-es",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__find_controls",
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section"
+      ],
+      "document_searches": 0,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 2374,
+        "cache_read_input_tokens": 13281,
+        "output_tokens": 312
+      },
+      "sha256": "c1e87f8d437627d9f608ed2894cdef36fb2a4b73a76ef25cb31558926c22de6a",
+      "seconds": 13.4,
+      "fixture_exit": 0,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 76528,
+        "cached_input_tokens": 64896,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 85,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 12.51,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__take_snapshot",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script"
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 7847,
+        "cache_read_input_tokens": 22897,
+        "output_tokens": 1767
+      },
+      "seconds": 26.05,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "take_snapshot",
+        "click",
+        "click"
+      ],
+      "usage": {
+        "input_tokens": 85671,
+        "cached_input_tokens": 82560,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 146,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 19.04,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "mcp__browser__take_snapshot",
+        "mcp__browser__click",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot",
+        "mcp__browser__click",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot",
+        "mcp__browser__click",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 26,
+        "cache_creation_input_tokens": 4268,
+        "cache_read_input_tokens": 88885,
+        "output_tokens": 1926
+      },
+      "seconds": 44.68,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "books",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 69224,
+        "cached_input_tokens": 56704,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 80,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "a6e572bec156bf80ff3149b89b6d218cdcf8866ccc26ccf69a5431db8e142c6a",
+      "seconds": 13.57,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "books",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 4,
+        "cache_creation_input_tokens": 2330,
+        "cache_read_input_tokens": 9468,
+        "output_tokens": 59
+      },
+      "sha256": "a6e572bec156bf80ff3149b89b6d218cdcf8866ccc26ccf69a5431db8e142c6a",
+      "seconds": 3.18,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "python",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 77465,
+        "cached_input_tokens": 56704,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 79,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "c45c80323f72c51c600e86747699ee1387c9e887e1ceb06410c1958f6b34e1f9",
+      "seconds": 24.98,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "python",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script"
+      ],
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 3881,
+        "cache_read_input_tokens": 13314,
+        "output_tokens": 421
+      },
+      "sha256": "c45c80323f72c51c600e86747699ee1387c9e887e1ceb06410c1958f6b34e1f9",
+      "seconds": 7.39,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "rust",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 72150,
+        "cached_input_tokens": 41984,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 86,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "a36167aea30bd22e4adc3d9e0a5c8ae5040f4ac8f78b2ac7dad6f720d1686a1c",
+      "seconds": 10.26,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "rust",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 4,
+        "cache_creation_input_tokens": 6473,
+        "cache_read_input_tokens": 9403,
+        "output_tokens": 156
+      },
+      "sha256": "a36167aea30bd22e4adc3d9e0a5c8ae5040f4ac8f78b2ac7dad6f720d1686a1c",
+      "seconds": 3.75,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "postgres",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 55214,
+        "cached_input_tokens": 32896,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 74,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "7cdf6bd593e48e53ab3f8b8c7ab39591562e19be1bc7b0740b6c4301b8d7acb2",
+      "seconds": 10.77,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "postgres",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script"
+      ],
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 1599,
+        "cache_read_input_tokens": 15041,
+        "output_tokens": 286
+      },
+      "sha256": "7cdf6bd593e48e53ab3f8b8c7ab39591562e19be1bc7b0740b6c4301b8d7acb2",
+      "seconds": 5.18,
+      "round": "a"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "gnu-es",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 76909,
+        "cached_input_tokens": 56704,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 83,
+        "reasoning_output_tokens": 0
+      },
+      "sha256": "c1e87f8d437627d9f608ed2894cdef36fb2a4b73a76ef25cb31558926c22de6a",
+      "seconds": 25.24,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "gnu-es",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot",
+        "mcp__browser__evaluate_script"
+      ],
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 13599,
+        "cache_read_input_tokens": 26802,
+        "output_tokens": 662
+      },
+      "sha256": "c1e87f8d437627d9f608ed2894cdef36fb2a4b73a76ef25cb31558926c22de6a",
+      "seconds": 9.76,
+      "round": "a"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "mcp__browser__take_snapshot",
+        "mcp__browser__click",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot",
+        "mcp__browser__click",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot",
+        "mcp__browser__click",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 24,
+        "cache_creation_input_tokens": 3763,
+        "cache_read_input_tokens": 79675,
+        "output_tokens": 1678
+      },
+      "seconds": 51.67,
+      "round": "b"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "take_snapshot",
+        "click",
+        "evaluate_script",
+        "evaluate_script",
+        "take_snapshot",
+        "click",
+        "evaluate_script",
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 201711,
+        "cached_input_tokens": 187904,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 316,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 40.79,
+      "round": "b"
+    },
+    {
+      "host": "claude",
+      "method": "devtools",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__take_snapshot",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script",
+        "mcp__browser__evaluate_script"
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "cache_creation_input_tokens": 2840,
+        "cache_read_input_tokens": 27523,
+        "output_tokens": 1296
+      },
+      "seconds": 28.58,
+      "round": "b"
+    },
+    {
+      "host": "codex",
+      "method": "devtools",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "take_snapshot"
+      ],
+      "usage": {
+        "input_tokens": 68304,
+        "cached_input_tokens": 40704,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 87,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 11.92,
+      "round": "b"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "mcp__browser__outline_page",
+        "mcp__browser__find_controls",
+        "mcp__browser__read_section",
+        "mcp__browser__find_controls",
+        "mcp__browser__activate_control",
+        "mcp__browser__find_controls",
+        "mcp__browser__activate_control",
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 14,
+        "cache_creation_input_tokens": 3006,
+        "cache_read_input_tokens": 36943,
+        "output_tokens": 842
+      },
+      "seconds": 20.51,
+      "fixture_exit": 0,
+      "round": "b"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "navigation",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [
+        "/customer"
+      ],
+      "tool_calls": [
+        "find_controls",
+        "find_controls",
+        "outline_page",
+        "find_controls",
+        "activate_control",
+        "find_controls",
+        "activate_control",
+        "read_section",
+        "outline_page"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 139480,
+        "cached_input_tokens": 135296,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 302,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 22.84,
+      "fixture_exit": 0,
+      "round": "b"
+    },
+    {
+      "host": "claude",
+      "method": "native",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "mcp__browser__read_section",
+        "mcp__browser__outline_page",
+        "mcp__browser__read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 6,
+        "cache_creation_input_tokens": 1427,
+        "cache_read_input_tokens": 12500,
+        "output_tokens": 228
+      },
+      "seconds": 11.74,
+      "fixture_exit": 0,
+      "round": "b"
+    },
+    {
+      "host": "codex",
+      "method": "native",
+      "task": "lookup",
+      "outcome": "pass",
+      "correct_answer": true,
+      "visits": [],
+      "tool_calls": [
+        "read_section",
+        "outline_page",
+        "read_section"
+      ],
+      "document_searches": 1,
+      "usage": {
+        "input_tokens": 83333,
+        "cached_input_tokens": 80768,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 163,
+        "reasoning_output_tokens": 0
+      },
+      "seconds": 14.74,
+      "fixture_exit": 0,
+      "round": "b"
+    }
+  ],
+  "measured_on": "2026-12-09",
+  "platform": "macOS arm64",
+  "comparison_source": "ade0e263000352a3c87614b298ad1d08e1071495",
+  "playwright_mcp": "0.0.86",
+  "comparison_notes": {
+    "native": "C91 r2",
+    "devtools_and_playwright": "Same pinned Chromium, measured with C91 r1. Replay digests matched; live sessions were separate.",
+    "native_pilot": "C91 r1, same task design. Pilot rows excluded from final scores."
+  },
+  "native_host_pilot": {
+    "codex": {
+      "passed": 9,
+      "attempted": 9,
+      "median_tool_calls": 2
+    },
+    "claude": {
+      "passed": 9,
+      "attempted": 9,
+      "median_tool_calls": 3
+    }
+  }
+}
