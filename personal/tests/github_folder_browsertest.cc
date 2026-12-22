@@ -1,12 +1,16 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
+#include "personal/github_folder.h"
+
 #include <atomic>
+
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
+#include "base/test/test_future.h"
 #include "base/values.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_commands.h"
@@ -19,9 +23,10 @@
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/url_loader_interceptor.h"
-#include "personal/github_folder.h"
+#include "personal/browser_import.h"
 #include "personal/identity.h"
 #include "personal/organization_prefs.h"
+#include "personal/workspace.h"
 #include "ui/accessibility/ax_node_data.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/events/event_constants.h"
@@ -110,6 +115,48 @@ class GitHubFolderBrowserTest : public InProcessBrowserTest {
  public:
   GitHubFolderBrowserTest() { UseSoftwareCompositing(); }
 };
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       LiveImportRequiresReviewAndSourceMarker) {
+  std::atomic<int> requests{0};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        if (params->url_request.url.host() != "github.com") {
+          return false;
+        }
+        ++requests;
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\n\n", Page(),
+            params->client.get());
+        return true;
+      }));
+  auto& controller = WorkspaceController::Get();
+  for (bool opt_in : {false, true}) {
+    migration::Plan plan;
+    plan.name = opt_in ? "Connected" : "Offline";
+    plan.spaces.push_back({"Engineering", "", OrganizationModel(), true});
+    plan.spaces.push_back({"Other", "", OrganizationModel(), false});
+    plan.enable_live_github = opt_in;
+    base::test::TestFuture<std::string> result;
+    migration::Commit(std::move(plan), result.GetCallback());
+    ASSERT_FALSE(result.Get().empty());
+    const auto other = controller.Spaces().back().id;
+    controller.Select(result.Get());
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      auto* active = controller.presented_browser();
+      return active && SpaceIdentity::GetId(active) == result.Get();
+    }));
+    auto* profile = controller.presented_browser()->GetProfile();
+    ASSERT_NE(profile, browser()->GetProfile());
+    auto* folder = GitHubFolder::ForProfile(profile);
+    ASSERT_TRUE(folder);
+    EXPECT_EQ(opt_in, folder->Enabled(result.Get()));
+    EXPECT_FALSE(folder->Enabled(other));
+    ASSERT_TRUE(base::test::RunUntil([&] { return !folder->loading(); }));
+    EXPECT_EQ(opt_in ? 1u : 0u, folder->items().size());
+    EXPECT_EQ(opt_in, requests.load() > 0);
+  }
+}
+
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, ParseAndMergeTrustedTargets) {
   std::vector<GitHubPullRequest> results;
   bool limited = false;

@@ -81,6 +81,68 @@ class BrowserImportTest : public InProcessBrowserTest {
   }
 };
 
+IN_PROC_BROWSER_TEST_F(BrowserImportTest, ArcGitHubSnapshotIsNotALiveList) {
+  base::ScopedAllowBlockingForTesting allow;
+  auto candidate = Make(Source::kArc);
+  std::string fixture = kArc;
+  base::ReplaceSubstringsAfterOffset(
+      &fixture, 0, R"("title":"Folder","data":{"list":{}})",
+      R"("title":"Pull Requests","data":{"list":{"automaticLiveFolderData":{"dataSource":{"github":{}}}}})");
+  base::ReplaceSubstringsAfterOffset(
+      &fixture, 0, "https://pin.test/",
+      "https://github.com/fixture/browser/pull/7");
+  base::ReplaceSubstringsAfterOffset(&fixture, 0, R"("title":"Empty")",
+                                     R"("title":"Pull Requests")");
+  ASSERT_TRUE(
+      base::WriteFile(candidate.root.Append("StorableSidebar.json"), fixture));
+  auto plan = Prepare(candidate, false);
+  ASSERT_TRUE(plan.error.empty()) << plan.error;
+  ASSERT_EQ(2u, plan.spaces.size());
+  EXPECT_TRUE(plan.spaces.front().had_github_folder);
+  EXPECT_FALSE(plan.spaces.back().had_github_folder);
+  EXPECT_FALSE(plan.enable_live_github);
+  const auto& nodes = plan.spaces.front().model.snapshot();
+  ASSERT_GE(nodes.size(), 4u);
+  EXPECT_EQ("Saved PRs from Arc", nodes[1].title);
+  EXPECT_TRUE(nodes[1].collapsed);
+  EXPECT_EQ("Pull Requests", nodes[2].title);
+  EXPECT_FALSE(nodes[2].collapsed);
+  EXPECT_EQ(nodes[1].id, nodes[3].parent);
+  EXPECT_EQ("https://github.com/fixture/browser/pull/7", nodes[3].saved_url);
+}
+
+IN_PROC_BROWSER_TEST_F(BrowserImportTest, LegacyPRConversionPreservesEveryPin) {
+  base::ScopedAllowBlockingForTesting allow;
+  auto candidate = Make(Source::kArc);
+  std::string fixture = kArc;
+  base::ReplaceSubstringsAfterOffset(&fixture, 0, R"("title":"Folder")",
+                                     R"("title":"Pull Requests")");
+  base::ReplaceSubstringsAfterOffset(&fixture, 0, R"(["empty","pin"])",
+                                     R"(["pin"])");
+  ASSERT_TRUE(
+      base::WriteFile(candidate.root.Append("StorableSidebar.json"), fixture));
+  auto plan = Prepare(candidate, false);
+  ASSERT_TRUE(plan.error.empty()) << plan.error;
+  ASSERT_FALSE(plan.spaces.empty());
+  auto& model = plan.spaces.front().model;
+  ASSERT_GE(model.snapshot().size(), 3u);
+  const auto id = model.snapshot()[1].id;
+  const auto pin = model.snapshot()[2].id;
+  EXPECT_FALSE(CanOfferLivePRs(model, id));
+  EXPECT_FALSE(ArchiveSavedPRs(model, id));
+  ASSERT_TRUE(model.SetSavedPage(
+      pin, "https://github.com/fixture/browser/pull/7", "Pinned", nullptr));
+  EXPECT_TRUE(CanOfferLivePRs(model, id));
+  auto expected = model.snapshot();
+  expected[1].title = "Saved pull requests";
+  expected[1].collapsed = true;
+  ASSERT_TRUE(ArchiveSavedPRs(model, id));
+  EXPECT_EQ(expected, model.snapshot());
+  ASSERT_TRUE(model.SetSavedPage(
+      pin, "https://github.com.evil.invalid/a/b/pull/7", "Pinned", nullptr));
+  EXPECT_FALSE(CanOfferLivePRs(model, id));
+}
+
 IN_PROC_BROWSER_TEST_F(BrowserImportTest, ArcStructureAndProfileSeparation) {
   base::ScopedAllowBlockingForTesting allow;
   auto candidate = Make(Source::kArc);
@@ -93,6 +155,7 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, ArcStructureAndProfileSeparation) {
   auto plan = Prepare(choices.front(), false);
   ASSERT_TRUE(plan.error.empty()) << plan.error;
   ASSERT_EQ(2u, plan.spaces.size());
+  EXPECT_FALSE(plan.spaces.front().had_github_folder);
   EXPECT_EQ("Studio", plan.spaces[0].name);
   EXPECT_EQ("Library", plan.spaces[1].name);
   const auto& first = plan.spaces[0].model.snapshot();

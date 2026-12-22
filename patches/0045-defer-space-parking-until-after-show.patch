@@ -1,0 +1,35 @@
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1664,7 +1664,9 @@
+     }
+   }
+ 
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true))
++  auto presentation = personal::WorkspaceController::Get().BeginPresentation(
++      browser(), true);
++  if (!presentation)
+     return;
+ 
+ #if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_CHROMEOS)
+@@ -1720,7 +1722,9 @@
+ }
+ 
+ void BrowserView::ShowInactive() {
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), false))
++  auto presentation = personal::WorkspaceController::Get().BeginPresentation(
++      browser(), false);
++  if (!presentation)
+     return;
+   if (!browser_widget_->IsVisible()) {
+     browser_widget_->ShowInactive();
+@@ -1779,7 +1783,9 @@
+     }
+   }
+ 
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true))
++  auto presentation = personal::WorkspaceController::Get().BeginPresentation(
++      browser(), true);
++  if (!presentation)
+     return;
+ 
+ #if BUILDFLAG(IS_LINUX)

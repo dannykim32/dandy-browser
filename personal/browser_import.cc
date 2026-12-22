@@ -3,6 +3,7 @@
 #include "personal/browser_import.h"
 
 #include <sys/stat.h>
+
 #include <algorithm>
 #include <map>
 #include <optional>
@@ -20,6 +21,7 @@
 #include "components/sessions/core/session_command.h"
 #include "components/sessions/core/session_service_commands.h"
 #include "components/sessions/core/session_types.h"
+#include "personal/github_folder.h"
 #include "sql/database.h"
 #include "sql/statement.h"
 #include "url/gurl.h"
@@ -75,6 +77,7 @@ std::string Id() {
 
 struct Tree {
   std::vector<Node> nodes;
+  bool had_github_folder = false;
   std::string Folder(std::string parent,
                      std::string title,
                      bool collapsed = false) {
@@ -100,8 +103,8 @@ struct Tree {
     OrganizationModel model;
     if (!model.Restore(4, std::move(nodes), &plan.error))
       return;
-    plan.spaces.push_back(
-        {Clean(name, plan.name, 200), std::move(theme), std::move(model)});
+    plan.spaces.push_back({Clean(name, plan.name, 200), std::move(theme),
+                           std::move(model), had_github_folder});
   }
 };
 
@@ -155,8 +158,21 @@ struct ArcTree {
     if (depth > 0) {
       if (!item.FindDictByDottedPath("data.list"))
         ++plan.skipped;
-      target = tree.Folder(parent, Text(item, "title"),
-                           item.FindBool("isCollapsed").value_or(false));
+      // Only Arc's typed provider marker identifies a snapshot. A regular
+      // folder can have the same title or contain the same links.
+      const bool github =
+          item.FindDictByDottedPath(
+              "data.list.automaticLiveFolderData.dataSource.github") != nullptr;
+      tree.had_github_folder |= github;
+      auto title = Text(item, "title");
+      if (github) {
+        title = title.empty() || title == "Pull Requests"
+                    ? "Saved PRs from Arc"
+                    : title + " (saved from Arc)";
+      }
+      target =
+          tree.Folder(parent, title,
+                      github || item.FindBool("isCollapsed").value_or(false));
     }
     for (const auto& child : *children) {
       if (!child.is_string() ||
@@ -614,6 +630,41 @@ std::vector<Candidate> Discover(Source source, const Path& root) {
   }
   std::ranges::sort(out, {}, &Candidate::directory);
   return out;
+}
+
+bool CanOfferLivePRs(const OrganizationModel& model, const std::string& id) {
+  const auto* node = model.Find(id);
+  if (!node || node->kind != Node::Kind::kFolder) {
+    return false;
+  }
+  bool found = false;
+  for (const auto& child : model.snapshot()) {
+    if (child.parent != id) {
+      continue;
+    }
+    if (child.kind != Node::Kind::kTab || !child.saved ||
+        !IsGitHubPullRequestURL(GURL(child.saved_url))) {
+      return false;
+    }
+    found = true;
+  }
+  return found;
+}
+
+bool ArchiveSavedPRs(OrganizationModel& model, const std::string& id) {
+  if (!CanOfferLivePRs(model, id)) {
+    return false;
+  }
+  auto next = model;
+  if (next.Find(id)->title == "Pull Requests" &&
+      !next.Rename(id, "Saved pull requests", nullptr)) {
+    return false;
+  }
+  if (!next.SetCollapsed(id, true, nullptr)) {
+    return false;
+  }
+  model = std::move(next);
+  return true;
 }
 
 Plan Prepare(const Candidate& candidate, bool include_history) {

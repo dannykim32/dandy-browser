@@ -103,6 +103,7 @@ constexpr int kSplitWithNewTab = 35;
 constexpr int kImportBrowser = 36;
 constexpr int kCheckUpdates = 37;
 constexpr int kAutomaticUpdates = 38;
+constexpr int kUseLivePRs = 39;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -633,6 +634,20 @@ class Sidebar final : public views::View,
     }
     if (command == 21) {
       BeginNodeRename(id);
+      return;
+    }
+    if (command == kUseLivePRs) {
+      auto* folder = GitHubFolder::ForProfile(browser_->GetProfile());
+      if (!folder || space_id_ != SpaceIdentity::GetId(browser_) ||
+          folder->Enabled(space_id_) ||
+          !migration::ArchiveSavedPRs(organization_, id)) {
+        return;
+      }
+      CommitOrganizationEdit(before);
+      if (writable_) {
+        folder->SetEnabled(space_id_, true);
+      }
+      QueueRefresh();
       return;
     }
     if (command == 22 && node->kind == Node::Kind::kFolder)
@@ -2138,9 +2153,15 @@ class Sidebar final : public views::View,
     menu_->AddItem(26, u"Move up");
     menu_->AddItem(27, u"Move down");
     menu_->AddItem(25, u"Move to top level");
-    if (node->kind == Node::Kind::kFolder)
+    if (node->kind == Node::Kind::kFolder) {
+      if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile());
+          folder && !folder->Enabled(space_id_) &&
+          migration::CanOfferLivePRs(organization_, context_id_)) {
+        menu_->AddItem(kUseLivePRs,
+                       u"Use live GitHub PRs and keep saved links");
+      }
       menu_->AddItem(22, u"Remove folder, keep contents");
-    else {
+    } else {
       const bool live = ResolveTab(context_id_) >= 0;
       if (node->parent.empty() && live)
         menu_->AddItem(31, node->saved ? u"Move to Temporary" : u"Pin tab");

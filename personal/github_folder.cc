@@ -54,24 +54,39 @@ bool SafeName(std::string_view text) {
                              }) &&
          text != "." && text != "..";
 }
-bool ValidItem(GitHubPullRequest* item) {
-  const GURL url(item->url);
+std::optional<int> PullRequestNumber(const GURL& url, std::string* repository) {
+  int number = 0;
   auto parts = base::SplitString(url.path(), "/", base::KEEP_WHITESPACE,
                                  base::SPLIT_WANT_ALL);
   if (!url.is_valid() || !url.SchemeIs("https") || url.host() != "github.com" ||
       url.has_port() || url.has_username() || url.has_password() ||
       url.has_query() || url.has_ref() || parts.size() != 5 ||
       !parts[0].empty() || !SafeName(parts[1]) || !SafeName(parts[2]) ||
-      parts[3] != "pull" || item->number <= 0 ||
-      parts[4] != base::NumberToString(item->number) || item->title.empty() ||
-      item->title.size() > 4096 || !base::IsStringUTF8(item->title) ||
-      item->title.find('\0') != std::string::npos || item->updated.size() > 64)
+      parts[3] != "pull" || !base::StringToInt(parts[4], &number) ||
+      number <= 0 || parts[4] != base::NumberToString(number)) {
+    return std::nullopt;
+  }
+  if (repository) {
+    *repository = parts[1] + "/" + parts[2];
+  }
+  return number;
+}
+bool ValidItem(GitHubPullRequest* item) {
+  if (PullRequestNumber(GURL(item->url), &item->repository) != item->number ||
+      item->title.empty() || item->title.size() > 4096 ||
+      !base::IsStringUTF8(item->title) ||
+      item->title.find('\0') != std::string::npos ||
+      item->updated.size() > 64) {
     return false;
+  }
   base::ReplaceChars(item->title, "\r\n\t", " ", &item->title);
-  item->repository = parts[1] + "/" + parts[2];
   return true;
 }
 }  // namespace
+
+bool IsGitHubPullRequestURL(const GURL& url) {
+  return PullRequestNumber(url, nullptr).has_value();
+}
 
 bool ParseGitHubSearch(std::string_view body,
                        GitHubFilter filter,

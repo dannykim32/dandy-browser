@@ -80,8 +80,10 @@ void Review(Owner owner, Plan plan) {
     return;
   }
   size_t folders = 0, links = 0, favorites = 0;
+  bool has_github = false;
   NSMutableArray<NSString*>* names = [NSMutableArray array];
   for (const auto& space : plan.spaces) {
+    has_github |= space.had_github_folder;
     [names addObject:base::SysUTF8ToNSString(space.name)];
     for (const auto& node : space.model.snapshot()) {
       if (node.kind == Node::Kind::kFolder)
@@ -110,18 +112,36 @@ void Review(Owner owner, Plan plan) {
       appendString:@"\n\nSign-ins, passwords, autofill, permissions, custom "
                    @"search, extensions and their data stay behind. Arc live "
                    @"features, exact themes and split layouts don’t transfer."];
+  if (has_github) {
+    [details
+        appendString:@"\n\nArc’s PR links stay in a collapsed saved folder. "
+                     @"The optional live folder checks open PRs on GitHub "
+                     @"using the new profile’s sign-in."];
+  }
   for (const auto& message : plan.warnings)
     [details appendFormat:@"\n\n%@", base::SysUTF8ToNSString(message)];
   NSAlert* alert = Sheet(
       [@"Import " stringByAppendingString:base::SysUTF8ToNSString(plan.name)],
       details, @"Import");
   [alert addButtonWithTitle:@"Cancel"];
+  NSButton* live = nil;
+  if (has_github) {
+    live = [NSButton checkboxWithTitle:@"Use live GitHub PRs in those Spaces"
+                                target:nil
+                                action:nil];
+    live.state = NSControlStateValueOff;
+    [live sizeToFit];
+    alert.accessoryView = live;
+  }
   auto prepared = std::make_shared<Plan>(std::move(plan));
   [alert
       beginSheetModalForWindow:window
              completionHandler:^(NSModalResponse response) {
-               if (response == NSAlertFirstButtonReturn && Window(owner))
+               if (response == NSAlertFirstButtonReturn && Window(owner)) {
+                 prepared->enable_live_github =
+                     live && live.state == NSControlStateValueOn;
                  Commit(std::move(*prepared), base::BindOnce(&Finished, owner));
+               }
              }];
 }
 

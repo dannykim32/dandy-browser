@@ -30,6 +30,7 @@ struct GitHubPullRequest {
   std::string author;
   bool authored = false;
 };
+bool IsGitHubPullRequestURL(const GURL& url);
 bool ParseGitHubSearch(std::string_view body,
                        GitHubFilter filter,
                        std::vector<GitHubPullRequest>* results,

@@ -1,7 +1,5 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
-#include "personal/browser_import.h"
-
 #include "base/functional/bind.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/uuid.h"
@@ -15,6 +13,8 @@
 #include "components/bookmarks/browser/bookmark_model_load_waiter.h"
 #include "components/history/core/browser/history_service.h"
 #include "components/prefs/pref_service.h"
+#include "personal/browser_import.h"
+#include "personal/github_folder.h"
 #include "personal/workspace.h"
 
 namespace personal::migration {
@@ -88,6 +88,16 @@ void Populate(Plan plan,
   prefs->CommitPendingWrite();
   bool published =
       WorkspaceController::Get().PublishImportedSpaces(profile.get(), spaces);
+  // No provider is started while preparing a plan or on failed publication.
+  if (published && plan.enable_live_github) {
+    if (auto* folder = GitHubFolder::ForProfile(profile.get())) {
+      for (size_t i = 0; i < spaces.size(); ++i) {
+        if (plan.spaces[i].had_github_folder) {
+          folder->SetEnabled(spaces[i].id, true);
+        }
+      }
+    }
+  }
   std::move(done).Run(published ? spaces.front().id : std::string());
 }
 

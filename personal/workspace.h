@@ -44,7 +44,12 @@ class WorkspaceController : public BrowserCollectionObserver {
   std::vector<Space> Spaces();
   // Describes a window without persisting a provisional startup identity.
   Space SpaceForBrowser(BrowserWindowInterface* browser);
-  bool MayPresent(BrowserWindowInterface* browser, bool activate);
+  // Keep the returned guard alive through native Show/Activate. A rejected
+  // request returns nullopt. A successful handoff parks the old window only
+  // after the platform has had a chance to order the destination in front.
+  [[nodiscard]] std::optional<base::ScopedClosureRunner> BeginPresentation(
+      BrowserWindowInterface* browser,
+      bool activate);
   std::string AccountName(BrowserWindowInterface* browser);
   void Select(const std::string& id);
   // Open an external HTTP(S) URL in the chosen space's own profile. The
@@ -72,6 +77,8 @@ class WorkspaceController : public BrowserCollectionObserver {
  private:
   WorkspaceController();
   void OnAppTerminating();
+  void FinishPresentation(base::WeakPtr<BrowserWindowInterface> previous,
+                          base::WeakPtr<BrowserWindowInterface> destination);
   void SelectInternal(const std::string& id,
                       std::optional<GURL> external_url,
                       base::WeakPtr<BrowserWindowInterface> preview,

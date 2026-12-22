@@ -266,12 +266,13 @@ std::u16string SpaceWindowTitle(BrowserWindowInterface* browser,
            WorkspaceController::Get().SpaceForBrowser(browser).name),
        u" · ", l10n_util::GetStringUTF16(IDS_PRODUCT_NAME)});
 }
-bool WorkspaceController::MayPresent(BrowserWindowInterface* browser,
-                                     bool activate) {
+std::optional<base::ScopedClosureRunner> WorkspaceController::BeginPresentation(
+    BrowserWindowInterface* browser,
+    bool activate) {
   if (shutting_down_)
-    return false;
+    return std::nullopt;
   if (!Eligible(browser))
-    return true;
+    return base::ScopedClosureRunner();
   // Describing the sidebar must not register a provisional window. Register
   // only when Chromium actually
   // requests presentation, or when the user explicitly creates a space.
@@ -279,15 +280,16 @@ bool WorkspaceController::MayPresent(BrowserWindowInterface* browser,
   if (!space.id.empty())
     SaveSpace(space);
   if (presented_ == browser)
-    return true;
+    return base::ScopedClosureRunner();
+  base::ScopedClosureRunner handoff;
   if (presented_) {
     if (!activate)
-      return false;
+      return std::nullopt;
     if (!SafeToLeave(presented_)) {
       error_ =
           "Finish dragging, close the dialog, or leave fullscreen to switch "
           "spaces.";
-      return false;
+      return std::nullopt;
     }
     auto bounds = presented_->GetWindow()->GetBounds();
     if (auto* window = BrowserWindow::FromBrowser(presented_)) {
@@ -298,8 +300,11 @@ bool WorkspaceController::MayPresent(BrowserWindowInterface* browser,
       extensions->HideActivePopup();
       extensions->CloseExtensionsMenuIfOpen();
     }
-    SetWindowParked(presented_, true);
-    presented_->GetWindow()->Hide();
+    // Calling Hide here used to leave macOS without a visible Dandy window
+    // and let another app take focus. Both windows keep their own profiles.
+    handoff.ReplaceClosure(base::BindOnce(
+        &WorkspaceController::FinishPresentation, base::Unretained(this),
+        presented_->GetWeakPtr(), browser->GetWeakPtr()));
     if (!browser->GetWindow()->IsFullscreen())
       browser->GetWindow()->SetBounds(bounds);
   }
@@ -308,8 +313,35 @@ bool WorkspaceController::MayPresent(BrowserWindowInterface* browser,
   browser->GetProfile()->GetPrefs()->SetString("personal.last_active_space",
                                                SpaceIdentity::GetId(browser));
   error_.clear();
-  return true;
+  return handoff;
 }
+
+void WorkspaceController::FinishPresentation(
+    base::WeakPtr<BrowserWindowInterface> previous,
+    base::WeakPtr<BrowserWindowInterface> destination) {
+  if (shutting_down_ || !previous || previous->IsDeleteScheduled() ||
+      presented_ == previous.get()) {
+    return;
+  }
+
+  // Native callbacks can close the target or start another switch. Never
+  // park the last visible window or overwrite a newer selection.
+  if (!presented_ || (presented_ == destination.get() &&
+                      (destination->IsDeleteScheduled() ||
+                       !destination->GetWindow()->IsVisible()))) {
+    if (destination && !destination->IsDeleteScheduled()) {
+      SetWindowParked(destination.get(), true);
+    }
+    presented_ = previous.get();
+    SetWindowParked(presented_, false);
+    presented_->GetProfile()->GetPrefs()->SetString(
+        "personal.last_active_space", SpaceIdentity::GetId(presented_));
+    return;
+  }
+  SetWindowParked(previous.get(), true);
+  previous->GetWindow()->Hide();
+}
+
 void WorkspaceController::Select(const std::string& id) {
   SelectInternal(id, std::nullopt, {}, {});
 }
@@ -594,7 +626,7 @@ void WorkspaceController::OnBrowserClosed(BrowserWindowInterface* browser) {
 void WorkspaceController::OnBrowserActivated(BrowserWindowInterface* browser) {
   if (!Eligible(browser) || !browser->GetWindow()->IsVisible())
     return;  // Ignore delayed activation notifications from a parked window.
-  if (Eligible(browser) && !MayPresent(browser, true)) {
+  if (!BeginPresentation(browser, true)) {
     browser->GetWindow()->Hide();
     if (presented_)
       presented_->GetWindow()->Show();

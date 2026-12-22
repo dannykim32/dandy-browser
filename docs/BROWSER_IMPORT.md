@@ -27,6 +27,14 @@ Each import creates a new Chromium profile, even on a repeat import. Dandy never
 
 Open tabs are saved without loading their sites. Dandy does not resume back/forward history, unsaved forms, active tabs or split layouts. Favorites can diverge after import. Arc archives, Easels, Boosts, live providers, custom icons, exact themes, keyboard mappings and custom search engines stay behind.
 
+## GitHub pull requests
+
+Arc stores the last set of results alongside the live folder definition. The import review offers **Use live GitHub PRs in those Spaces** only when it finds Arc’s GitHub provider marker. This is off by default. If you enable it, sign in to GitHub in the new profile. Dandy checks GitHub for open pull requests you authored, were assigned, or were asked to review. It does not import Arc’s login or hidden-item list.
+
+The original links remain available in **Saved PRs from Arc**, collapsed by default. Custom folder names get a saved-copy suffix. A merged PR may still appear if you expand that saved copy. Only the live list reflects current status.
+
+For imports from Beta 2 or 3, right-click a folder containing only saved GitHub PR links and choose **Use live GitHub PRs and keep saved links**. The original folder collapses. **Pull Requests** becomes **Saved pull requests** and custom titles stay intact. This command is available when the Space has no live folder. Mixed folders are left alone. You can also add the live folder directly from Space options.
+
 ## Privacy and limits
 
 Dandy reads the selected local files on this Mac. It does not sign into the source browser, copy its profile directory, or transfer cookies, site storage, permissions, autofill, payments, extension code or extension data. Sign in again where needed. Use your password manager separately. If you use Password Manager’s CSV import, treat the CSV as plaintext and remove it securely afterward.

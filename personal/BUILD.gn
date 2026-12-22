@@ -537,6 +537,7 @@ source_set("browser_import") {
     "//url",
   ]
   deps = [
+    ":github_folder",
     ":workspace",
     "//chrome/browser/bookmarks:bookmarks",
     "//chrome/browser/history",

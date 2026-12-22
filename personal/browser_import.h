@@ -30,6 +30,7 @@ struct ImportedSpace {
   std::string name;
   std::string theme;
   OrganizationModel model;
+  bool had_github_folder = false;
 };
 
 struct Bookmark {
@@ -43,6 +44,8 @@ struct Bookmark {
 struct Plan {
   std::string name;
   std::vector<ImportedSpace> spaces;
+  // Set only by the review sheet, never by data from a source browser.
+  bool enable_live_github = false;
   std::vector<Bookmark> bookmarks;
   history::URLRows history;
   base::DictValue settings;
@@ -56,6 +59,11 @@ struct Plan {
 // Blocking, read-only operations. The picker runs both on a worker.
 std::vector<Candidate> Discover(Source source, const base::FilePath& root);
 Plan Prepare(const Candidate& candidate, bool include_history);
+
+// Older imports lack provider metadata. Offer a user-initiated conversion
+// only for folders made entirely of saved GitHub PR links.
+bool CanOfferLivePRs(const OrganizationModel& model, const std::string& id);
+bool ArchiveSavedPRs(OrganizationModel& model, const std::string& id);
 
 // UI thread. Returns the first published Space ID, or empty on failure.
 void Commit(Plan plan, base::OnceCallback<void(std::string)> done);

@@ -98,6 +98,7 @@
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/any_widget_observer.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/widget/widget_observer.h"
 
 namespace personal {
 namespace {
@@ -154,6 +155,77 @@ OrganizationRow* FirstRow(views::View* root) {
     if (auto* row = FirstRow(child))
       return row;
   return nullptr;
+}
+
+// Check the handoff itself, not just which window remains after it settles.
+class SpaceHandoffObserver : public views::WidgetObserver {
+ public:
+  explicit SpaceHandoffObserver(views::Widget* destination)
+      : destination_(destination) {}
+
+  void OnWidgetVisibilityChanged(views::Widget*, bool visible) override {
+    if (!visible) {
+      ++hides;
+      EXPECT_TRUE(destination_->IsVisible()) << "No Space covers the desktop";
+    }
+  }
+
+  int hides = 0;
+
+ private:
+  const raw_ptr<views::Widget> destination_;
+};
+
+void CheckSpaceHandoff(BrowserWindowInterface* original, bool isolated) {
+  auto& controller = WorkspaceController::Get();
+  const auto first = SpaceIdentity::GetId(original);
+  controller.Create(original, "Writing", isolated);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return VisibleSpace() && VisibleSpace() != original; }));
+  auto* second = VisibleSpace();
+  ASSERT_EQ(isolated, second->GetProfile() != original->GetProfile());
+  for (int i = 0; i < 4; ++i) {
+    auto* source =
+        BrowserView::GetBrowserViewForBrowser(VisibleSpace())->GetWidget();
+    BrowserWindowInterface* target = i % 2 ? second : original;
+    SpaceHandoffObserver observer(
+        BrowserView::GetBrowserViewForBrowser(target)->GetWidget());
+    source->AddObserver(&observer);
+    controller.Select(i % 2 ? SpaceIdentity::GetId(second) : first);
+    const bool switched =
+        base::test::RunUntil([&] { return VisibleSpace() == target; });
+    source->RemoveObserver(&observer);
+    ASSERT_TRUE(switched);
+    EXPECT_EQ(1, observer.hides);
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SpaceHandoffKeepsWindowVisible) {
+  CheckSpaceHandoff(browser(), false);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                       IsolatedSpaceHandoffKeepsWindowVisible) {
+  CheckSpaceHandoff(browser(), true);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, AbortedHandoffKeepsOriginalSpace) {
+  auto& controller = WorkspaceController::Get();
+  controller.Create(browser(), "Writing", false);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return VisibleSpace() && VisibleSpace() != browser(); }));
+  auto* current = VisibleSpace();
+  {
+    // Model an early return before the native target is ordered in front.
+    auto guard = controller.BeginPresentation(browser(), true);
+    ASSERT_TRUE(guard);
+    EXPECT_TRUE(current->GetWindow()->IsVisible());
+  }
+  EXPECT_EQ(current, controller.presented_browser());
+  EXPECT_EQ(current, VisibleSpace());
+  controller.Select(SpaceIdentity::GetId(browser()));
+  EXPECT_TRUE(
+      base::test::RunUntil([&] { return VisibleSpace() == browser(); }));
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SpaceShortcutsWorkWhileCollapsed) {
