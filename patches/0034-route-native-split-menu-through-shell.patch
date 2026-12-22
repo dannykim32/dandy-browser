@@ -1,0 +1,41 @@
+--- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
++++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
+@@ -4,6 +4,9 @@
+ 
+ #import "chrome/browser/ui/views/frame/browser_native_widget_mac.h"
+ #include "personal/shell_style.h"
++#include "personal/split_view.h"
++#include "personal/tab_shortcut_dispatch.h"
++#include "personal/workspace.h"
+ 
+ #include <array>
+ 
+@@ -566,6 +569,14 @@
+       result->enable = omnibox_feature_configs::Toolbelt::Get().enabled;
+       break;
+     }
++    case IDC_NEW_SPLIT_TAB: {
++      if (personal::UseShell(browser)) {
++        result->enable = result->enable &&
++                         personal::CanChangeTabLayout(browser) &&
++                         personal::CanAddSplitView(browser);
++      }
++      break;
++    }
+     case IDC_TOGGLE_VERTICAL_TABS: {
+       // TODO(crbug.com/475222200): When in immersive, swapping between tab
+       // strip types create duplicate tab strips. Until that is resolved,
+@@ -713,6 +724,13 @@
+       }
+     }
+   } else if (command == IDC_NEW_SPLIT_TAB) {
++    // The shell owns split eligibility. In particular, a pinned Favorite must
++    // not fall through to Chromium's generic split creation.
++    if (personal::UseShell(browser)) {
++      personal::RunTabShortcutIfRegistered(
++          browser, personal::TabShortcutAction::kAddSplit);
++      return true;
++    }
+     const bool is_tab_menu =
+         IsCommandTriggeredFromMacMenu(IDC_TAB_MENU, IDC_NEW_SPLIT_TAB);
+ 

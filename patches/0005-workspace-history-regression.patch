@@ -1,0 +1,65 @@
+--- a/chrome/browser/sessions/tab_restore_service_unittest.cc
++++ b/chrome/browser/sessions/tab_restore_service_unittest.cc
+@@ -537,6 +537,62 @@
+   ASSERT_EQ(kSampleValue, tab->extra_data[std::string(kSampleKey)]);
+ }
+ 
++// A window metadata command must not inherit the preceding entry's tab state.
++TEST_F(TabRestoreServiceImplWithMockClientTest,
++       PersonalWindowIdentitySurvivesMixedClosedEntries) {
++  ON_CALL(*mock_tab_restore_service_client_, ShouldTrackURLForRestore(_))
++      .WillByDefault(Return(true));
++  AddThreeNavigations();
++  service_->CreateHistoricalTab(live_tab(), -1);
++  const std::string key = "personal.space_id.v1";
++  const std::string first = "10000000-0000-4000-8000-000000000001";
++  const std::string second = "10000000-0000-4000-8000-000000000002";
++  auto close_window = [&](const std::string& space) {
++    const SessionID window_id = SessionID::NewUnique();
++    const SessionID tab_id = SessionID::NewUnique();
++    const auto navigation =
++        SerializedNavigationEntryTestHelper::CreateNavigationForTest();
++    testing::NiceMock<MockLiveTab> tab;
++    ON_CALL(tab, GetSessionID).WillByDefault(Return(tab_id));
++    ON_CALL(tab, GetEntryCount).WillByDefault(Return(1));
++    ON_CALL(tab, GetEntryAtIndex).WillByDefault(Return(navigation));
++    testing::NiceMock<MockLiveTabContext> context;
++    ON_CALL(context, GetSessionID).WillByDefault(Return(window_id));
++    ON_CALL(context, GetWindowType)
++        .WillByDefault(Return(sessions::SessionWindow::TYPE_NORMAL));
++    ON_CALL(context, GetUserTitle).WillByDefault(Return(space));
++    ON_CALL(context, GetTabCount).WillByDefault(Return(1));
++    ON_CALL(context, GetLiveTabAt).WillByDefault(Return(&tab));
++    ON_CALL(context, GetExtraDataForWindow)
++        .WillByDefault(Return(ExtraData{{key, space}}));
++    service_->BrowserClosing(&context);
++    service_->BrowserClosed(&context);
++  };
++  close_window(first);
++  close_window(second);
++  auto validate = [&]() {
++    ASSERT_EQ(3u, service_->entries().size());
++    std::vector<std::string> restored_spaces;
++    size_t standalone_tabs = 0;
++    for (const auto& entry : service_->entries()) {
++      if (entry->type == sessions::tab_restore::Type::TAB) {
++        ++standalone_tabs;
++        EXPECT_EQ(3u, static_cast<Tab*>(entry.get())->navigations.size());
++      } else {
++        ASSERT_EQ(sessions::tab_restore::Type::WINDOW, entry->type);
++        auto* window = static_cast<Window*>(entry.get());
++        ASSERT_TRUE(window->extra_data.contains(key));
++        restored_spaces.push_back(window->extra_data.at(key));
++      }
++    }
++    EXPECT_EQ(1u, standalone_tabs);
++    EXPECT_THAT(restored_spaces, UnorderedElementsAre(first, second));
++  };
++  validate();
++  RecreateService();
++  validate();
++}
++
+ // Ensure fields are written and read from saved state.
+ TEST_F(TabRestoreServiceImplWithMockClientTest, WindowRestore) {
+   ON_CALL(*mock_tab_restore_service_client_, ShouldTrackURLForRestore(_))

@@ -1,0 +1,136 @@
+diff --git a/chrome/browser/prefs/session_startup_pref.cc b/chrome/browser/prefs/session_startup_pref.cc
+index ebf99a645dd0a59663461672c16f230664aebec8..d2398c5a1909d869e5e140bb6b12e48c2baf7b14 100644
+--- a/chrome/browser/prefs/session_startup_pref.cc
++++ b/chrome/browser/prefs/session_startup_pref.cc
+@@ -59,7 +59,7 @@ void SessionStartupPref::RegisterProfilePrefs(
+     user_prefs::PrefRegistrySyncable* registry) {
+   uint32_t flags = user_prefs::PrefRegistrySyncable::SYNCABLE_PREF;
+   registry->RegisterIntegerPref(prefs::kRestoreOnStartup,
+-                                TypeToPrefValue(GetDefaultStartupType()),
++                                TypeToPrefValue(SessionStartupPref::LAST),
+                                 flags);
+   registry->RegisterListPref(prefs::kURLsToRestoreOnStartup, flags);
+ }
+diff --git a/chrome/browser/profiles/profiles_state.cc b/chrome/browser/profiles/profiles_state.cc
+index 480939cf9e05b97e5cc4bec66a48ef2de90103cf..c86bdab7a44ac755895d5e8c5371ad06421e15c6 100644
+--- a/chrome/browser/profiles/profiles_state.cc
++++ b/chrome/browser/profiles/profiles_state.cc
+@@ -118,7 +118,7 @@ void RegisterPrefs(PrefRegistrySimple* registry) {
+   registry->RegisterBooleanPref(prefs::kBrowserAddPersonEnabled, true);
+   registry->RegisterBooleanPref(prefs::kForceBrowserSignin, false);
+   registry->RegisterBooleanPref(prefs::kBrowserShowProfilePickerOnStartup,
+-                                true);
++                                false);
+   registry->RegisterIntegerPref(
+       prefs::kBrowserProfilePickerAvailabilityOnStartup,
+       static_cast<int>(ProfilePicker::AvailabilityOnStartup::kEnabled));
+diff --git a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
+index 37e58c370bfcbaf25d9abe60311a26ef8b3023aa..3d1cba3eae7903c8395fff27a6e19d19f6a7a36c 100644
+--- a/chrome/browser/sessions/session_service_base.cc
++++ b/chrome/browser/sessions/session_service_base.cc
+@@ -282,6 +282,9 @@ void SessionServiceBase::TabInserted(WebContents* contents) {
+   }
+   SetTabWindow(session_tab_helper->window_id(),
+                session_tab_helper->session_id());
++  ScheduleCommand(sessions::CreateAddTabExtraDataCommand(
++      session_tab_helper->session_id(), personal::kTabIdKey,
++      personal::TabIdentity::GetId(contents)));
+   std::string app_id = apps::GetAppIdForWebContents(contents);
+   if (!app_id.empty()) {
+     SetTabExtensionAppID(session_tab_helper->window_id(),
+diff --git a/chrome/browser/ui/tabs/tab_strip_prefs.cc b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+index 33cdaad9d20d06bd94c9ec0c701178b54f10bc32..20954351bfcd7f87d714cc3401639f9453325c5f 100644
+--- a/chrome/browser/ui/tabs/tab_strip_prefs.cc
++++ b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+@@ -22,6 +22,7 @@ namespace tabs {
+ 
+ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterDictionaryPref("personal.organization");
++  registry->RegisterStringPref("personal.last_active_space", "");
+   registry->RegisterBooleanPref(prefs::kTabSearchPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kOrganizerPanelPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kEverythingMenuPinnedToTabstrip, true);
+diff --git a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+index 8bb4bf68933679e18f6981d2949500161e94e109..bfd8155fc0e82c6adf3e8ff1ba7b17d9d5c08b02 100644
+--- a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
+@@ -609,7 +609,9 @@ void BaseTabStripRegionView::OnChildrenAdded(
+     }
+   }
+   hover_tab_selector_->CancelTabTransition();
+-  tab_strip_view_->OnChildrenAdded(handles);
++  if (tab_strip_view_ && tab_strip_view_->GetVisible()) {
++    tab_strip_view_->OnChildrenAdded(handles);
++  }
+ }
+ 
+ void BaseTabStripRegionView::OnChildrenRemoved() {
+@@ -619,7 +621,9 @@ void BaseTabStripRegionView::OnChildrenRemoved() {
+ 
+ void BaseTabStripRegionView::OnChildMoved(TabCollectionNode* moved_node) {
+   hover_tab_selector_->CancelTabTransition();
+-  tab_strip_view_->OnChildMoved(moved_node);
++  if (tab_strip_view_ && tab_strip_view_->GetVisible()) {
++    tab_strip_view_->OnChildMoved(moved_node);
++  }
+ }
+ 
+ void BaseTabStripRegionView::OnActiveTabChanged(
+@@ -628,7 +632,9 @@ void BaseTabStripRegionView::OnActiveTabChanged(
+     hover_card_controller_->UpdateHoverCard(
+         nullptr, HoverCardUpdateType::kSelectionChanged);
+   }
+-  tab_strip_view_->OnActiveTabChanged(active_tab);
++  if (tab_strip_view_ && tab_strip_view_->GetVisible()) {
++    tab_strip_view_->OnActiveTabChanged(active_tab);
++  }
+ }
+ 
+ 
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index f1efeda7db616818b8129a2915f051c7107a14ed..616022252edf806ff9e6414e8361d3116d02f07d 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -1651,12 +1651,13 @@ void BrowserView::OnVerticalTabStripModeChanged(
+ // BrowserView, BrowserWindow implementation:
+ 
+ void BrowserView::Show() {
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+   // Attempts to show closed windows should no-op.
+   if (browser_widget_->IsClosed()) {
+     return;
+   }
+ 
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
++
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+             &BrowserView::Show, weak_ptr_factory_.GetWeakPtr()))) {
+@@ -1761,7 +1762,6 @@ void BrowserView::Close() {
+ }
+ 
+ void BrowserView::Activate() {
+-  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+   if (browser_widget_->IsClosed()) {
+     // Since the activation is asynchronous, it's possible that the browser has
+     // been closed before the activation is ready, in this case, we don't have
+@@ -1769,6 +1769,8 @@ void BrowserView::Activate() {
+     return;
+   }
+ 
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
++
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+             &BrowserView::Activate, weak_ptr_factory_.GetWeakPtr()))) {
+--- a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
++++ b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
+@@ -403,7 +403,7 @@
+   if (visible && is_first_window_presentation_) {
+     is_first_window_presentation_ = false;
+     // Only scroll-in the active tab for the first window presentation.
+-    if (collection_node_) {
++    if (GetVisible() && collection_node_) {
+       OnActiveTabChanged(collection_node_->GetController()->GetActiveTab());
+     }
+   }

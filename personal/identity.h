@@ -1,0 +1,57 @@
+// Copyright 2026 Personal Chromium Authors.
+// SPDX-License-Identifier: MPL-2.0
+#ifndef PERSONAL_IDENTITY_H_
+#define PERSONAL_IDENTITY_H_
+
+#include <map>
+#include <string>
+
+#include "base/memory/raw_ptr.h"
+#include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/web_contents_user_data.h"
+#include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
+
+class BrowserWindowInterface;
+
+namespace personal {
+inline constexpr char kTabIdKey[] = "personal.tab_id.v1";
+inline constexpr char kSpaceIdKey[] = "personal.space_id.v1";
+
+// A duplicate gets a new ID. A discarded renderer replacement retains its ID.
+class TabIdentity : public content::WebContentsUserData<TabIdentity>,
+                    public content::WebContentsObserver {
+ public:
+  ~TabIdentity() override;
+  const std::string& id() const { return id_; }
+  static std::string GetId(content::WebContents* contents);
+  // Read-only callers must not assign an identity merely by inspecting a tab.
+  static std::string ExistingId(content::WebContents* contents);
+  static void Restore(content::WebContents* contents,
+                      const std::map<std::string, std::string>& extra_data);
+  void AboutToBeDiscarded(content::WebContents* replacement) override;
+
+ private:
+  explicit TabIdentity(content::WebContents* contents);
+  void SetRestoredId(const std::string& id);
+  std::string id_;
+  friend class content::WebContentsUserData<TabIdentity>;
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+class SpaceIdentity {
+ public:
+  DECLARE_USER_DATA(SpaceIdentity);
+  SpaceIdentity(BrowserWindowInterface* browser, const std::string& restored);
+  ~SpaceIdentity();
+  const std::string& id() const { return id_; }
+  static std::string GetId(BrowserWindowInterface* browser);
+  static void Restore(BrowserWindowInterface* browser,
+                      const std::map<std::string, std::string>& extra_data);
+
+ private:
+  void SetRestoredId(const std::string& id);
+  std::string id_;
+  ui::ScopedUnownedUserData<SpaceIdentity> scoped_data_;
+};
+}  // namespace personal
+#endif

@@ -1,0 +1,86 @@
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+index 1f798f8ddfdfba8dd3b6d7cce65b3f5d7f801281..fb02c6052c907789bdb1e1bbdedbceb695b79600 100644
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -297,8 +297,10 @@ if (!is_android) {
+ 
+   source_set("browser_actions_impl") {
+     sources = [ "browser_actions.cc" ]
++    # The native Control-Tab command uses the current sidebar window.
+     public_deps = [ "//base" ]
+     deps = [
++      "//personal:tab_shortcut_dispatch",
+       ":browser_actions",
+       ":browser_command_controller",
+       ":browser_commands",
+@@ -676,8 +678,10 @@ if (!is_android) {
+ 
+   source_set("browser_command_controller_impl") {
+     sources = [ "browser_command_controller.cc" ]
++    # The native Control-Tab command uses the current sidebar window.
+     public_deps = [ ":browser_command_controller" ]
+     deps = [
++      "//personal:tab_shortcut_dispatch",
+       ":accelerator_table",
+       ":browser_actions",
+       ":browser_commands",
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 66af63af2653863a989b72062e4689033bf5deeb..2b6bd1aa507fe8819ac5c93e08592fd3eff228e7 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -263,6 +263,7 @@
+ #include "ui/menus/simple_menu_model.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_class_properties.h"
++#include "personal/tab_shortcut_dispatch.h"
+ 
+ #if !BUILDFLAG(IS_CHROMEOS)
+ #include "chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.h"
+@@ -3214,6 +3215,8 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+           base::BindRepeating(
+               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                  actions::ActionInvocationContext context) {
++                if (personal::CycleRecentTabIfRegistered(bwi, false))
++                  return;
+                 if (chrome::IsCtrlTabMruEnabled(bwi)) {
+                   base::RecordAction(
+                       base::UserMetricsAction("Accel_CycleToNextTab"));
+@@ -3233,6 +3236,8 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+           base::BindRepeating(
+               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                  actions::ActionInvocationContext context) {
++                if (personal::CycleRecentTabIfRegistered(bwi, true))
++                  return;
+                 if (chrome::IsCtrlTabMruEnabled(bwi)) {
+                   base::RecordAction(
+                       base::UserMetricsAction("Accel_CycleToPrevTab"));
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..955c5760510c53ae00892742a2e65dee8b1051fe 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -157,6 +157,7 @@
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/events/keycodes/keyboard_codes.h"
++#include "personal/tab_shortcut_dispatch.h"
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+ #include "chrome/browser/devtools/devtools_policy_dialog.h"
+@@ -811,6 +812,8 @@ void BrowserCommandController::HandleCommandWithDisposition(
+               TabStripUserGestureDetails::GestureType::kKeyboard, time_stamp));
+       break;
+     case IDC_CYCLE_TO_NEXT_TAB:
++      if (personal::CycleRecentTabIfRegistered(browser_, false))
++        break;
+       if (IsCtrlTabMruEnabled(browser_)) {
+         base::RecordAction(base::UserMetricsAction("Accel_CycleToNextTab"));
+         CycleToMruTab(browser_,
+@@ -826,6 +829,8 @@ void BrowserCommandController::HandleCommandWithDisposition(
+       }
+       break;
+     case IDC_CYCLE_TO_PREV_TAB:
++      if (personal::CycleRecentTabIfRegistered(browser_, true))
++        break;
+       if (IsCtrlTabMruEnabled(browser_)) {
+         base::RecordAction(base::UserMetricsAction("Accel_CycleToPrevTab"));
+         CycleToMruTab(browser_,

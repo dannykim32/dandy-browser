@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Upgrade state fixture",
+  "version": "1.0",
+  "permissions": [
+    "storage"
+  ],
+  "action": {
+    "default_title": "Upgrade state fixture",
+    "default_popup": "popup.html"
+  }
+}
