@@ -14,6 +14,9 @@
 #include "ui/views/context_menu_controller.h"
 #include "ui/views/view.h"
 class BrowserWindowInterface;
+namespace content {
+class WebContents;
+}
 namespace views {
 class Label;
 class LabelButton;
@@ -42,6 +45,10 @@ class GitHubFolderView final : public views::View,
   void HideRefreshFeedback();
   void Open(std::string url);
   void Close(std::string url);
+  void CloseFinishedPR(std::string space,
+                       std::string login,
+                       std::string url,
+                       base::WeakPtr<content::WebContents> tab);
   int OpenTab(std::string_view url) const;
   void ExecuteCommand(int command, int event_flags) override;
   void ShowContextMenuForViewImpl(views::View*,

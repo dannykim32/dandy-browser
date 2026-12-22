@@ -3,6 +3,7 @@
 #include "personal/browser_import.h"
 
 #import <AppKit/AppKit.h>
+#import <dispatch/dispatch.h>
 
 #include <memory>
 
@@ -57,8 +58,14 @@ void Finished(Owner owner, std::string id) {
   [alert addButtonWithTitle:@"Stay here"];
   [alert beginSheetModalForWindow:window
                 completionHandler:^(NSModalResponse response) {
-                  if (response == NSAlertFirstButtonReturn && Window(owner))
-                    WorkspaceController::Get().Select(id);
+                  if (response != NSAlertFirstButtonReturn)
+                    return;
+                  // AppKit can still report the sheet as attached here. Let it
+                  // finish dismissing before the normal Space switch checks.
+                  dispatch_async(dispatch_get_main_queue(), ^{
+                    if (Window(owner))
+                      WorkspaceController::Get().Select(id);
+                  });
                 }];
 }
 

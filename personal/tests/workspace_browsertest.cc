@@ -89,6 +89,7 @@
 #include "ui/views/controls/button/checkbox.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/combobox/combobox.h"
+#include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/drag_controller.h"
 #include "ui/views/focus/focus_manager.h"
@@ -516,6 +517,48 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
   ASSERT_TRUE(view->GetFocusManager()->ProcessAccelerator(
       ui::Accelerator(ui::VKEY_TAB, ui::EF_CONTROL_DOWN)));
   EXPECT_EQ(tabs->active_index(), 2);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, LongSidebarReachesTemporaryTabs) {
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* add = NamedView(view, u"New folder in Pinned");
+  ASSERT_TRUE(add);
+  ui::AXActionData activate;
+  activate.action = ax::mojom::Action::kDoDefault;
+  for (int i = 0; i < 28; ++i) {
+    ASSERT_TRUE(add->HandleAccessibleAction(activate));
+    base::RunLoop().RunUntilIdle();
+    auto* field = views::AsViewClass<views::Textfield>(
+        view->GetFocusManager()->GetFocusedView());
+    ASSERT_TRUE(field) << i;
+    auto* row = views::AsViewClass<OrganizationRow>(field->parent());
+    ASSERT_TRUE(row);
+    row->HandleKeyEvent(field, ui::KeyEvent(ui::EventType::kKeyPressed,
+                                            ui::VKEY_ESCAPE, ui::EF_NONE));
+    base::RunLoop().RunUntilIdle();
+  }
+  view->DeprecatedLayoutImmediately();
+  auto* temporary = NamedView(view, u"Temporary tabs");
+  ASSERT_TRUE(temporary);
+  views::ScrollView* scroll = nullptr;
+  for (auto* v = temporary; v && !scroll; v = v->parent())
+    scroll = views::AsViewClass<views::ScrollView>(v);
+  ASSERT_TRUE(scroll);
+  auto* new_tab = NamedView(view, u"＋ New tab");
+  ASSERT_TRUE(new_tab);
+  EXPECT_FALSE(new_tab->GetVisibleBounds().IsEmpty());
+  EXPECT_GT(scroll->contents()->height(), scroll->height());
+  scroll->ScrollToPosition(scroll->vertical_scroll_bar(), 0);
+  EXPECT_TRUE(temporary->GetVisibleBounds().IsEmpty());
+  for (int i = 0; i < 30; ++i) {
+    scroll->OnMouseWheel(ui::MouseWheelEvent(
+        gfx::Vector2d(0, -120), gfx::PointF(20, 20), gfx::PointF(20, 20),
+        base::TimeTicks::Now(), ui::EF_NONE, ui::EF_NONE));
+  }
+  base::RunLoop().RunUntilIdle();
+  EXPECT_GT(scroll->GetVisibleRect().y(), 0);
+  EXPECT_FALSE(temporary->GetVisibleBounds().IsEmpty());
+  EXPECT_FALSE(new_tab->GetVisibleBounds().IsEmpty());
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,

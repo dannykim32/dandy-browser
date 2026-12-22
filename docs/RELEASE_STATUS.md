@@ -1,8 +1,12 @@
 # Release status
 
-Dandy Browser is an experimental preview for Apple Silicon Macs. The new browser controls are in English. Updates are manual. Check [Releases](https://github.com/dannykim32/dandy-browser/releases) for available builds and [installation instructions](PUBLIC_RELEASE.md) before testing.
+Dandy Browser is an experimental preview for Apple Silicon Macs. The new browser controls are in English. Beta 1 and Beta 2 require manual updates. Check [Releases](https://github.com/dannykim32/dandy-browser/releases) for available builds and [installation instructions](PUBLIC_RELEASE.md) before testing.
 
-## Beta 2 candidate
+## Beta 3 development
+
+The sidebar scrolls through long folder lists and keeps New tab below the list. The importer waits for the macOS dialog to finish closing before switching Spaces. The GitHub folder checks the status of PRs that disappear from a complete refresh before closing eligible background tabs it opened. Update-enabled packaging uses Sparkle and a signed GitHub feed. Check the release tag and distribution notes for availability.
+
+## Beta 2
 
 This source adds optional first-launch setup and reviewed [imports from Chrome and Arc](BROWSER_IMPORT.md). The Chromium pin and macOS app identity are unchanged. Beta 1 users can import from Space options. The candidate requires its own signature, notarization and installation checks. Use the release tag and checksums to distinguish builds.
 

@@ -1,12 +1,14 @@
 # Move from Chrome or Arc on macOS
 
-The Beta 2 candidate includes this importer. Beta 1 does not. Both builds use the same app name and Chromium version. Check the release tag when downloading.
+The importer is available starting in Beta 2. Both builds use the same app name and Chromium version. Check the release tag when downloading.
 
 1. Quit Chrome or Arc with **⌘Q** while the tabs you want are still open. Closing windows first can remove them from the saved session.
 2. On a fresh install, click **From Arc** or **From Chrome** under **Welcome to Dandy** in the sidebar. To skip setup, click **Start fresh**. On an upgrade or anytime later, open **Space options (…) → Import from Chrome or Arc…** and choose the browser. You can also press **⌘T**, type **>Import from Chrome or Arc** and press Return.
 3. Choose one local profile. For Arc, look for the Space names beside the profile. Check **Include recent history** only if you want that browsing history copied.
 4. Click **Preview**. Check the Space names, counts and warnings. Cancel here to make no changes. If a source was busy, quit it and preview again.
 5. Click **Import**, then **Open first Space**. Find the other Spaces in the sidebar. Repeat for each separate profile you want to bring over.
+
+**If Beta 2 stays on Personal after “Your Spaces are ready”**, click the imported Space at the bottom of the sidebar. Only five shortcuts fit there. Right-click **+** to see the full list. Check that list before importing again, since each import creates a separate profile.
 
 After importing, quit Dandy with **⌘Q**, reopen the same app and check the imported Spaces before retiring the source browser.
 

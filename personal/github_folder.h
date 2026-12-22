@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "base/callback_list.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
@@ -35,7 +36,7 @@ bool ParseGitHubSearch(std::string_view body,
                        bool* limited);
 void MergeGitHubPullRequests(std::vector<GitHubPullRequest>* results);
 
-// Reads only fixed GitHub search pages in this profile's normal web session.
+// Reads fixed searches and checks missing, folder-opened PRs in this profile.
 // Cookie values and credentials are never extracted, copied or separately
 // saved.
 class GitHubFolder final : public base::SupportsUserData::Data,
@@ -51,6 +52,14 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   bool Collapsed(std::string_view space) const;
   void ToggleCollapsed(std::string_view space);
   void Refresh();
+  // Only accepts URLs from the current snapshot. The view owns the tab and
+  // decides whether it is still safe to close when confirmation arrives.
+  void WatchOpenedPR(const std::string& url,
+                     const std::string& space,
+                     base::WeakPtr<content::WebContents> tab,
+                     base::OnceClosure confirmed);
+  bool CheckingStatusForTesting() const { return checking_missing_; }
+  void AllowRefreshForTesting() { next_refresh_ = {}; }
   base::CallbackListSubscription Observe(base::RepeatingClosure callback);
   bool error() const { return errored_; }
   bool connected() const { return connected_; }
@@ -61,6 +70,14 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   const std::vector<GitHubPullRequest>& items() const { return items_; }
 
  private:
+  struct Watch {
+    std::string url, space;
+    base::WeakPtr<content::WebContents> tab;
+    base::OnceClosure confirmed;
+  };
+  void CheckNextMissing();
+  void CheckedMissing(base::Value value);
+  void LoadPage();
   void Fetch(int stage, int page_number = 1);
   void ReadPage();
   void Received(int stage, int page_number, base::Value value);
@@ -84,6 +101,9 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   std::vector<std::unique_ptr<content::WebContents>> retired_pages_;
   base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
   GURL expected_url_;
+  std::vector<Watch> watches_;
+  std::vector<std::string> missing_;
+  bool checking_missing_ = false;
   base::RepeatingTimer timer_;
   base::OneShotTimer timeout_, retry_;
   base::RepeatingClosureList changed_;

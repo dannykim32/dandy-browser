@@ -36,6 +36,32 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(release.SetupError, "symlink escapes"):
                 release.inspect_bundle(bundle)
 
+    def test_universal_headers_are_not_dependencies_but_both_slices_are_checked(self):
+        with tempfile.TemporaryDirectory() as directory:
+            app = Path(directory) / "Dandy.app"
+            contents = app / "Contents"
+            contents.mkdir(parents=True)
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": release.BUNDLE_ID,
+                "CrProductDirName": release.DATA_DIRECTORY,
+                "CFBundleShortVersionString": "1.0",
+            }))
+            for name in ("Dandy", "Sparkle"):
+                (contents / name).write_bytes(bytes.fromhex("cafebabe"))
+            dep = "/usr/lib/libSystem.B.dylib"
+
+            def otool(command, mode, path, **kwargs):
+                if mode == "-l":
+                    return ""
+                return (f"{path} (architecture x86_64):\n\t/usr/lib/libobjc.A.dylib\n"
+                        f"{path} (architecture arm64):\n\t{dep} (compatibility version 1.0.0)\n")
+
+            with mock.patch.object(release, "run", side_effect=otool):
+                self.assertEqual(release.inspect_bundle(app)["mach_o_count"], 2)
+                dep = "/tmp/foreign.dylib"
+                with self.assertRaisesRegex(release.SetupError, "Non-system"):
+                    release.inspect_bundle(app)
+
     def test_no_archive_before_notarization(self):
         with mock.patch.object(release, "run") as command:
             with self.assertRaisesRegex(release.SetupError, "Notarize"):
@@ -228,6 +254,23 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(IntegrityError, "Missing build provenance"):
                     release.stage_release(args)
             self.assertFalse(stage.exists())
+
+    def test_update_kit_includes_sdk_without_using_signing_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            stage = Path(directory)
+            (stage / "unsigned").mkdir()
+            (stage / release.dandy_updates.ARCHIVE).write_bytes(b"test sdk")
+            record = {"signed": False, "updates": {"beta": 3}}
+            release.save(stage, record)
+            with (mock.patch.object(release, "verify_unsigned"),
+                  mock.patch.object(release, "run", side_effect=lambda *cmd: Path(cmd[-1]).touch()),
+                  mock.patch.object(release.dandy_updates, "seal") as seal):
+                release.signing_kit(argparse.Namespace(stage=stage), record)
+                seal.assert_not_called()
+            kit = stage / "signing-kit"
+            self.assertEqual((kit / release.dandy_updates.ARCHIVE).read_bytes(), b"test sdk")
+            self.assertTrue((kit / "scripts/dandy_updates.py").is_file())
+            self.assertFalse((stage / "beta.xml").exists())
 
     def test_signing_inputs_and_kit_refuse_stage_drift(self):
         with tempfile.TemporaryDirectory() as directory:

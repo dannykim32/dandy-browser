@@ -16,6 +16,12 @@ Adding the GitHub folder enables it for that space. Using the signed-in website 
 
 The folder checks at startup, on manual refresh and on a five-minute timer while enabled. It caches the GitHub account name and up to 300 PR links, titles, numbers and author/status fields in that profile's preferences. Disabling the folder stops refreshes but currently leaves the last cached snapshot on disk. A detected sign-out clears the displayed account and cached results. GitHub search may be incomplete, so verify important work on GitHub.
 
+In builds with automatic PR cleanup, a successful refresh can also load up to five missing PR pages in that profile to confirm their status. GitHub receives those requests like regular page visits and may mark items read. Only tabs opened by this folder in the current session are eligible. Disabling the folder stops tracking them.
+
+## Beta updates on macOS
+
+Beta 1 and 2 require manual installation. Update-enabled builds check a signed feed on GitHub about every six hours and can download a newer signed ZIP in the background. GitHub and its download providers receive ordinary network metadata such as the IP address and user agent. Sparkle's optional system profile reporting is disabled. Dandy does not send tabs, page contents, cookies or Space names in the feed request. **Space options → Turn off automatic updates** stops future scheduled checks and downloads. An already staged update can still install on quit.
+
 ## Optional local model connection
 
 In Model access settings, clicking **Connect** for Codex or Claude Code registers a local MCP server with that host and grants seven days of access to the active web page in the chosen space. A connected host can read text, links, accessible labels and tables visible to the signed-in user. Selecting another page in that space makes it the page the host can read. Selecting a different space pauses access. Page actions defaults to reading. Choosing an open site permits link and button actions on its exact origin. **Browse in assistant tabs** lets the connected chat open background HTTP or HTTPS pages using the paired profile’s sign-ins, read content, fill ordinary text fields and activate controls there. An action can submit a form or change site data. **Update access** applies a new mode to the chosen assistant and keeps its original expiry. **Revoke** in Model access ends a pairing immediately. Closing Settings leaves the pairing active.

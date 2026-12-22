@@ -58,6 +58,7 @@
 #include "personal/split_view.h"
 #include "personal/tab_shortcut_dispatch.h"
 #include "personal/temporary_tab_clear.h"
+#include "personal/updates.h"
 #include "personal/workspace.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/clipboard/clipboard_format_type.h"
@@ -100,6 +101,8 @@ enum SavedPageMenuCommand {
 };
 constexpr int kSplitWithNewTab = 35;
 constexpr int kImportBrowser = 36;
+constexpr int kCheckUpdates = 37;
+constexpr int kAutomaticUpdates = 38;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -236,6 +239,9 @@ class Sidebar final : public views::View,
     scroll_ = AddChildView(std::make_unique<views::ScrollView>());
     scroll_->SetHorizontalScrollBarMode(
         views::ScrollView::ScrollBarMode::kDisabled);
+    // BoxLayout allocates the remaining height to the viewport. Measure the
+    // list independently at that width so expanded rows can scroll past it.
+    scroll_->ClipHeightTo(0, 0);
     scroll_->SetDrawOverflowIndicator(false);
     auto* contents = scroll_->SetContents(std::make_unique<views::View>());
     contents->SetLayoutManager(std::make_unique<views::BoxLayout>(
@@ -343,6 +349,13 @@ class Sidebar final : public views::View,
     status_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
     status_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
     status_->SetVisible(false);
+    restart_ = AddChildView(MakeButton(
+        u"Restart to update", base::BindRepeating(&updates::Restart)));
+    restart_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    restart_->SetMinSize(gfx::Size(0, 32));
+    update_changed_ = updates::Observe(base::BindRepeating(
+        &Sidebar::RefreshUpdate, weak_factory_.GetWeakPtr()));
+    RefreshUpdate();
     dock_ = AddChildView(std::make_unique<views::View>());
     dock_->SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 2), 5));
@@ -553,6 +566,16 @@ class Sidebar final : public views::View,
   }
   void OnSplitTabChanged(const SplitTabChange&) override { QueueRefresh(); }
   void ExecuteCommand(int command, int) override {
+    if (command == kCheckUpdates) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, base::BindOnce(updates::Ready() ? &updates::Restart
+                                                    : &updates::Check));
+      return;
+    }
+    if (command == kAutomaticUpdates) {
+      updates::SetAutomatic(!updates::Automatic());
+      return;
+    }
     if (command == kImportBrowser) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
           FROM_HERE, base::BindOnce([](base::WeakPtr<BrowserWindowInterface> owner) {
@@ -1609,6 +1632,12 @@ class Sidebar final : public views::View,
                        },
                        weak_factory_.GetWeakPtr(), std::move(id)));
   }
+  void RefreshUpdate() {
+    restart_->SetVisible(updates::Ready());
+    restart_->SetEnabledTextColors(palette_.ink);
+    restart_->SetBackground(
+        views::CreateRoundedRectBackground(palette_.selected, 8));
+  }
   void RefreshDock(const Space& current) {
     // Only the Space shortcuts change. New space stays at the trailing edge.
     while (dock_->children().size() > 1) {
@@ -1715,6 +1744,7 @@ class Sidebar final : public views::View,
                                    CanChangeTabLayout(browser_));
     github_->SetSpace(id, palette_);
     RefreshDock(space);
+    RefreshUpdate();
     if (!writable_)
       return;
     std::string focused;
@@ -2078,6 +2108,14 @@ class Sidebar final : public views::View,
     menu_->AddSeparator(ui::NORMAL_SEPARATOR);
     menu_->AddItem(kImportBrowser, u"Import from Chrome or Arc…");
     menu_->AddItem(13, u"Toggle sidebar");
+    if (updates::Available()) {
+      menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+      menu_->AddItem(kCheckUpdates, updates::Ready() ? u"Restart to update"
+                                                    : u"Check for updates…");
+      menu_->AddItem(kAutomaticUpdates, updates::Automatic()
+                                            ? u"Turn off automatic updates"
+                                            : u"Turn on automatic updates");
+    }
     RunMenu(anchor->GetBoundsInScreen(), ui::mojom::MenuSourceType::kMouse);
   }
   void ShowContextMenuForViewImpl(views::View* view,
@@ -2170,6 +2208,7 @@ class Sidebar final : public views::View,
   raw_ptr<views::LabelButton> space_options_ = nullptr;
   raw_ptr<SidebarEditor> editor_ = nullptr;
   raw_ptr<GitHubFolderView> github_ = nullptr;
+  raw_ptr<views::LabelButton> restart_ = nullptr;
   raw_ptr<views::LabelButton> new_tab_ = nullptr;
   raw_ptr<views::LabelButton> new_folder_ = nullptr;
   raw_ptr<views::LabelButton> undo_organization_ = nullptr;
@@ -2207,6 +2246,7 @@ class Sidebar final : public views::View,
   base::ScopedClosureRunner drag_hold_;
   base::OnceClosure pending_split_;
   bool writable_ = false, queued_ = false;
+  base::CallbackListSubscription update_changed_;
   base::CallbackListSubscription workspace_changed_;
   base::CallbackListSubscription github_changed_;
   std::vector<Space> menu_spaces_;

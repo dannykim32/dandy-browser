@@ -19,6 +19,7 @@ import sys
 import tempfile
 import zipfile
 
+import dandy_updates
 from chromium import APP_NAME, BUNDLE_ID, ROOT, SetupError
 from release import archive_name, inspect_bundle, run, verify_signed
 
@@ -137,6 +138,8 @@ def verify_artifact(archive, checksums, manifest, expected_source, expected_team
         report = inspect_bundle(app)
         if report["version"] != record["version"] or report["mach_o_count"] != record.get("mach_o_count"):
             raise SetupError("Signed app version or Mach-O count differs from release record")
+        if "updates" in record:
+            dandy_updates.verify_configuration(app, record["updates"])
         verify_embedded_build(app, record)
         verify_signed(app)
         verify_team(app, expected_team)

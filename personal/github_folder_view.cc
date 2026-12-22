@@ -8,6 +8,8 @@
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/performance_manager/public/graph/page_node.h"
+#include "components/performance_manager/public/performance_manager.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
@@ -288,7 +290,40 @@ void GitHubFolderView::Open(std::string url) {
   content::OpenURLParams params(GURL(url), content::Referrer(),
                                 WindowOpenDisposition::kNewForegroundTab,
                                 ui::PAGE_TRANSITION_LINK, false);
-  browser_->OpenURL(params, base::NullCallback());
+  auto self = weak_factory_.GetWeakPtr();
+  auto* tab = browser_->OpenURL(params, base::NullCallback());
+  if (!self || !tab || !folder_)
+    return;
+  folder_->WatchOpenedPR(
+      url, space_, tab->GetWeakPtr(),
+      base::BindOnce(&GitHubFolderView::CloseFinishedPR, self, space_,
+                     folder_->login(), url, tab->GetWeakPtr()));
+}
+void GitHubFolderView::CloseFinishedPR(
+    std::string space,
+    std::string login,
+    std::string url,
+    base::WeakPtr<content::WebContents> tab) {
+  if (!tab || space != space_ || !folder_->Enabled(space) ||
+      !folder_->connected() || login != folder_->login() ||
+      !CanChangeTabLayout(browser_) || tab->IsBeingDestroyed() ||
+      tab->IsLoading() || !MatchesPR(tab->GetLastCommittedURL(), GURL(url)) ||
+      tab->IsBeingCaptured() || tab->IsCurrentlyAudible() ||
+      tab->NeedToFireBeforeUnload())
+    return;
+  auto* tabs = browser_->GetTabStripModel();
+  const int i = tabs->GetIndexOfWebContents(tab.get());
+  // A tab the user took over is theirs, even after GitHub drops the result.
+  if (i == TabStripModel::kNoTab || i == tabs->active_index() ||
+      tabs->IsTabPinned(i) || tabs->IsTabBlocked(i) || tabs->GetSplitForTab(i) ||
+      tabs->GetTabGroupForTab(i) ||
+      has_explicit_placement_.Run(TabIdentity::ExistingId(tab.get())))
+    return;
+  auto page = performance_manager::PerformanceManager::
+      GetPrimaryPageNodeForWebContents(tab.get());
+  if (!page || page->HadUserEdits())
+    return;
+  tabs->CloseWebContentsAt(i, TabCloseTypes::CLOSE_CREATE_HISTORICAL_TAB);
 }
 void GitHubFolderView::Close(std::string url) {
   if (!CanChangeTabLayout(browser_))

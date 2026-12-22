@@ -6,7 +6,7 @@ Dandy is a Chromium browser for Apple Silicon Macs. It gives each project a spac
 
 [**Download for Mac · Apple Silicon**](https://github.com/dannykim32/dandy-browser/releases) · [Installation guide](docs/PUBLIC_RELEASE.md) · [Known limits](docs/RELEASE_STATUS.md)
 
-Look for a DMG under **Assets**. Until one appears, only the source is available. This experimental beta has manual updates and no production Safe Browsing configuration. Use it as a second browser for testing.
+Look for a DMG under **Assets**. Until one appears, only the source is available. Beta 2 and earlier require manual updates. Update-enabled builds offer **Restart to update** in the sidebar. This experimental browser has no production Safe Browsing configuration. Use it as a second browser for testing.
 
 ## A window for work and personal browsing
 
@@ -14,7 +14,7 @@ Look for a DMG under **Assets**. Until one appears, only the source is available
 - **Keep the pages you come back to.** Pin a page or put it in a folder above your temporary tabs. Closing a pinned page leaves its saved entry in place. Drag two eligible tabs together to read them side by side.
 - **Find your next review.** The Pull Requests folder picks up open PRs you wrote, were assigned, or were asked to review through your GitHub website sign-in. You can also preview a link from another app and choose which space opens it.
 
-The Beta 2 candidate offers **From Arc**, **From Chrome** and **Start fresh** on first launch. If you already use Dandy, choose **Space options → Import from Chrome or Arc** to preview a local profile before adding it. [See what transfers](docs/BROWSER_IMPORT.md).
+Starting in Beta 2, Dandy offers **From Arc**, **From Chrome** and **Start fresh** on first launch. If you already use Dandy, choose **Space options → Import from Chrome or Arc** to preview a local profile before adding it. [See what transfers](docs/BROWSER_IMPORT.md).
 
 ## Try browsing from a chat
 

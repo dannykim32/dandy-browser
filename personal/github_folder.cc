@@ -279,6 +279,8 @@ void GitHubFolder::SetEnabled(std::string_view space, bool enabled) {
   auto pref = profile_->GetPrefs()->GetDict(kGitHubPref).Clone();
   pref.EnsureDict("spaces")->Set(space, enabled);
   profile_->GetPrefs()->SetDict(kGitHubPref, std::move(pref));
+  if (!enabled)
+    std::erase_if(watches_, [&](const Watch& w) { return w.space == space; });
   if (enabled) {
     Refresh();
   } else if (!AnyEnabled()) {
@@ -300,6 +302,17 @@ void GitHubFolder::ToggleCollapsed(std::string_view space) {
   profile_->GetPrefs()->SetDict(kGitHubPref, std::move(pref));
   Changed();
 }
+void GitHubFolder::WatchOpenedPR(const std::string& url,
+                                 const std::string& space,
+                                 base::WeakPtr<content::WebContents> tab,
+                                 base::OnceClosure confirmed) {
+  if (!tab || tab->GetBrowserContext() != profile_ || !Enabled(space) ||
+      !connected_ || login_.empty() ||
+      std::ranges::find(items_, url, &GitHubPullRequest::url) == items_.end())
+    return;
+  watches_.push_back({url, space, std::move(tab), std::move(confirmed)});
+}
+
 void GitHubFolder::Refresh() {
   if (loading_ || !AnyEnabled())
     return;
@@ -308,6 +321,8 @@ void GitHubFolder::Refresh() {
   if (base::TimeTicks::Now() < next_refresh_) {
     return;
   }
+  if (checking_missing_)
+    StopPage();
   next_refresh_ = base::TimeTicks::Now() + base::Seconds(30);
   pending_.clear();
   refresh_login_.clear();
@@ -331,6 +346,9 @@ void GitHubFolder::Fetch(int stage, int page_number) {
   if (page_number > 1)
     url += "&p=" + base::NumberToString(page_number);
   expected_url_ = GURL(url);
+  LoadPage();
+}
+void GitHubFolder::LoadPage() {
   if (!page_) {
     content::WebContents::CreateParams params(profile_);
     params.initially_hidden = true;
@@ -348,7 +366,7 @@ void GitHubFolder::Fetch(int stage, int page_number) {
                                  ui::PAGE_TRANSITION_AUTO_TOPLEVEL, "");
 }
 void GitHubFolder::DidFinishNavigation(content::NavigationHandle* navigation) {
-  if (!loading_ || !navigation->IsInPrimaryMainFrame() ||
+  if ((!loading_ && !checking_missing_) || !navigation->IsInPrimaryMainFrame() ||
       !navigation->HasCommitted())
     return;
   const auto& url = navigation->GetURL();
@@ -363,11 +381,12 @@ void GitHubFolder::DidFinishNavigation(content::NavigationHandle* navigation) {
   }
 }
 void GitHubFolder::DidStopLoading() {
-  if (loading_ && page_ && page_->GetLastCommittedURL() == expected_url_)
+  if ((loading_ || checking_missing_) && page_ &&
+      page_->GetLastCommittedURL() == expected_url_)
     ReadPage();
 }
 void GitHubFolder::ReadPage() {
-  if (!loading_ || !page_ || reading_ ||
+  if ((!loading_ && !checking_missing_) || !page_ || reading_ ||
       page_->GetLastCommittedURL() != expected_url_)
     return;
   auto* frame = page_->GetPrimaryMainFrame();
@@ -377,6 +396,24 @@ void GitHubFolder::ReadPage() {
     return;
   }
   reading_ = true;
+  if (checking_missing_) {
+    // Never infer closure from search membership, text in comments, or a
+    // sign-in redirect. Only the PR header in this exact document counts.
+    frame->ExecuteJavaScriptInIsolatedWorld(
+        uR"JS((() => {
+          const account = document.querySelector('meta[name="user-login"]')?.content;
+          const badge = document.querySelector(
+            '[data-component="PageHeader.Description"] [data-component="StateLabel"][data-status]');
+          const legacy = document.querySelector(
+            '#partial-discussion-header .State, .gh-header .State');
+          const closed = badge ? ['pullClosed', 'pullMerged'].includes(badge.dataset.status) :
+            /^(Closed|Merged)$/i.test(legacy?.textContent.trim() || '');
+          return {account, closed, url: location.href};
+        })())JS",
+        base::BindOnce(&GitHubFolder::CheckedMissing, weak_factory_.GetWeakPtr()),
+        ISOLATED_WORLD_ID_CHROME_INTERNAL);
+    return;
+  }
   ++attempts_;
   frame->ExecuteJavaScriptInIsolatedWorld(
       kReadSearch,
@@ -418,6 +455,7 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
   if (refresh_login_.empty()) {
     refresh_login_ = *account;
     if (login_ != *account) {
+      watches_.clear();
       login_ = *account;
       items_.clear();
       SaveSnapshot();
@@ -460,7 +498,60 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
                             : "Updated · GitHub search pages checked.";
   SaveSnapshot();
   StopPage();
+  std::erase_if(watches_, [](const Watch& w) {
+    if (!w.tab || w.confirmed.IsCancelled())
+      return true;
+    const auto& current = w.tab->GetLastCommittedURL();
+    const GURL target(w.url);
+    return !url::Origin::Create(current).IsSameOriginWith(target) ||
+           (current.path() != target.path() &&
+            !current.path().starts_with(std::string(target.path()) + "/"));
+  });
+  if (!limited_) {
+    for (const auto& w : watches_) {
+      if (missing_.size() == 5)
+        break;
+      if (std::ranges::find(items_, w.url, &GitHubPullRequest::url) ==
+              items_.end() &&
+          !std::ranges::contains(missing_, w.url))
+        missing_.push_back(w.url);
+    }
+  }
+  if (!missing_.empty())
+    CheckNextMissing();
   Changed();
+}
+void GitHubFolder::CheckNextMissing() {
+  if (missing_.empty()) {
+    StopPage();
+    return;
+  }
+  checking_missing_ = true;
+  expected_url_ = GURL(missing_.back());
+  missing_.pop_back();
+  reading_ = false;
+  LoadPage();
+}
+void GitHubFolder::CheckedMissing(base::Value value) {
+  if (!checking_missing_ || !page_ ||
+      page_->GetLastCommittedURL() != expected_url_)
+    return;
+  const auto* data = value.GetIfDict();
+  const auto* account = data ? data->FindString("account") : nullptr;
+  const auto* url = data ? data->FindString("url") : nullptr;
+  if (account && *account == login_ && url && *url == expected_url_.spec()) {
+    const bool closed = data->FindBool("closed").value_or(false);
+    // A still-open PR may have been reassigned. Release it to the user.
+    std::erase_if(watches_, [&](Watch& w) {
+      if (w.url != *url)
+        return false;
+      if (closed && w.tab && Enabled(w.space))
+        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, std::move(w.confirmed));
+      return true;
+    });
+  }
+  CheckNextMissing();
 }
 void GitHubFolder::SaveSnapshot() {
   base::ListValue cache;
@@ -484,6 +575,11 @@ void GitHubFolder::SaveSnapshot() {
 void GitHubFolder::Fail(std::string message,
                         bool clear_account,
                         bool needs_sign_in) {
+  if (checking_missing_) {
+    // A failed status check cannot invalidate the completed search snapshot.
+    StopPage();
+    return;
+  }
   loading_ = false;
   pending_.clear();
   message_ = std::move(message);
@@ -491,6 +587,7 @@ void GitHubFolder::Fail(std::string message,
   if (clear_account) {
     connected_ = false;
     needs_sign_in_ = needs_sign_in;
+    watches_.clear();
     login_.clear();
     items_.clear();
     SaveSnapshot();
@@ -499,6 +596,8 @@ void GitHubFolder::Fail(std::string message,
   Changed();
 }
 void GitHubFolder::StopPage() {
+  checking_missing_ = false;
+  missing_.clear();
   timeout_.Stop();
   retry_.Stop();
   weak_factory_.InvalidateWeakPtrs();

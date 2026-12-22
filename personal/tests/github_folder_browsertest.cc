@@ -316,6 +316,80 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
 }
 
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       OnlyConfirmedFinishedBackgroundTabsClose) {
+  std::atomic<bool> missing{false};
+  std::atomic<int> checks{0};
+  std::atomic<int> scenario{0};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        std::string body;
+        if (url.path() == "/search") {
+          body = Page("fixture-user", missing.load());
+        } else {
+          if (missing)
+            ++checks;
+          body = "<meta name='user-login' content='fixture-user'>"
+                 "<title>PR fixture</title><div data-component='PageHeader.Description'>"
+                 "<span data-component='StateLabel' data-status='";
+          body += scenario == 0 ? "pullOpen" : scenario == 1 ? "pullMerged"
+                                                             : "pullClosed";
+          body += "'></span></div><main>Closed</main>";
+        }
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\nCache-Control: no-store\n\n",
+            body, params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* tabs = browser()->GetTabStripModel();
+  const auto space = SpaceIdentity::GetId(browser());
+  constexpr char16_t kRow[] = u"Make tabs easier to find, fixture/browser #7";
+  for (int test = 0; test < 5; ++test) {
+    scenario = test;
+    missing = false;
+    folder->AllowRefreshForTesting();
+    folder->SetEnabled(space, true);
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return !folder->loading() && FindNamed(view, kRow);
+    }));
+    auto* row = views::AsViewClass<views::Button>(FindNamed(view, kRow));
+    ASSERT_TRUE(row);
+    views::test::ButtonTestApi(row).NotifyDefaultMouseClick();
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return tabs->count() == 2 && !tabs->GetActiveWebContents()->IsLoading() &&
+             tabs->GetActiveWebContents()->GetLastCommittedURL() ==
+                 GURL("https://github.com/fixture/browser/pull/7");
+    }));
+    auto* pr = tabs->GetActiveWebContents();
+    if (test != 3)
+      tabs->ActivateTabAt(0);
+    if (test == 4)
+      tabs->SetTabPinned(tabs->GetIndexOfWebContents(pr), true);
+    missing = true;
+    folder->AllowRefreshForTesting();
+    folder->Refresh();
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return !folder->loading() && !folder->CheckingStatusForTesting() &&
+             !FindNamed(view, kRow);
+    }));
+    base::RunLoop().RunUntilIdle();
+    EXPECT_EQ(test + 1, checks.load());
+    if (test == 1 || test == 2) {
+      EXPECT_EQ(1, tabs->count()) << test;
+    } else {
+      ASSERT_EQ(2, tabs->count()) << test;
+      tabs->CloseWebContentsAt(tabs->GetIndexOfWebContents(pr),
+                               TabCloseTypes::CLOSE_NONE);
+    }
+    ASSERT_EQ(tabs->count(), 1);
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
                        NativeFolderWithoutTokenAndOpen) {
   content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
       [](content::URLLoaderInterceptor::RequestParams* params) {

@@ -561,6 +561,8 @@ source_set("sidebar") {
     "recent_tab_navigation.h",
     "sidebar.cc",
     "sidebar.h",
+    "updates.h",
+    "updates_mac.mm",
   ]
   public_deps = [ "//ui/views" ]
   deps = [
@@ -706,6 +708,7 @@ source_set("github_folder_view") {
     "//chrome/app/vector_icons",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/tabs:tab_strip",
+    "//components/performance_manager",
     "//components/vector_icons",
     "//content/public/browser",
     "//skia",
