@@ -1,0 +1,32 @@
+--- a/content/browser/accessibility/browser_accessibility_state_impl.cc
++++ b/content/browser/accessibility/browser_accessibility_state_impl.cc
+@@ -27,6 +27,7 @@
+ #include "content/public/browser/scoped_accessibility_mode.h"
+ #include "content/public/browser/web_contents_user_data.h"
+ #include "content/public/common/content_switches.h"
++#include "personal/model_frame_snapshot.h"
+ #include "ui/accessibility/accessibility_features.h"
+ #include "ui/accessibility/accessibility_switches.h"
+ #include "ui/accessibility/ax_mode_histogram_logger.h"
+@@ -632,7 +633,8 @@ void BrowserAccessibilityStateImpl::OnWebContentsHidden(
+   // place because screen readers may lose their "point of regard" if the
+   // accessibility tree is destroyed and rebuilt; and because functional and
+   // fast accessibility is required to serve users of screen readers.
+-  if (ax_platform_.IsScreenReaderActive() ||
++  if (personal::IsModelTaskTab(web_contents) ||
++      ax_platform_.IsScreenReaderActive() ||
+       !base::FeatureList::IsEnabled(
+           features::kProgressiveAccessibilityPhase2)) {
+     return;
+@@ -696,8 +698,9 @@ void BrowserAccessibilityStateImpl::ApplyAccessibilityModeToWebContents(
+     return;
+   }
+ 
+-  // Only update the WebContents if it is not hidden.
+-  if (web_contents->GetVisibility() != Visibility::HIDDEN) {
++  // Assistant-created tabs have an explicitly scoped AX client while hidden.
++  if (web_contents->GetVisibility() != Visibility::HIDDEN ||
++      personal::IsModelTaskTab(web_contents)) {
+     web_contents->SetAccessibilityMode(effective_mode);
+   }  // else the WebContents will be updated when it is revealed.
+ }

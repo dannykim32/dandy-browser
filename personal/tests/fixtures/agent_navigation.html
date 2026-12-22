@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<title>Delivery portal</title>
+<nav aria-label="Customers"><a href="model_page.html" id="customer">Sign in</a></nav>
+<main><h1>Delivery portal</h1>
+<section aria-label="Carrier accounts"><a href="model_frame.html">Log in</a></section>
+<h2>Pickup hours</h2>
+<table aria-label="Depot schedule">
+<tr><th scope="col">Service</th><th scope="col">Last pickup</th></tr>
+<tr><th scope="row">Standard</th><td>4:30 PM</td></tr>
+<tr><th scope="row">Express</th><td>6:00 PM</td></tr>
+<tr><th>Private draft</th><td><span contenteditable>never-return-cell-draft</span></td></tr></table>
+<table aria-label="Partner schedule"><tr><th>Service</th><th>Last pickup</th></tr>
+<tr><th scope="row">Standard</th><td>8:00 PM</td></tr></table>
+<h2>Account</h2>
+<button id="menu" aria-expanded="false" onclick="this.setAttribute('aria-expanded','true'); document.querySelector('#detail').hidden=false">Account options</button>
+<a id="detail" href="model_page.html" hidden>Manage invoices</a>
+<button disabled>Disabled action</button>
+<input type="submit" value="Continue to portal">
+<label>Secret phrase<input type="password" value="never-return-input-value"></label>
+<div contenteditable="true" aria-label="Draft">never-return-draft-text</div>
+<iframe title="embedded document" srcdoc="<button>Frame button</button>"></iframe>
+</main>
+</html>

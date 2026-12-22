@@ -1,0 +1,13 @@
+# Local development build. Keep Chromium's extensions and security defaults.
+target_os = "mac"
+target_cpu = "arm64"
+is_debug = false
+is_component_build = true
+is_chrome_branded = false
+symbol_level = 1
+blink_symbol_level = 0
+v8_symbol_level = 0
+use_remoteexec = false
+
+# Ship declared feature defaults, not Chromium's synthetic startup experiments.
+disable_fieldtrial_testing_config = true

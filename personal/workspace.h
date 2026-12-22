@@ -1,0 +1,111 @@
+// Copyright 2026 Personal Chromium Authors.
+// SPDX-License-Identifier: MPL-2.0
+#ifndef PERSONAL_WORKSPACE_H_
+#define PERSONAL_WORKSPACE_H_
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "base/callback_list.h"
+#include "base/functional/callback_helpers.h"
+#include "base/memory/weak_ptr.h"
+#include "base/memory/raw_ptr.h"
+#include "base/scoped_observation.h"
+#include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "personal/organization_prefs.h"
+#include "url/gurl.h"
+
+class BrowserWindowInterface;
+class PrefService;
+class Profile;
+
+namespace personal {
+inline constexpr char kSpacesPref[] = "personal.spaces";
+
+struct Space {
+  std::string id;
+  std::string name;
+  std::string profile_directory;
+  // Presentation only. Empty values retain the original profile/name defaults.
+  std::string theme;
+  std::string icon;
+};
+
+// Browsing objects never change profile. The controller presents retained
+// profile-owned browsers, and refuses user switches during unsafe UI state.
+class WorkspaceController : public BrowserCollectionObserver {
+ public:
+  ~WorkspaceController() override;
+  static WorkspaceController& Get();
+  BrowserWindowInterface* presented_browser() const { return presented_; }
+  std::vector<Space> Spaces();
+  // Describes a window without persisting a provisional startup identity.
+  Space SpaceForBrowser(BrowserWindowInterface* browser);
+  // Keep the returned guard alive through native Show/Activate. A rejected
+  // request returns nullopt. A successful handoff parks the old window only
+  // after the platform has had a chance to order the destination in front.
+  [[nodiscard]] std::optional<base::ScopedClosureRunner> BeginPresentation(
+      BrowserWindowInterface* browser,
+      bool activate);
+  std::string AccountName(BrowserWindowInterface* browser);
+  void Select(const std::string& id);
+  // Open an external HTTP(S) URL in the chosen space's own profile. The
+  // preview remains the request owner: closing it cancels a pending profile
+  // load instead of opening a tab after the user dismissed the preview.
+  void OpenExternalURLInSpace(BrowserWindowInterface* preview,
+                              const std::string& id,
+                              const GURL& url,
+                              base::OnceCallback<void(bool)> done);
+  void Create(BrowserWindowInterface* source, std::string name, bool isolated);
+  // Publish all spaces for one newly populated profile with one catalog write.
+  bool PublishImportedSpaces(Profile* profile,
+                             const std::vector<Space>& spaces);
+  void Rename(BrowserWindowInterface* browser, const std::string& name);
+  void SetTheme(BrowserWindowInterface* browser, const std::string& theme);
+  void SetIcon(BrowserWindowInterface* browser, const std::string& icon);
+  // Native organization drags also run nested loops. Retain this token for the
+  // drag lifetime so another profile cannot be presented underneath it.
+  base::ScopedClosureRunner PreventSwitchingDuringDrag();
+  const std::string& error() const { return error_; }
+  base::CallbackListSubscription Observe(base::RepeatingClosure callback);
+  void OnBrowserClosed(BrowserWindowInterface* browser) override;
+  void OnBrowserActivated(BrowserWindowInterface* browser) override;
+
+ private:
+  WorkspaceController();
+  void OnAppTerminating();
+  void FinishPresentation(base::WeakPtr<BrowserWindowInterface> previous,
+                          base::WeakPtr<BrowserWindowInterface> destination);
+  void SelectInternal(const std::string& id,
+                      std::optional<GURL> external_url,
+                      base::WeakPtr<BrowserWindowInterface> preview,
+                      base::OnceCallback<void(bool)> done);
+  BrowserWindowInterface* OpenSpace(
+      Space space,
+      Profile* profile,
+      const std::optional<GURL>& external_url = std::nullopt,
+      base::WeakPtr<BrowserWindowInterface> preview = {});
+  raw_ptr<BrowserWindowInterface> presented_ = nullptr;
+  std::string error_;
+  uint64_t operation_ = 0;
+  bool shutting_down_ = false;
+  base::RepeatingClosureList changed_;
+  base::CallbackListSubscription termination_subscription_;
+  base::ScopedObservation<GlobalBrowserCollection, BrowserCollectionObserver>
+      observation_{this};
+};
+
+bool IsValidSpaceName(std::string_view name);
+// Shared by local tab-layout actions and the workspace presentation guard.
+bool CanChangeTabLayout(BrowserWindowInterface* browser);
+// Window and accessibility labels name the space, keeping account plumbing
+// out of the everyday navigation model. Tab error/audio labels are retained.
+std::u16string SpaceWindowTitle(BrowserWindowInterface* browser,
+                                std::u16string page_title);
+bool NativeWindowIsBusy(BrowserWindowInterface* browser);
+void SetWindowParked(BrowserWindowInterface* browser, bool parked);
+}  // namespace personal
+#endif
