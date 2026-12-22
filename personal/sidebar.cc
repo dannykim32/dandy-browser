@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 
@@ -36,7 +37,9 @@
 #include "components/favicon/core/favicon_service.h"
 #include "components/favicon_base/favicon_types.h"
 #include "components/vector_icons/vector_icons.h"
+#include "content/public/browser/favicon_status.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
 #include "personal/browser_import.h"
@@ -72,6 +75,7 @@
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/compositor/layer_tree_owner.h"
 #include "ui/events/event.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/image/image.h"
 #include "ui/menus/simple_menu_model.h"
@@ -104,6 +108,8 @@ constexpr int kImportBrowser = 36;
 constexpr int kCheckUpdates = 37;
 constexpr int kAutomaticUpdates = 38;
 constexpr int kUseLivePRs = 39;
+constexpr int kDeleteFolder = 40;
+constexpr int kDeleteSpace = 41;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -185,6 +191,29 @@ struct SplitDrop {
   std::string target;
 };
 using SidebarDrop = std::variant<OrganizationMove, SplitDrop>;
+
+class FavoriteTile final : public views::LabelButton {
+  METADATA_HEADER(FavoriteTile, views::LabelButton)
+ public:
+  FavoriteTile(PressedCallback callback,
+               const ui::ImageModel& icon,
+               std::u16string_view title)
+      : LabelButton(std::move(callback), icon.IsEmpty() ? title : u"") {
+    SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    SetFocusRingCornerRadius(12);
+    SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(3, 2)));
+    if (icon.IsEmpty()) {
+      label()->SetFontList(label()->font_list().DeriveWithSizeDelta(-1));
+      label()->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+      label()->SetMultiLine(true);
+      label()->SetMaxLines(2);
+    } else {
+      SetImageModel(views::Button::STATE_NORMAL, icon);
+    }
+  }
+};
+BEGIN_METADATA(FavoriteTile)
+END_METADATA
 
 class Sidebar final : public views::View,
                       public views::ContextMenuController,
@@ -567,6 +596,29 @@ class Sidebar final : public views::View,
   }
   void OnSplitTabChanged(const SplitTabChange&) override { QueueRefresh(); }
   void ExecuteCommand(int command, int) override {
+    if (command == kDeleteFolder || command == kDeleteSpace) {
+      const bool space = command == kDeleteSpace;
+      const auto* node = space ? nullptr : organization_.Find(context_id_);
+      if (!writable_ || drag_hold_ || !editing_node_.empty() ||
+          (!space && (!node || node->kind != Node::Kind::kFolder)))
+        return;
+      editing_id_ = space ? space_id_ : context_id_;
+      if (!space)
+        deletion_snapshot_ = organization_;
+      editor_->SetPalette(palette_);
+      editor_->Confirm(
+          space ? SidebarEditor::Purpose::kDeleteSpace
+                : SidebarEditor::Purpose::kDeleteFolder,
+          u"Delete “" +
+              (space ? std::u16string(heading_->GetText()) : Title(*node)) +
+              u"”?",
+          space ? u"Only empty Spaces can be deleted. Your profile and logins "
+                  u"stay on this Mac."
+                : u"Remove all pins and subfolders here. Open tabs and "
+                  u"Favorites stay available.");
+      QueueRefresh();
+      return;
+    }
     if (command == kCheckUpdates) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
           FROM_HERE, base::BindOnce(updates::Ready() ? &updates::Restart
@@ -1470,30 +1522,32 @@ class Sidebar final : public views::View,
     }
   }
   void OnDormantFavicon(const std::string& url,
-                       const favicon_base::FaviconImageResult& result) {
+                        const favicon_base::FaviconRawBitmapResult& result) {
     requested_favicons_.erase(url);
-    dormant_favicons_[url] = result.image;
-    if (!result.image.IsEmpty())
+    auto& image = dormant_favicons_[url];
+    if (result.is_valid())
+      image = gfx::Image::CreateFrom1xPNGBytes(result.bitmap_data);
+    if (!image.IsEmpty())
       QueueRefresh();
   }
-  ui::ImageModel DormantFavicon(const Node& node, int size) {
-    auto fallback = ui::ImageModel::FromVectorIcon(
-        vector_icons::kGlobeIcon, palette_.muted, size);
-    const GURL url(node.saved_url);
-    if (!url.is_valid())
-      return fallback;
+  ui::ImageModel CachedFavicon(const GURL& url) {
+    if (!url.SchemeIsHTTPOrHTTPS() || !url.is_valid())
+      return {};
     const std::string key = url.spec();
     if (const auto it = dormant_favicons_.find(key);
         it != dormant_favicons_.end()) {
-      return it->second.IsEmpty() ? fallback
+      return it->second.IsEmpty() ? ui::ImageModel()
                                   : ui::ImageModel::FromImage(it->second);
     }
     if (requested_favicons_.insert(key).second) {
       auto* service = FaviconServiceFactory::GetForProfile(
           browser_->GetProfile(), ServiceAccessType::EXPLICIT_ACCESS);
       if (service) {
-        service->GetFaviconImageForPageURL(
-            url,
+        // Chromium searches this profile's local favicon database, first
+        // by URL, then by host. Importing pins never visits their sites.
+        service->GetRawFaviconForPageURL(
+            url, {favicon_base::IconType::kFavicon}, 16,
+            /*fallback_to_host=*/true,
             base::BindOnce(&Sidebar::OnDormantFavicon,
                            weak_factory_.GetWeakPtr(), key),
             &favicon_tracker_);
@@ -1501,7 +1555,21 @@ class Sidebar final : public views::View,
         requested_favicons_.erase(key);
       }
     }
-    return fallback;
+    return {};
+  }
+  ui::ImageModel SiteIcon(const Node& node, int index) {
+    if (index < 0)
+      return CachedFavicon(GURL(node.saved_url));
+    auto* contents = browser_->GetTabStripModel()->GetWebContentsAt(index);
+    const auto& url = contents->GetVisibleURL();
+    if (url.SchemeIs("chrome") &&
+        (url.host() == "newtab" || url.host() == "new-tab-page"))
+      return {};
+    auto* entry = contents->GetController().GetLastCommittedEntry();
+    if (entry && entry->GetVirtualURL() == url && entry->GetFavicon().valid &&
+        !entry->GetFavicon().image.IsEmpty())
+      return ui::ImageModel::FromImage(entry->GetFavicon().image);
+    return CachedFavicon(url);
   }
   std::unique_ptr<OrganizationRow> MakeNodeRow(const std::string& id,
                                                 int depth,
@@ -1509,27 +1577,12 @@ class Sidebar final : public views::View,
     const auto* node = organization_.Find(id);
     const bool folder = node->kind == Node::Kind::kFolder;
     const int index = folder ? -1 : ResolveTab(id);
-    ui::ImageModel icon = ui::ImageModel::FromVectorIcon(
-        folder ? (node->collapsed ? vector_icons::kFolderFlippableIcon
-                                  : vector_icons::kFolderOpenIcon)
-               : vector_icons::kGlobeIcon,
-        palette_.muted, 16);
-    if (!folder && index >= 0) {
-      auto data = tabs::TabData::FromTabInterface(
-          browser_->GetTabStripModel()->GetTabAtIndex(index));
-      const GURL visible_url = browser_->GetTabStripModel()
-                                   ->GetWebContentsAt(index)
-                                   ->GetVisibleURL();
-      const bool built_in_new_tab = visible_url.SchemeIs("chrome") &&
-                                    (visible_url.host() == "newtab" ||
-                                     visible_url.host() == "new-tab-page");
-      // Keep a neutral tab glyph for our start page. Real sites and
-      // extension-provided new-tab pages retain their own favicons.
-      if (!built_in_new_tab && !data.favicon.IsEmpty())
-        icon = data.favicon;
-    } else if (!folder && !node->saved_url.empty()) {
-      icon = DormantFavicon(*node, 16);
-    }
+    auto icon = folder
+                    ? ui::ImageModel::FromVectorIcon(
+                          node->collapsed ? vector_icons::kFolderFlippableIcon
+                                          : vector_icons::kFolderOpenIcon,
+                          palette_.accent, 16)
+                    : SiteIcon(*node, index);
     const bool selected = !folder && id == active_id_ &&
                           (split_segment || !github_->RepresentsTab(index));
     auto row = std::make_unique<OrganizationRow>(
@@ -1563,6 +1616,15 @@ class Sidebar final : public views::View,
             .drag = this},
         split_segment ? OrganizationRow::Presentation::kSplitSegment
                       : OrganizationRow::Presentation::kNormal);
+    if (!folder) {
+      const GURL url = index < 0 ? GURL(node->saved_url)
+                                 : browser_->GetTabStripModel()
+                                       ->GetWebContentsAt(index)
+                                       ->GetVisibleURL();
+      if (url.SchemeIsHTTPOrHTTPS())
+        row->button()->SetTooltipText(Title(*node) + u"\n" +
+                                      base::UTF8ToUTF16(url.host()));
+    }
     return row;
   }
   void AddNodeRow(const std::string& id,
@@ -1653,6 +1715,21 @@ class Sidebar final : public views::View,
     restart_->SetBackground(
         views::CreateRoundedRectBackground(palette_.selected, 8));
   }
+  SkColor SpaceInk(const Space& space) const {
+    // The same restrained accent appears in the dock and heading, including
+    // when several Spaces share the same account and background.
+    const auto& icon = space.icon.empty() ? space.automatic_icon : space.icon;
+    const bool dark = color_utils::IsDark(palette_.surface);
+    if (icon == "home")
+      return dark ? 0xffffb8bc : 0xff914052;
+    if (icon == "work")
+      return dark ? 0xfff5cd89 : 0xff825219;
+    if (icon == "code")
+      return dark ? 0xffc7beff : 0xff544794;
+    if (icon == "book")
+      return dark ? 0xffabd9ff : 0xff275f89;
+    return dark ? 0xff92e4c4 : 0xff17644f;
+  }
   void RefreshDock(const Space& current) {
     // Only the Space shortcuts change. New space stays at the trailing edge.
     while (dock_->children().size() > 1) {
@@ -1669,16 +1746,15 @@ class Sidebar final : public views::View,
       auto button = MakeButton(
           u"", base::BindRepeating(&Sidebar::SelectSpace,
                                    base::Unretained(this), space.id));
-      button->SetImageModel(
-          views::Button::STATE_NORMAL,
-          ui::ImageModel::FromVectorIcon(
-              SpaceVectorIcon(space),
-              space.id == current.id ? palette_.accent : palette_.muted, 18));
+      button->SetImageModel(views::Button::STATE_NORMAL,
+                            ui::ImageModel::FromVectorIcon(
+                                SpaceVectorIcon(space), SpaceInk(space), 18));
       button->SetMinSize(gfx::Size(34, 34));
       button->SetMaxSize(gfx::Size(34, 34));
-      button->SetTooltipText(base::UTF8ToUTF16(space.name) + u" · " +
+      button->SetTooltipText(base::UTF8ToUTF16(space.DisplayName()) + u" · " +
                              ArcSpaceAccelerator(i).GetShortcutText());
-      button->GetViewAccessibility().SetName(base::UTF8ToUTF16(space.name));
+      button->GetViewAccessibility().SetName(
+          base::UTF8ToUTF16(space.DisplayName()));
       button->GetViewAccessibility().SetIsSelected(space.id == current.id);
       if (space.id == current.id) {
         button->set_context_menu_controller(this);
@@ -1711,9 +1787,9 @@ class Sidebar final : public views::View,
       label->SetBackgroundColor(palette_.surface);
     }
     auto space = WorkspaceController::Get().SpaceForBrowser(browser_);
-    heading_->SetText(base::UTF8ToUTF16(space.name));
+    heading_->SetText(base::UTF8ToUTF16(space.DisplayName()));
     heading_icon_->SetImage(ui::ImageModel::FromVectorIcon(
-        SpaceVectorIcon(space), palette_.accent, 20));
+        SpaceVectorIcon(space), SpaceInk(space), 20));
     heading_->SetEnabledColor(palette_.ink);
     heading_->SetBackgroundColor(palette_.surface);
     const auto accounts = WorkspaceController::Get().AccountName(browser_);
@@ -1792,22 +1868,15 @@ class Sidebar final : public views::View,
           (ResolveTab(node.id) < 0 && node.saved_url.empty()))
         continue;
       pin_ids_.push_back(node.id);
-      ui::ImageModel icon = ui::ImageModel::FromVectorIcon(
-          vector_icons::kGlobeIcon, palette_.muted, 20);
-      if (const int index = ResolveTab(node.id); index >= 0) {
-        auto data = tabs::TabData::FromTabInterface(tabs->GetTabAtIndex(index));
-        if (!data.favicon.IsEmpty())
-          icon = data.favicon;
-      } else {
-        icon = DormantFavicon(node, 20);
-      }
-      auto pin = MakeButton(
-          u"", base::BindRepeating(&Sidebar::Activate, base::Unretained(this),
-                                   node.id));
-      pin->SetImageModel(views::Button::STATE_NORMAL, icon);
+      auto icon = SiteIcon(node, ResolveTab(node.id));
+      auto title = Title(node);
+      auto pin = std::make_unique<FavoriteTile>(
+          base::BindRepeating(&Sidebar::Activate, base::Unretained(this),
+                              node.id),
+          icon, title);
+      pin->SetEnabledTextColors(palette_.ink);
       pin->SetMinSize(gfx::Size(57, 48));
       pin->SetMaxSize(gfx::Size(57, 48));
-      auto title = Title(node);
       pin->SetTooltipText(title);
       pin->GetViewAccessibility().SetName(title);
       pin->GetViewAccessibility().SetIsSelected(node.id == active_id_);
@@ -2043,11 +2112,15 @@ class Sidebar final : public views::View,
     editor_->Open(
         creating ? SidebarEditor::Purpose::kNewSpace
                  : SidebarEditor::Purpose::kRenameSpace,
-        creating ? u"" : heading_->GetText(),
+        creating
+            ? u""
+            : base::UTF8ToUTF16(
+                  WorkspaceController::Get().SpaceForBrowser(browser_).name),
         base::UTF8ToUTF16(WorkspaceController::Get().AccountName(browser_)));
   }
   void CloseEditor() {
     editing_id_.clear();
+    deletion_snapshot_.reset();
     editor_->SetVisible(false);
     QueueRefresh();
   }
@@ -2056,7 +2129,38 @@ class Sidebar final : public views::View,
                     bool share) {
     auto name = base::UTF16ToUTF8(text);
     base::TrimWhitespaceASCII(name, base::TRIM_ALL, &name);
-    if (purpose == SidebarEditor::Purpose::kRenamePinnedTab) {
+    if (purpose == SidebarEditor::Purpose::kDeleteSpace) {
+      const auto error =
+          WorkspaceController::Get().DeleteEmptySpace(browser_, editing_id_);
+      if (!error.empty()) {
+        editor_->SetError(base::UTF8ToUTF16(error));
+        return false;
+      }
+    } else if (purpose == SidebarEditor::Purpose::kDeleteFolder) {
+      if (!writable_ || drag_hold_ ||
+          space_id_ != SpaceIdentity::GetId(browser_))
+        return false;
+      OrganizationModel current;
+      if (!deletion_snapshot_ ||
+          !ReadOrganization(browser_->GetProfile()->GetPrefs(), space_id_,
+                            &current, nullptr) ||
+          current.snapshot() != deletion_snapshot_->snapshot() ||
+          current.snapshot() != organization_.snapshot()) {
+        editor_->SetError(
+            u"The sidebar changed. Cancel and review the folder again.");
+        return false;
+      }
+      std::unordered_set<std::string> live;
+      for (auto* tab : browser_->GetAllTabInterfaces())
+        live.insert(TabIdentity::ExistingId(tab->GetContents()));
+      const auto before = BeginOrganizationEdit();
+      std::string error;
+      if (!organization_.DeleteFolder(editing_id_, live, &error)) {
+        editor_->SetError(base::UTF8ToUTF16(error));
+        return false;
+      }
+      CommitOrganizationEdit(before);
+    } else if (purpose == SidebarEditor::Purpose::kRenamePinnedTab) {
       if (!writable_)
         return false;
       const auto before = BeginOrganizationEdit();
@@ -2097,7 +2201,8 @@ class Sidebar final : public views::View,
     if (include_catalog) {
       menu_spaces_ = WorkspaceController::Get().Spaces();
       for (size_t i = 0; i < menu_spaces_.size() && i < 1000; ++i)
-        menu_->AddItem(1000 + i, base::UTF8ToUTF16(menu_spaces_[i].name));
+        menu_->AddItem(1000 + i,
+                       base::UTF8ToUTF16(menu_spaces_[i].DisplayName()));
       menu_->AddSeparator(ui::NORMAL_SEPARATOR);
       menu_->AddItem(10, u"New space…");
     }
@@ -2116,6 +2221,7 @@ class Sidebar final : public views::View,
           (current.icon == kIconKeys.at(i) ? u"✓ " : u"") +
               std::u16string(kIconNames.at(i)));
     menu_->AddSubMenu(16, u"Space icon", icon_menu_.get());
+    menu_->AddItem(kDeleteSpace, u"Delete this space…");
     if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile()))
       menu_->AddItem(14, folder->Enabled(SpaceIdentity::GetId(browser_))
                             ? u"Hide GitHub PR folder"
@@ -2160,7 +2266,8 @@ class Sidebar final : public views::View,
         menu_->AddItem(kUseLivePRs,
                        u"Use live GitHub PRs and keep saved links");
       }
-      menu_->AddItem(22, u"Remove folder, keep contents");
+      menu_->AddItem(22, u"Ungroup and keep contents");
+      menu_->AddItem(kDeleteFolder, u"Delete folder and pins…");
     } else {
       const bool live = ResolveTab(context_id_) >= 0;
       if (node->parent.empty() && live)
@@ -2263,6 +2370,7 @@ class Sidebar final : public views::View,
   std::map<raw_ptr<views::View, CtnExperimental>, std::string> context_views_;
   std::vector<std::string> visible_ids_;
   std::vector<std::string> pin_ids_;
+  std::optional<OrganizationModel> deletion_snapshot_;
   std::string space_id_, active_id_, context_id_, editing_id_, editing_node_;
   base::ScopedClosureRunner drag_hold_;
   base::OnceClosure pending_split_;

@@ -288,6 +288,9 @@ test("workspace_browser_tests") {
   deps = [
     ":external_link_preview",
     ":browser_import",
+    "//chrome/browser/favicon:favicon",
+    "//components/favicon/core",
+    "//components/favicon_base",
     "//components/tab_groups",
     "//sql",
     ":browser_snapshot",
@@ -395,6 +398,7 @@ source_set("workspace") {
     "//chrome/browser/ui/browser_window",
   ]
   deps = [
+    ":github_folder",
     ":identity",
     "//chrome/app:branded_strings",
     "//chrome/browser:browser_process",

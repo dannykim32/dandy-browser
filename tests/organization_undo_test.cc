@@ -57,6 +57,21 @@ int main() {
   undo.Record(nested, dissolved);
   CHECK_TEST(undo.Undo(dissolved));
   CHECK_TEST(dissolved.snapshot() == nested.snapshot());
+  // Deleting a folder may remove saved-only nodes or unpin open ones.
+  // Undo must restore the original saved URL and parent in either case.
+  for (const bool open : {false, true}) {
+    auto deleted = nested;
+    std::unordered_set<std::string> live;
+    if (open)
+      live.insert(kPage);
+    CHECK_TEST(deleted.DeleteFolder(kFolder, live, nullptr));
+    CHECK_TEST(deleted.Find(kOther));
+    CHECK_TEST(!deleted.Find(kFolder));
+    CHECK_TEST((deleted.Find(kPage) != nullptr) == open);
+    undo.Record(nested, deleted);
+    CHECK_TEST(undo.Undo(deleted));
+    CHECK_TEST(deleted.snapshot() == nested.snapshot());
+  }
   // Renames are reversible without changing identity or live ownership.
   auto renamed = before;
   CHECK_TEST(renamed.Rename(kFolder, "Work", nullptr));

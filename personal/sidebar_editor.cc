@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/task/sequenced_task_runner.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/events/event.h"
 #include "ui/gfx/font_list.h"
@@ -51,6 +52,7 @@ SidebarEditor::SidebarEditor(Accept accept, base::RepeatingClosure cancel)
   cancel_button_ = buttons->AddChildView(
       std::make_unique<views::LabelButton>(cancel_, u"Cancel"));
   for (auto* button : {accept_button_.get(), cancel_button_.get()}) {
+    button->SetFocusBehavior(FocusBehavior::ALWAYS);
     button->SetHorizontalAlignment(gfx::ALIGN_CENTER);
     button->SetLabelStyle(views::style::STYLE_BODY_3_MEDIUM);
     button->SetMinSize(gfx::Size(0, 32));
@@ -71,6 +73,8 @@ void SidebarEditor::Open(Purpose purpose,
   title_->SetText(creating ? u"New space"
                   : pinned ? u"Rename pinned tab"
                            : u"Rename space");
+  title_->SetTooltipText(u"");
+  name_->SetVisible(true);
   name_->SetText(name);
   name_->SetPlaceholderText(pinned ? u"Tab name" : u"Space name");
   name_->GetViewAccessibility().SetName(pinned ? u"Pinned tab name"
@@ -85,6 +89,34 @@ void SidebarEditor::Open(Purpose purpose,
   SetVisible(true);
   FocusName();
   name_->SelectAll(false);
+}
+void SidebarEditor::Confirm(Purpose purpose,
+                            std::u16string title,
+                            std::u16string detail) {
+  purpose_ = purpose;
+  title_->SetText(title);
+  title_->SetTooltipText(title);
+  name_->SetVisible(false);
+  share_->SetVisible(false);
+  account_note_->SetText(detail);
+  account_note_->SetVisible(true);
+  accept_button_->SetText(u"Delete");
+  SetError(u"");
+  SetVisible(true);
+  // Native menus restore the previous focus when their run loop exits.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+      FROM_HERE, base::BindOnce(&SidebarEditor::FocusConfirmation,
+                                weak_factory_.GetWeakPtr()));
+}
+void SidebarEditor::FocusConfirmation() {
+  if (GetVisible() && !name_->GetVisible())
+    cancel_button_->RequestFocus();
+}
+bool SidebarEditor::OnKeyPressed(const ui::KeyEvent& event) {
+  if (event.key_code() != ui::VKEY_ESCAPE)
+    return false;
+  cancel_.Run();
+  return true;
 }
 void SidebarEditor::SetPalette(ShellPalette palette) {
   SetBackground(views::CreateRoundedRectBackground(palette.hover, 10));
@@ -104,7 +136,10 @@ void SidebarEditor::SetError(std::u16string_view error) {
   error_->SetVisible(!error.empty());
 }
 void SidebarEditor::FocusName() {
-  name_->RequestFocus();
+  if (name_->GetVisible())
+    name_->RequestFocus();
+  else
+    cancel_button_->RequestFocus();
 }
 void SidebarEditor::UpdateAccountNote() {
   account_note_->SetText(share_->GetChecked()

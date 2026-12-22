@@ -362,7 +362,7 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
       initWithFrame:NSMakeRect(0, NSMaxY(frame.bounds) - height,
                                NSWidth(frame.bounds), height)];
   titlebar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  titlebar.spaceName = String(space.name);
+  titlebar.spaceName = String(space.DisplayName());
   titlebar.icon = gfx::NSImageFromImageSkia(
       gfx::CreateVectorIcon(SpaceVectorIcon(space), 16, palette.ink));
   titlebar.host = String(host);
@@ -373,12 +373,12 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
   window.titleVisibility = NSWindowTitleHidden;
   auto* accessory = [[NSTitlebarAccessoryViewController alloc] init];
   auto* action = [[PersonalLinkActionView alloc]
-      initWithSpaceName:String(space.name)
-              inkColor:Color(palette.ink)
-            mutedColor:Color(palette.muted)
-       backgroundColor:Color(palette.selected)
-          openCallback:std::move(open_callback)
-          menuCallback:std::move(menu_callback)];
+      initWithSpaceName:String(space.DisplayName())
+               inkColor:Color(palette.ink)
+             mutedColor:Color(palette.muted)
+        backgroundColor:Color(palette.selected)
+           openCallback:std::move(open_callback)
+           menuCallback:std::move(menu_callback)];
   // Match the unified toolbar's full height so the action's center agrees
   // with the traffic lights, space badge and hostname.
   auto* wrapper = [[NSView alloc]

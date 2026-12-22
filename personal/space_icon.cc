@@ -9,11 +9,12 @@
 namespace personal {
 
 const gfx::VectorIcon& SpaceVectorIcon(const Space& space) {
-  return space.icon == "work"       ? vector_icons::kWorkIcon
-         : space.icon == "globe"    ? vector_icons::kGlobeIcon
-         : space.icon == "book"     ? kMenuBookIcon
-         : space.icon == "home"     ? vector_icons::kHomeIcon
-         : space.icon == "code"     ? vector_icons::kCodeIcon
+  const auto& icon = space.icon.empty() ? space.automatic_icon : space.icon;
+  return icon == "work"             ? vector_icons::kWorkIcon
+         : icon == "globe"          ? vector_icons::kGlobeIcon
+         : icon == "book"           ? kMenuBookIcon
+         : icon == "home"           ? vector_icons::kHomeIcon
+         : icon == "code"           ? vector_icons::kCodeIcon
          : space.name == "Work"     ? vector_icons::kWorkIcon
          : space.name == "Personal" ? vector_icons::kGlobeIcon
                                     : kMenuBookIcon;

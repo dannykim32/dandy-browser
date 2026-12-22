@@ -4,6 +4,7 @@
 #define PERSONAL_ORGANIZATION_MODEL_H_
 
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace personal {
@@ -59,6 +60,10 @@ class OrganizationModel {
                     std::string* error);
   bool ForgetTab(const std::string& id, std::string* error);
   bool SetCollapsed(const std::string& id, bool collapsed, std::string* error);
+  // Remove a subtree without closing open tabs or deleting Favorites.
+  bool DeleteFolder(const std::string& id,
+                    const std::unordered_set<std::string>& live,
+                    std::string* error);
   // Remove this folder, lifting its children without closing any tabs.
   bool DissolveFolder(const std::string& id, std::string* error);
 

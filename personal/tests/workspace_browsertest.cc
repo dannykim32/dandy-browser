@@ -8,6 +8,7 @@
 #include "base/functional/bind.h"
 #include "base/run_loop.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/cancelable_task_tracker.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
@@ -18,6 +19,7 @@
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/extensions/chrome_test_extension_loader.h"
+#include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/prefs/session_startup_pref.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
@@ -53,6 +55,8 @@
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/content_settings/core/common/content_settings_types.h"
+#include "components/favicon/core/favicon_service.h"
+#include "components/favicon_base/favicon_types.h"
 #include "components/sessions/core/session_id.h"
 #include "components/sessions/core/tab_restore_service.h"
 #include "content/public/browser/navigation_controller.h"
@@ -74,6 +78,7 @@
 #include "personal/shell_style.h"
 #include "personal/sidebar_editor.h"
 #include "personal/tab_shortcut_dispatch.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/base/base_window.h"
 #include "ui/base/dragdrop/drag_drop_types.h"
@@ -85,6 +90,7 @@
 #include "ui/compositor/compositor.h"
 #include "ui/compositor/layer_tree_owner.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/gfx/image/image.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/checkbox.h"
 #include "ui/views/controls/button/label_button.h"
@@ -198,6 +204,119 @@ void CheckSpaceHandoff(BrowserWindowInterface* original, bool isolated) {
     ASSERT_TRUE(switched);
     EXPECT_EQ(1, observer.hides);
   }
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DormantPinsUseOnlyLocalHostIcons) {
+  auto* profile = browser()->GetProfile();
+  auto* service = FaviconServiceFactory::GetForProfile(
+      profile, ServiceAccessType::EXPLICIT_ACCESS);
+  ASSERT_TRUE(service);
+  SkBitmap pixels;
+  pixels.allocN32Pixels(16, 16);
+  pixels.eraseColor(SK_ColorBLUE);
+  service->MergeFavicon(GURL("https://known.example/visited"),
+                        GURL("https://known.example/favicon.ico"),
+                        favicon_base::IconType::kFavicon,
+                        gfx::Image::CreateFrom1xBitmap(pixels).As1xPNGBytes(),
+                        gfx::Size(16, 16));
+  base::CancelableTaskTracker tracker;
+  base::test::TestFuture<const favicon_base::FaviconRawBitmapResult&> seeded;
+  service->GetRawFaviconForPageURL(GURL("https://known.example/unopened"),
+                                   {favicon_base::IconType::kFavicon}, 16,
+                                   /*fallback_to_host=*/true,
+                                   seeded.GetCallback(), &tracker);
+  ASSERT_TRUE(seeded.Get().is_valid());
+  BrowserWindowCreateParams params(profile, true);
+  params.personal_space_id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  OrganizationModel model;
+  for (const std::string host : {"known.example", "unseen.example"}) {
+    const auto id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+    ASSERT_TRUE(model.AdoptTab(id, nullptr));
+    ASSERT_TRUE(model.SetSaved(id, true, nullptr));
+    ASSERT_TRUE(
+        model.SetSavedPage(id, "https://" + host + "/unopened", host, nullptr));
+  }
+  ASSERT_TRUE(
+      WriteOrganization(profile->GetPrefs(), params.personal_space_id, model));
+  auto* extra = CreateBrowserWindow(std::move(params));
+  ASSERT_TRUE(extra);
+  ASSERT_TRUE(AddTabAtIndexToBrowser(extra, 0, GURL("about:blank"),
+                                     ui::PAGE_TRANSITION_AUTO_TOPLEVEL));
+  extra->GetWindow()->Show();
+  auto* root = BrowserView::GetBrowserViewForBrowser(extra);
+  base::RunLoop().RunUntilIdle();
+  auto* pinned = NamedView(root, u"Pinned tabs and folders");
+  ASSERT_TRUE(pinned);
+  auto pin = [&](std::u16string_view name) -> views::LabelButton* {
+    for (auto child : pinned->children()) {
+      auto* row = views::AsViewClass<OrganizationRow>(child);
+      if (!row)
+        continue;
+      auto* button = views::AsViewClass<views::LabelButton>(row->button());
+      if (button && button->GetText() == name)
+        return button;
+    }
+    return nullptr;
+  };
+  ASSERT_TRUE(pin(u"known.example")) << pinned->children().size();
+  ASSERT_TRUE(pin(u"unseen.example"));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* known = pin(u"known.example");
+    return known && !known->GetImage(views::Button::STATE_NORMAL).isNull();
+  }));
+  EXPECT_TRUE(
+      pin(u"unseen.example")->GetImage(views::Button::STATE_NORMAL).isNull());
+  EXPECT_EQ(1, extra->GetTabStripModel()->count());
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DeleteOnlyConfirmedEmptySpace) {
+  auto& controller = WorkspaceController::Get();
+  const auto first = SpaceIdentity::GetId(browser());
+  EXPECT_FALSE(controller.DeleteEmptySpace(browser(), first).empty());
+  controller.Create(browser(), "Space", false);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* current = VisibleSpace();
+    return current && current != browser() &&
+           current->GetTabStripModel()->GetActiveWebContents() &&
+           !current->GetTabStripModel()->GetActiveWebContents()->IsLoading();
+  }));
+  auto* second = VisibleSpace();
+  const auto id = SpaceIdentity::GetId(second);
+  EXPECT_FALSE(controller.DeleteEmptySpace(second, first).empty());
+  OrganizationModel saved;
+  std::string error;
+  ASSERT_TRUE(saved.AddFolder(
+      base::Uuid::GenerateRandomV4().AsLowercaseString(), "", "Keep", &error));
+  auto* prefs = second->GetProfile()->GetPrefs();
+  ASSERT_TRUE(WriteOrganization(prefs, id, saved));
+  EXPECT_FALSE(controller.DeleteEmptySpace(second, id).empty());
+  ASSERT_TRUE(WriteOrganization(prefs, id, OrganizationModel()));
+  ASSERT_EQ("", controller.DeleteEmptySpace(second, id));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return VisibleSpace() == browser() && controller.Spaces().size() == 1;
+  }));
+  EXPECT_EQ(first, controller.Spaces()[0].id);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DistinguishesAutomaticSpaceIcons) {
+  auto& controller = WorkspaceController::Get();
+  for (const char* name : {"Admin", "Engineering", "Space", "Space"}) {
+    auto* previous = VisibleSpace();
+    controller.Create(previous, name, false);
+    ASSERT_TRUE(base::test::RunUntil(
+        [&] { return VisibleSpace() && VisibleSpace() != previous; }));
+  }
+  const auto spaces = controller.Spaces();
+  ASSERT_EQ(5u, spaces.size());
+  EXPECT_EQ("work", spaces[1].automatic_icon);
+  EXPECT_EQ("code", spaces[2].automatic_icon);
+  EXPECT_NE(spaces[3].automatic_icon, spaces[4].automatic_icon);
+  EXPECT_NE(spaces[3].DisplayName(), spaces[4].DisplayName());
+  EXPECT_EQ("Space", spaces[4].name);
+  EXPECT_TRUE(SpaceWindowTitle(VisibleSpace(), u"Page")
+                  .contains(base::UTF8ToUTF16(spaces[4].DisplayName())));
+  controller.SetIcon(VisibleSpace(), "book");
+  EXPECT_EQ("book", controller.SpaceForBrowser(VisibleSpace()).icon);
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SpaceHandoffKeepsWindowVisible) {
@@ -2523,6 +2642,31 @@ class WorkspaceRestoreBrowserTest : public WorkspaceBrowserTest {
     set_open_about_blank_on_browser_launch(false);
   }
 };
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_DeletedSpaceStaysGone) {
+  auto& controller = WorkspaceController::Get();
+  SessionStartupPref::SetStartupPref(
+      browser()->GetProfile(), SessionStartupPref(SessionStartupPref::LAST));
+  controller.Rename(browser(), "Keep me");
+  controller.Create(browser(), "Discard me", false);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* current = VisibleSpace();
+    return current && current != browser() &&
+           current->GetTabStripModel()->GetActiveWebContents() &&
+           !current->GetTabStripModel()->GetActiveWebContents()->IsLoading();
+  }));
+  auto* second = VisibleSpace();
+  ASSERT_EQ("",
+            controller.DeleteEmptySpace(second, SpaceIdentity::GetId(second)));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return VisibleSpace() == browser() && controller.Spaces().size() == 1;
+  }));
+}
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, DeletedSpaceStaysGone) {
+  auto& controller = WorkspaceController::Get();
+  ASSERT_EQ(1u, controller.Spaces().size());
+  EXPECT_EQ("Keep me", controller.SpaceForBrowser(browser()).name);
+}
 
 IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_RestoresSelectedSpace) {
   auto& controller = WorkspaceController::Get();

@@ -1,6 +1,7 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/github_folder_view.h"
+#include <algorithm>
 #include "base/functional/bind.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
@@ -22,6 +23,7 @@
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/gfx/animation/animation.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
@@ -87,6 +89,14 @@ GitHubFolderView::GitHubFolderView(
           base::Unretained(this))));
   header_->set_context_menu_controller(this);
   layout->SetFlexForView(header_, 1);
+  assignments_ = top->AddChildView(
+      Button(u"", base::BindRepeating(
+                      [](GitHubFolderView* self) {
+                        self->folder_->ToggleAssignments(self->space_);
+                      },
+                      base::Unretained(this))));
+  assignments_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  assignments_->SetPreferredSize(gfx::Size(32, 32));
   auto* status = top->AddChildView(std::make_unique<views::View>());
   status->SetPreferredSize(gfx::Size(32, 36));
   auto* status_layout = status->SetLayoutManager(
@@ -120,17 +130,12 @@ GitHubFolderView::GitHubFolderView(
       views::BoxLayout::Orientation::kVertical, gfx::Insets::TLBR(0, 0, 4, 0),
       2));
   message_ = body_->AddChildView(std::make_unique<views::Label>());
-  message_->SetMultiLine(true);
   message_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   message_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(3, 8)));
   message_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
   results_ = body_->AddChildView(std::make_unique<views::View>());
   results_->SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
-  open_ = body_->AddChildView(Button(
-      u"Sign into GitHub",
-      base::BindRepeating(&GitHubFolderView::Open, base::Unretained(this),
-                          std::string("https://github.com/pulls"))));
   changed_ = folder_->Observe(base::BindRepeating(
       &GitHubFolderView::QueueRefresh, weak_factory_.GetWeakPtr()));
   SetVisible(false);
@@ -159,6 +164,9 @@ bool GitHubFolderView::RepresentsTab(int index) const {
   const GURL url = tabs->GetWebContentsAt(index)->GetLastCommittedURL();
   for (const auto& item : folder_->items()) {
     const GURL target(item.url);
+    // Filtered-out PRs must still be reachable as ordinary open tabs.
+    if (item.AssignedOnly() && !folder_->IncludeAssignments(space_))
+      continue;
     if (!MatchesPR(url, target))
       continue;
     for (int previous = 0; previous < index; ++previous)
@@ -215,11 +223,15 @@ void GitHubFolderView::Refresh() {
                              collapsed ? vector_icons::kFolderFlippableIcon
                                        : vector_icons::kFolderOpenIcon,
                              palette_.ink, 20));
-  const std::string info =
-      (folder_->login().empty() ? "" : ("@" + folder_->login() + "\n")) +
-      folder_->message();
+  std::string info = folder_->message();
+  if (!folder_->login().empty()) {
+    info = (folder_->connected() && !folder_->error() ? "Signed in as @"
+                                                      : "Cached for @") +
+           folder_->login() + "\n" + info;
+  }
   header_->SetTooltipText(
       base::UTF8ToUTF16(info + "\nRight-click for GitHub actions."));
+  header_->GetViewAccessibility().SetDescription(base::UTF8ToUTF16(info));
   if (collapsed)
     header_->GetViewAccessibility().SetIsCollapsed();
   else
@@ -235,7 +247,10 @@ void GitHubFolderView::Refresh() {
   refresh_->SetText(loading ? u"…" : u"↻");
   refresh_->GetViewAccessibility().SetName(
       loading ? u"Checking GitHub pull requests" : u"Refresh pull requests");
-  refresh_->SetEnabledTextColors(palette_.muted);
+  const bool stale = folder_->error() && !loading && !sign_in;
+  refresh_->SetEnabledTextColors(
+      stale ? (color_utils::IsDark(palette_.surface) ? 0xffffcd89 : 0xff91501a)
+            : palette_.muted);
   refresh_->SetTooltipText(base::UTF8ToUTF16("Refresh pull requests\n" + info));
   key_->SetVisible(sign_in);
   key_->SetImageModel(views::Button::STATE_NORMAL,
@@ -252,21 +267,29 @@ void GitHubFolderView::Refresh() {
     throbber_->Stop();
     throbber_->SetChecked(acknowledged);
   }
-  message_->SetText(base::UTF8ToUTF16(
-      folder_->message().empty() ? "Uses GitHub signed into this space."
-                                 : folder_->message()));
-  message_->SetVisible((folder_->items().empty() || folder_->error()) &&
-                       !folder_->needs_sign_in());
-  message_->SetBackgroundColor(palette_.surface);
-  message_->SetEnabledColor(palette_.muted);
-  open_->SetText(folder_->login().empty() ? u"Sign into GitHub"
-                                          : u"Open GitHub");
-  open_->SetEnabledTextColors(palette_.muted);
-  open_->SetVisible((folder_->items().empty() || folder_->error()) &&
-                    !folder_->needs_sign_in());
+  const auto count =
+      std::ranges::count_if(folder_->items(), &GitHubPullRequest::AssignedOnly);
+  const bool include = folder_->IncludeAssignments(space_);
+  assignments_->SetVisible(count > 0 && !collapsed && !sign_in);
+  const auto filter =
+      base::UTF8ToUTF16(std::string(include ? "Hide" : "Show") +
+                        " assigned only (" + std::to_string(count) + ")");
+  assignments_->GetViewAccessibility().SetName(filter);
+  assignments_->SetTooltipText(
+      filter + u"\nPRs assigned to you without a review request.");
+  assignments_->SetImageModel(
+      views::Button::STATE_NORMAL,
+      ui::ImageModel::FromVectorIcon(vector_icons::kTuneIcon,
+                                     include ? palette_.accent : palette_.muted,
+                                     16));
+  assignments_->SetBackground(
+      include ? views::CreateRoundedRectBackground(palette_.selected, 7)
+              : nullptr);
   results_->RemoveAllChildViews();
   auto* tabs = browser_->GetTabStripModel();
   for (const auto& item : folder_->items()) {
+    if (item.AssignedOnly() && !include)
+      continue;
     const int open_index = OpenTab(item.url);
     const bool selected = open_index == tabs->active_index() &&
                           RepresentsTab(open_index);
@@ -277,6 +300,13 @@ void GitHubFolderView::Refresh() {
         base::BindRepeating(&GitHubFolderView::Close,
                             weak_factory_.GetWeakPtr(), item.url)));
   }
+  // Keep cached rows usable during outages. Only an empty list needs a caption.
+  message_->SetVisible(!sign_in && !loading && results_->children().empty());
+  message_->SetText(stale   ? u"Couldn’t refresh"
+                    : count ? u"Only assigned PRs · use the filter"
+                            : u"No open PRs here");
+  message_->SetBackgroundColor(palette_.surface);
+  message_->SetEnabledColor(palette_.muted);
   PreferredSizeChanged();
 }
 void GitHubFolderView::Open(std::string url) {

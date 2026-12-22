@@ -58,7 +58,7 @@ class GitHubFolderView final : public views::View,
   const base::RepeatingCallback<bool(const std::string&)>
       has_explicit_placement_;
   raw_ptr<GitHubFolder> folder_;
-  raw_ptr<views::LabelButton> header_, refresh_, key_, open_;
+  raw_ptr<views::LabelButton> header_, refresh_, key_, assignments_;
   raw_ptr<views::Throbber> throbber_;
   raw_ptr<views::View> body_, results_;
   raw_ptr<views::Label> message_;

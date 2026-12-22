@@ -67,15 +67,15 @@ class SpaceOptionButton final : public views::Button {
     icon->SetPreferredSize(gfx::Size(26, 26));
     icon->SetBackground(views::CreateRoundedRectBackground(
         selected ? palette_.selected : palette_.surface, 6));
-    auto* name = AddChildView(std::make_unique<views::Label>(
-        base::UTF8ToUTF16(space.name)));
+    auto* name = AddChildView(
+        std::make_unique<views::Label>(base::UTF8ToUTF16(space.DisplayName())));
     name->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
     name->SetEnabledColor(palette_.ink);
     name->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     name->SetElideBehavior(gfx::ELIDE_TAIL);
     layout->SetFlexForView(name, 1);
     GetViewAccessibility().SetName(u"Open in " +
-                                   base::UTF8ToUTF16(space.name));
+                                   base::UTF8ToUTF16(space.DisplayName()));
     UpdateSurface();
   }
 

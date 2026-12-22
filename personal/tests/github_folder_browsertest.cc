@@ -8,6 +8,7 @@
 #include "base/json/json_writer.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
 #include "base/test/test_future.h"
@@ -157,6 +158,81 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   }
 }
 
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, AssignedOnlyRowsAreOptional) {
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        const bool assigned =
+            url.query().find("assignee%3A") != std::string::npos;
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\n\n",
+            PagedPage(assigned ? 8 : 7, false), params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  ASSERT_TRUE(folder);
+  const auto id = SpaceIdentity::GetId(browser());
+  folder->SetEnabled(id, true);
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return FindNamed(root, u"Show assigned only (1)") != nullptr; }));
+  EXPECT_FALSE(FindNamed(root, u"Signed in as @fixture-user"));
+  EXPECT_FALSE(FindNamed(root, u"Open GitHub"));
+  auto* header = FindNamed(root, u"Pull Requests");
+  ASSERT_TRUE(header);
+  EXPECT_TRUE(header->GetViewAccessibility().GetCachedDescription().contains(
+      u"@fixture-user"));
+  EXPECT_TRUE(FindNamedPrefix(root, u"PR 7,"));
+  EXPECT_FALSE(FindNamedPrefix(root, u"PR 8,"));
+  views::test::ButtonTestApi(
+      views::Button::AsButton(FindNamed(root, u"Show assigned only (1)")))
+      .NotifyDefaultMouseClick();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return FindNamedPrefix(root, u"PR 8,") != nullptr; }));
+  EXPECT_TRUE(folder->IncludeAssignments(id));
+  EXPECT_FALSE(folder->IncludeAssignments("other"));
+  EXPECT_EQ(2u, folder->items().size());
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, CachedRowsStayCompactOnError) {
+  std::atomic<bool> offline{false};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        if (params->url_request.url.host() != "github.com")
+          return false;
+        const bool fail = offline.load();
+        content::URLLoaderInterceptor::WriteResponse(
+            fail ? "HTTP/1.1 503 Unavailable\nContent-Type: text/html\n\n"
+                 : "HTTP/1.1 200 OK\nContent-Type: text/html\nCache-Control: "
+                   "no-store\n\n",
+            fail ? "Unavailable" : Page(), params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  folder->SetEnabled(SpaceIdentity::GetId(browser()), true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !folder->loading() && FindNamedPrefix(root, u"Make tabs easier");
+  }));
+  offline = true;
+  folder->AllowRefreshForTesting();
+  folder->Refresh();
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* header = FindNamed(root, u"Pull Requests");
+    return folder->error() && header &&
+           header->GetViewAccessibility().GetCachedDescription().starts_with(
+               u"Cached for @");
+  }));
+  EXPECT_TRUE(FindNamedPrefix(root, u"Make tabs easier"));
+  EXPECT_TRUE(FindNamed(root, u"Refresh pull requests"));
+  EXPECT_FALSE(FindNamedPrefix(root, u"Cached for @"));
+  EXPECT_FALSE(FindNamed(root, base::UTF8ToUTF16(folder->message())));
+  EXPECT_FALSE(FindNamed(root, u"Couldn’t refresh"));
+  EXPECT_FALSE(FindNamed(root, u"Open GitHub"));
+}
+
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, ParseAndMergeTrustedTargets) {
   std::vector<GitHubPullRequest> results;
   bool limited = false;
@@ -213,6 +289,18 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   EXPECT_TRUE(separate->GetPrefs()->GetDict(kGitHubPref).empty());
   EXPECT_EQ(GitHubFolder::ForProfile(profile->GetPrimaryOTRProfile(true)),
             nullptr);
+  EXPECT_FALSE(folder.IncludeAssignments("fixture"));
+  folder.ToggleAssignments("fixture");
+  EXPECT_TRUE(folder.IncludeAssignments("fixture"));
+  EXPECT_FALSE(folder.IncludeAssignments("other"));
+  GitHubPullRequest item;
+  item.assigned = true;
+  EXPECT_TRUE(item.AssignedOnly());
+  item.authored = true;
+  EXPECT_FALSE(item.AssignedOnly());
+  item.authored = false;
+  item.review = true;
+  EXPECT_FALSE(item.AssignedOnly());
   folder.ToggleCollapsed("fixture");
   EXPECT_TRUE(folder.Collapsed("fixture"));
   EXPECT_FALSE(folder.Collapsed("other"));

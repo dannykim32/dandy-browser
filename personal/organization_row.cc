@@ -137,7 +137,10 @@ OrganizationRow::OrganizationRow(std::u16string title,
   auto button = std::make_unique<RowButton>(actions_.activate, title_, focus,
                                             actions_.key, actions_.begin_rename,
                                             actions_.drag_done);
-  button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 4)));
+  // Leave the favicon column blank on a miss. Titles stay aligned as
+  // Chromium learns new icons, including inside a split row.
+  button->SetBorder(views::CreateEmptyBorder(
+      gfx::Insets::TLBR(0, icon.IsEmpty() ? 29 : 4, 0, 4)));
   button->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   button->SetMinSize(gfx::Size(0, split_segment_ ? 32 : 36));
   button->SetImageLabelSpacing(9);

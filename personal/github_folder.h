@@ -29,6 +29,7 @@ struct GitHubPullRequest {
   bool assigned = false, review = false;
   std::string author;
   bool authored = false;
+  bool AssignedOnly() const { return assigned && !review && !authored; }
 };
 bool IsGitHubPullRequestURL(const GURL& url);
 bool ParseGitHubSearch(std::string_view body,
@@ -52,6 +53,8 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   void SetEnabled(std::string_view space, bool enabled);
   bool Collapsed(std::string_view space) const;
   void ToggleCollapsed(std::string_view space);
+  bool IncludeAssignments(std::string_view space) const;
+  void ToggleAssignments(std::string_view space);
   void Refresh();
   // Only accepts URLs from the current snapshot. The view owns the tab and
   // decides whether it is still safe to close when confirmation arrives.

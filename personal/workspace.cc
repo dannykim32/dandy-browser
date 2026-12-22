@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <map>
 #include <optional>
 #include <set>
 
@@ -15,6 +16,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/uuid.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
@@ -43,8 +45,10 @@
 #include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/web_modal/web_modal_utils.h"
+#include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
+#include "personal/github_folder.h"
 #include "personal/identity.h"
 #include "ui/base/base_window.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -78,6 +82,37 @@ bool SafeToLeave(BrowserWindowInterface* browser) {
       return false;
   }
   return true;
+}
+std::string EmptySpaceError(BrowserWindowInterface* browser,
+                            const std::string& id) {
+  if (!Eligible(browser) || id.empty() || SpaceIdentity::GetId(browser) != id ||
+      browser->IsDeleteScheduled() || !SafeToLeave(browser))
+    return "Finish switching Spaces or close any dialogs, then try again.";
+  auto* tabs = browser->GetTabStripModel();
+  if (tabs->count() != 1 || tabs->IsTabPinned(0) || tabs->GetTabGroupForTab(0))
+    return "Close your tabs first. Leave just one blank New Tab.";
+  auto* page = tabs->GetWebContentsAt(0);
+  const auto& url = page->GetLastCommittedURL();
+  if ((!url.IsAboutBlank() && url != GURL("chrome://newtab/") &&
+       url != GURL("chrome://new-tab-page/")) ||
+      page->GetController().GetEntryCount() > 1 ||
+      page->GetController().GetPendingEntry() || page->IsBeingCaptured() ||
+      page->NeedToFireBeforeUnload())
+    return "Open a new tab and close the other tabs first.";
+  auto* profile = browser->GetProfile();
+  OrganizationModel model;
+  std::string error;
+  if (!ReadOrganization(profile->GetPrefs(), id, &model, &error))
+    return "Couldn’t verify this Space’s saved items.";
+  for (const auto& node : model.snapshot())
+    if (node.kind == Node::Kind::kFolder || node.saved || node.favorite ||
+        !node.saved_url.empty())
+      return "Remove your folders, pins and Favorites first.";
+  if (const auto* spaces =
+          profile->GetPrefs()->GetDict(kGitHubPref).FindDict("spaces");
+      spaces && spaces->FindBool(id).value_or(false))
+    return "Hide the GitHub PR folder first.";
+  return {};
 }
 bool ValidTheme(std::string_view theme) {
   return theme.empty() || theme == "lavender" || theme == "mint" ||
@@ -237,6 +272,38 @@ std::vector<Space> WorkspaceController::Spaces() {
   std::stable_sort(
       spaces.begin(), spaces.end(),
       [&](const Space& a, const Space& b) { return order(a) < order(b); });
+  // Reserve deliberate choices before assigning unused dock glyphs to
+  // imported Spaces. Keep the catalog (and the rename field) untouched.
+  std::set<std::string> used;
+  std::map<std::string, int> counts;
+  for (auto& space : spaces) {
+    ++counts[space.name];
+    if (!space.icon.empty()) {
+      used.insert(space.icon);
+    } else if (space.name == "Personal" || space.name == "Work") {
+      space.automatic_icon = space.name == "Personal" ? "globe" : "work";
+      used.insert(space.automatic_icon);
+    }
+  }
+  std::map<std::string, int> seen;
+  for (auto& space : spaces) {
+    if (counts[space.name] > 1)
+      space.duplicate_number = ++seen[space.name];
+    if (!space.icon.empty() || !space.automatic_icon.empty())
+      continue;
+    const auto name = base::ToLowerASCII(space.name);
+    const char* preferred = name == "engineering" || name == "development"
+                                ? "code"
+                            : name == "admin" ? "work"
+                                              : "book";
+    for (const char* glyph :
+         {preferred, "book", "home", "code", "work", "globe"}) {
+      if (used.insert(glyph).second) {
+        space.automatic_icon = glyph;
+        break;
+      }
+    }
+  }
   return spaces;
 }
 Space WorkspaceController::SpaceForBrowser(BrowserWindowInterface* browser) {
@@ -263,7 +330,7 @@ std::u16string SpaceWindowTitle(BrowserWindowInterface* browser,
   return base::StrCat(
       {page_title, u" · ",
        base::UTF8ToUTF16(
-           WorkspaceController::Get().SpaceForBrowser(browser).name),
+           WorkspaceController::Get().SpaceForBrowser(browser).DisplayName()),
        u" · ", l10n_util::GetStringUTF16(IDS_PRODUCT_NAME)});
 }
 std::optional<base::ScopedClosureRunner> WorkspaceController::BeginPresentation(
@@ -619,7 +686,66 @@ void WorkspaceController::SetIcon(BrowserWindowInterface* browser,
   SaveSpace(space);
   changed_.Notify();
 }
+std::string WorkspaceController::DeleteEmptySpace(
+    BrowserWindowInterface* browser,
+    const std::string& expected_id) {
+  if (shutting_down_ || closing_empty_space_ || browser != presented_)
+    return "Try again when this Space is active.";
+  if (auto error = EmptySpaceError(browser, expected_id); !error.empty())
+    return error;
+  const auto spaces = Spaces();
+  const auto directory = browser->GetProfile()->GetPath().BaseName().value();
+  const auto target = std::ranges::find_if(spaces, [&](const Space& space) {
+    return space.id != expected_id && space.profile_directory == directory;
+  });
+  if (target == spaces.end())
+    return "Keep one Space for this profile. Create another with shared "
+           "accounts first.";
+  // Leave the confirming button's event stack before switching windows.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](WorkspaceController* self,
+             base::WeakPtr<BrowserWindowInterface> source, std::string id,
+             std::string target) {
+            if (!source || source.get() != self->presented_ ||
+                !EmptySpaceError(source.get(), id).empty())
+              return;
+            self->SelectInternal(
+                target, std::nullopt, {},
+                base::BindOnce(&WorkspaceController::FinishEmptySpaceDeletion,
+                               base::Unretained(self), source, id, target));
+          },
+          base::Unretained(this), browser->GetWeakPtr(), expected_id,
+          target->id));
+  return {};
+}
+
+void WorkspaceController::FinishEmptySpaceDeletion(
+    base::WeakPtr<BrowserWindowInterface> source,
+    std::string id,
+    std::string target,
+    bool switched) {
+  if (!switched || shutting_down_ || !source || !presented_ ||
+      closing_empty_space_ || SpaceIdentity::GetId(presented_) != target ||
+      presented_->GetProfile() != source->GetProfile() ||
+      !presented_->GetWindow()->IsVisible() ||
+      !EmptySpaceError(source.get(), id).empty())
+    return;
+  closing_empty_space_ = source.get();
+  closing_id_ = std::move(id);
+  source->GetWindow()->Close();
+}
 void WorkspaceController::OnBrowserClosed(BrowserWindowInterface* browser) {
+  if (browser == closing_empty_space_) {
+    closing_empty_space_ = nullptr;
+    auto catalog =
+        g_browser_process->local_state()->GetDict(kSpacesPref).Clone();
+    catalog.Remove(closing_id_);
+    closing_id_.clear();
+    g_browser_process->local_state()->SetDict(kSpacesPref, std::move(catalog));
+    changed_.Notify();
+  }
   if (presented_ == browser)
     presented_ = nullptr;
 }

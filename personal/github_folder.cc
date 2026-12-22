@@ -317,6 +317,19 @@ void GitHubFolder::ToggleCollapsed(std::string_view space) {
   profile_->GetPrefs()->SetDict(kGitHubPref, std::move(pref));
   Changed();
 }
+bool GitHubFolder::IncludeAssignments(std::string_view space) const {
+  const auto* spaces = profile_->GetPrefs()
+                           ->GetDict(kGitHubPref)
+                           .FindDict("include_assignments");
+  return spaces && spaces->FindBool(space).value_or(false);
+}
+void GitHubFolder::ToggleAssignments(std::string_view space) {
+  auto pref = profile_->GetPrefs()->GetDict(kGitHubPref).Clone();
+  pref.EnsureDict("include_assignments")
+      ->Set(space, !IncludeAssignments(space));
+  profile_->GetPrefs()->SetDict(kGitHubPref, std::move(pref));
+  Changed();
+}
 void GitHubFolder::WatchOpenedPR(const std::string& url,
                                  const std::string& space,
                                  base::WeakPtr<content::WebContents> tab,

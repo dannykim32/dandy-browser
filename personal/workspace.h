@@ -32,6 +32,13 @@ struct Space {
   // Presentation only. Empty values retain the original profile/name defaults.
   std::string theme;
   std::string icon;
+  // Derived for display only. Never persist these over the user's choices.
+  std::string automatic_icon = {};
+  int duplicate_number = 0;
+  std::string DisplayName() const {
+    return duplicate_number ? name + " · " + std::to_string(duplicate_number)
+                            : name;
+  }
 };
 
 // Browsing objects never change profile. The controller presents retained
@@ -63,6 +70,9 @@ class WorkspaceController : public BrowserCollectionObserver {
   // Publish all spaces for one newly populated profile with one catalog write.
   bool PublishImportedSpaces(Profile* profile,
                              const std::vector<Space>& spaces);
+  // Removes only a confirmed blank Space, never its Chromium profile.
+  std::string DeleteEmptySpace(BrowserWindowInterface* browser,
+                               const std::string& expected_id);
   void Rename(BrowserWindowInterface* browser, const std::string& name);
   void SetTheme(BrowserWindowInterface* browser, const std::string& theme);
   void SetIcon(BrowserWindowInterface* browser, const std::string& icon);
@@ -88,6 +98,12 @@ class WorkspaceController : public BrowserCollectionObserver {
       Profile* profile,
       const std::optional<GURL>& external_url = std::nullopt,
       base::WeakPtr<BrowserWindowInterface> preview = {});
+  void FinishEmptySpaceDeletion(base::WeakPtr<BrowserWindowInterface> source,
+                                std::string id,
+                                std::string target,
+                                bool switched);
+  raw_ptr<BrowserWindowInterface> closing_empty_space_ = nullptr;
+  std::string closing_id_;
   raw_ptr<BrowserWindowInterface> presented_ = nullptr;
   std::string error_;
   uint64_t operation_ = 0;

@@ -233,6 +233,45 @@ bool OrganizationModel::SetCollapsed(const std::string& id,
   return Restore(4, std::move(next), error);
 }
 
+bool OrganizationModel::DeleteFolder(
+    const std::string& id,
+    const std::unordered_set<std::string>& live,
+    std::string* error) {
+  const auto* folder = Find(id);
+  if (!folder || folder->kind != Node::Kind::kFolder)
+    return Fail(error, "Folder no longer exists");
+  // Nodes are ordered for presentation, not necessarily parent before child.
+  std::unordered_multimap<std::string, std::string> children;
+  for (const auto& node : nodes_)
+    children.emplace(node.parent, node.id);
+  std::vector<std::string> pending{id};
+  std::unordered_set<std::string> removed;
+  while (!pending.empty()) {
+    auto [first, last] = children.equal_range(pending.back());
+    removed.insert(pending.back());
+    pending.pop_back();
+    for (; first != last; ++first)
+      pending.push_back(first->second);
+  }
+  std::vector<Node> next;
+  for (const auto& node : nodes_) {
+    if (!removed.contains(node.id)) {
+      next.push_back(node);
+    } else if (node.kind == Node::Kind::kTab &&
+               (live.contains(node.id) || node.favorite)) {
+      auto retained = node;
+      retained.parent.clear();
+      retained.saved = false;
+      if (!retained.favorite) {
+        retained.saved_url.clear();
+        retained.saved_title.clear();
+      }
+      next.push_back(std::move(retained));
+    }
+  }
+  return Restore(4, std::move(next), error);
+}
+
 bool OrganizationModel::DissolveFolder(const std::string& id,
                                        std::string* error) {
   const auto* folder = Find(id);

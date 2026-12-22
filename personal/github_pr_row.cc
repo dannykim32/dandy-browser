@@ -114,8 +114,12 @@ GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
       ->SetFlexForView(text, 1);
   title_ = text->AddChildView(
       std::make_unique<views::Label>(base::UTF8ToUTF16(item.title)));
-  author_ = text->AddChildView(std::make_unique<views::Label>(
-      base::UTF8ToUTF16(item.author.empty() ? item.repository : item.author)));
+  author_ = text->AddChildView(std::make_unique<views::Label>(base::UTF8ToUTF16(
+      std::string(item.review     ? "Review · "
+                  : item.authored ? "Yours · "
+                                  : "Assigned · ") +
+      (item.authored || item.author.empty() ? item.repository
+                                            : "@" + item.author))));
   title_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
   author_->SetFontList(gfx::FontList());
   for (auto* label : {title_.get(), author_.get()}) {
