@@ -1,0 +1,89 @@
+--- a/chrome/browser/sessions/session_service_unittest.cc
++++ b/chrome/browser/sessions/session_service_unittest.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <stddef.h>
+ 
++#include <algorithm>
+ #include <memory>
+ #include <optional>
+ #include <ranges>
+@@ -39,6 +40,10 @@
+ #include "chrome/common/chrome_paths.h"
+ #include "chrome/common/url_constants.h"
+ #include "chrome/test/base/testing_browser_process.h"
++#include "chrome/test/base/test_browser_window.h"
++#include "chrome/browser/ui/browser_window/public/create_browser_window.h"
++#include "components/sessions/core/command_storage_manager.h"
++#include "components/sessions/core/command_storage_manager_test_helper.h"
+ #include "chrome/test/base/testing_profile.h"
+ #include "chrome/test/base/testing_profile_manager.h"
+ #include "components/sessions/content/content_serialized_navigation_builder.h"
+@@ -97,7 +102,10 @@
+   }
+ 
+   void TearDown() override {
++    // Closing a test browser can post the final profile keep-alive release.
++    // Clear the fixture pointer before flushing that work.
++    profile_ = nullptr;
+     DestroySessionService();
+   }
+ 
+   std::optional<SessionServiceEvent> FindMostRecentEventOfType(
+@@ -236,6 +244,45 @@
+ 
+   MOCK_METHOD(void, OnDestroying, (SessionServiceBase*), (override));
+ };
++
++TEST_F(SessionServiceTest, PersonalWindowIdentityIsSavedIncrementally) {
++  auto* storage = helper_.command_storage_manager();
++  sessions::CommandStorageManagerTestHelper storage_helper(storage);
++  helper_.SaveNow();
++  storage_helper.RunMessageLoopUntilBackendDone();
++  ASSERT_FALSE(helper_.HasPendingReset());
++
++  BrowserWindowCreateParams params(profile_.get(), true);
++  const std::string space_id = "10000000-0000-4000-8000-000000000004";
++  params.personal_space_id = space_id;
++  params.should_trigger_session_restore = false;
++  auto browser = CreateBrowserWithTestWindowForParams(std::move(params));
++  ASSERT_TRUE(browser);
++  service()->WindowOpened(browser.get());
++  const SessionID target_window = browser->GetSessionID();
++  const SessionID tab_id = SessionID::NewUnique();
++  helper_.PrepareTabInWindow(target_window, tab_id, 0, true);
++  UpdateNavigation(target_window, tab_id,
++      SerializedNavigationEntryTestHelper::CreateNavigationForTest(), true);
++  ASSERT_FALSE(helper_.HasPendingReset());
++  helper_.SaveNow();
++  ASSERT_FALSE(helper_.HasPendingReset());
++  // Rotate the storage directly: SessionService's wrapper schedules a rebuild,
++  // which would hide a missing incremental identity write.
++  storage->MoveCurrentSessionToLastSession();
++  storage_helper.RunMessageLoopUntilBackendDone();
++  std::vector<std::unique_ptr<sessions::SessionWindow>> windows;
++  SessionID active = SessionID::InvalidValue();
++  std::string platform;
++  std::set<SessionID> discarded;
++  helper_.ReadWindows(&windows, &active, &platform, &discarded);
++  auto found = std::ranges::find(windows, target_window,
++      [](const auto& window) { return window->window_id; });
++  ASSERT_NE(windows.end(), found);
++  const auto metadata = (*found)->extra_data.find("personal.space_id.v1");
++  ASSERT_NE((*found)->extra_data.end(), metadata);
++  EXPECT_EQ(space_id, metadata->second);
++}
+ 
+ TEST_F(SessionServiceTest, Basic) {
+   SessionID tab_id = SessionID::NewUnique();
+--- a/chrome/browser/sessions/BUILD.gn
++++ b/chrome/browser/sessions/BUILD.gn
+@@ -244,6 +244,8 @@
+     "//base",
+     "//chrome/browser/prefs:util",
+     "//chrome/test:test_support",
++    "//chrome/test/base:test_browser_window",
++    "//chrome/browser/ui/browser_window:create_browser_window",
+     "//chrome/test/base:chrome_render_view_host_test_harness",
+     "//chrome/test/base:testing_browser_process",
+     "//components/sessions",

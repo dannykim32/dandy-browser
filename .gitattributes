@@ -1,0 +1,2 @@
+# Unified diffs preserve upstream whitespace after their context prefixes.
+patches/*.patch -whitespace

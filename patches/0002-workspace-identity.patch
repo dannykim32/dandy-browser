@@ -1,0 +1,322 @@
+diff --git a/chrome/browser/sessions/BUILD.gn b/chrome/browser/sessions/BUILD.gn
+index f69c5d5..c9d7258 100644
+--- a/chrome/browser/sessions/BUILD.gn
++++ b/chrome/browser/sessions/BUILD.gn
+@@ -83,6 +83,7 @@ source_set("impl") {
+   ]
+ 
+   deps = [
++    "//personal:identity",
+     "//chrome/browser:buildflags",
+     "//chrome/browser/glic",
+     "//chrome/browser/lifetime",
+diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
+index ea1990e..0c006c7 100644
+--- a/chrome/browser/sessions/session_restore.cc
++++ b/chrome/browser/sessions/session_restore.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/sessions/session_restore.h"
++#include "personal/identity.h"
+ 
+ #include <stddef.h>
+ 
+@@ -913,6 +914,8 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+ #endif
+       }
+ 
++      personal::SpaceIdentity::Restore(browser, window->extra_data);
++
+       // 2. Track TYPE_NORMAL browsers.
+       if (is_normal_window) {
+         has_normal_browser = true;
+@@ -1344,6 +1347,8 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+     BrowserWindowCreateParams params(type, profile_, false);
+     params.initial_bounds = bounds;
+     params.user_title = user_title;
++    if (auto it = extra_data.find(personal::kSpaceIdKey); it != extra_data.end())
++      params.personal_space_id = it->second;
+ 
+     // We only store trusted app windows, so we also create them as trusted.
+     if (type == BrowserWindowInterface::Type::TYPE_APP) {
+diff --git a/chrome/browser/sessions/session_service.cc b/chrome/browser/sessions/session_service.cc
+index 415c0e3..3794db8 100644
+--- a/chrome/browser/sessions/session_service.cc
++++ b/chrome/browser/sessions/session_service.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/sessions/session_service.h"
++#include "personal/identity.h"
+ 
+ #include <stddef.h>
+ 
+@@ -659,6 +660,10 @@ void SessionService::BuildCommandsForTab(
+       sessions::SessionTabHelper::FromWebContents(tab);
+   SessionID session_id(session_tab_helper->session_id());
+ 
++  command_storage_manager()->AppendRebuildCommand(
++      sessions::CreateAddTabExtraDataCommand(session_id, personal::kTabIdKey,
++                                              personal::TabIdentity::GetId(tab)));
++
+   const blink::UserAgentOverride& ua_override = tab->GetUserAgentOverride();
+ 
+   if (!ua_override.ua_string_override.empty()) {
+diff --git a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
+index ee887ad..7bb8489 100644
+--- a/chrome/browser/sessions/session_service_base.cc
++++ b/chrome/browser/sessions/session_service_base.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/sessions/session_service_base.h"
++#include "personal/identity.h"
+ 
+ #include <stddef.h>
+ 
+@@ -790,6 +791,13 @@ void SessionServiceBase::BuildCommandsForBrowser(
+             base::NumberToString(controller->GetUncollapsedWidth())));
+   }
+ 
++  const auto personal_space_id = personal::SpaceIdentity::GetId(browser);
++  if (!personal_space_id.empty()) {
++    command_storage_manager()->AppendRebuildCommand(
++        sessions::CreateAddWindowExtraDataCommand(
++            browser->GetSessionID(), personal::kSpaceIdKey, personal_space_id));
++  }
++
+   int index = 0;
+   for (const tabs::TabInterface* tab_interface : *tab_strip) {
+     WebContents* tab = tab_interface->GetContents();
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+index 88668a0..0c9785e 100644
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -498,6 +498,7 @@ if (!is_android) {
+     sources = [ "browser_tabrestore.cc" ]
+     public_deps = [ ":browser_tabrestore" ]
+     deps = [
++    "//personal:identity",
+       ":browser_window_header",
+       ":tab_ui_helper",
+       "//base",
+@@ -557,6 +558,7 @@ if (!is_android) {
+     sources = [ "browser_live_tab_context.cc" ]
+     public_deps = [ ":browser_live_tab_context" ]
+     deps = [
++    "//personal:identity",
+       ":browser_commands",
+       ":browser_init_state",
+       ":browser_tab_strip",
+diff --git a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
+index cc8786f..a829c8b 100644
+--- a/chrome/browser/ui/browser_live_tab_context.cc
++++ b/chrome/browser/ui/browser_live_tab_context.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/browser_live_tab_context.h"
++#include "personal/identity.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -199,6 +200,8 @@ sessions::LiveTab* BrowserLiveTabContext::GetActiveLiveTab() const {
+ std::map<std::string, std::string> BrowserLiveTabContext::GetExtraDataForTab(
+     int index) const {
+   std::map<std::string, std::string> extra_data;
++  extra_data[personal::kTabIdKey] = personal::TabIdentity::GetId(
++      tab_strip_model_->GetWebContentsAt(index));
+   tabs::TabInterface* const tab = tab_strip_model_->GetTabAtIndex(index);
+ 
+   glic::PopulateGlicExtraData(tab, &extra_data);
+@@ -214,6 +217,8 @@ std::map<std::string, std::string> BrowserLiveTabContext::GetExtraDataForTab(
+ std::map<std::string, std::string>
+ BrowserLiveTabContext::GetExtraDataForWindow() const {
+   std::map<std::string, std::string> data;
++  auto space_id = personal::SpaceIdentity::GetId(&browser_.get());
++  if (!space_id.empty()) data[personal::kSpaceIdKey] = std::move(space_id);
+ 
+   auto* controller =
+       tabs::VerticalTabStripStateController::From(&browser_.get());
+@@ -548,6 +553,8 @@ sessions::LiveTabContext* BrowserLiveTabContext::Create(
+   create_params->initial_show_state = show_state;
+   create_params->initial_workspace = workspace;
+   create_params->user_title = user_title;
++  if (auto it = extra_data.find(personal::kSpaceIdKey); it != extra_data.end())
++    create_params->personal_space_id = it->second;
+ 
+   if (extra_data.contains(
+           tabs::VerticalTabStripStateController::kCollapsedKey)) {
+diff --git a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
+index f2a9542..e0d8f04 100644
+--- a/chrome/browser/ui/browser_tabrestore.cc
++++ b/chrome/browser/ui/browser_tabrestore.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/browser_tabrestore.h"
++#include "personal/identity.h"
+ 
+ #include <map>
+ #include <memory>
+@@ -83,6 +84,7 @@ std::unique_ptr<WebContents> CreateRestoredTab(
+   apps::SetAppIdForWebContents(browser->GetProfile(), web_contents.get(),
+                                extension_app_id);
+ 
++  personal::TabIdentity::Restore(web_contents.get(), extra_data);
+   glic::RestoreGlicStateFromExtraData(web_contents.get(), extra_data);
+   contextual_tasks::ContextualTasksTabRestoreData::RestoreFromExtraData(
+       web_contents.get(), extra_data);
+diff --git a/chrome/browser/ui/browser_window/internal/BUILD.gn b/chrome/browser/ui/browser_window/internal/BUILD.gn
+index 0ddb4fc..262bd9c 100644
+--- a/chrome/browser/ui/browser_window/internal/BUILD.gn
++++ b/chrome/browser/ui/browser_window/internal/BUILD.gn
+@@ -13,6 +13,7 @@ source_set("internal") {
+     "profile_browser_collection.cc",
+   ]
+   deps = [
++    "//personal:identity",
+     "//base",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:global_features",
+diff --git a/chrome/browser/ui/browser_window/internal/create_browser_window_non_android.cc b/chrome/browser/ui/browser_window/internal/create_browser_window_non_android.cc
+index f10f985..e3e1bec 100644
+--- a/chrome/browser/ui/browser_window/internal/create_browser_window_non_android.cc
++++ b/chrome/browser/ui/browser_window/internal/create_browser_window_non_android.cc
+@@ -35,6 +35,7 @@ BrowserWindowCreateParams BrowserWindowCreateParams::Clone() const {
+   clone.in_tab_dragging = in_tab_dragging;
+   clone.window = window;
+   clone.user_title = user_title;
++  clone.personal_space_id = personal_space_id;
+   clone.can_resize = can_resize;
+   clone.can_maximize = can_maximize;
+   clone.can_fullscreen = can_fullscreen;
+diff --git a/chrome/browser/ui/browser_window/internal/embedder_browser_window_features.cc b/chrome/browser/ui/browser_window/internal/embedder_browser_window_features.cc
+index a2c0889..c744c4a 100644
+--- a/chrome/browser/ui/browser_window/internal/embedder_browser_window_features.cc
++++ b/chrome/browser/ui/browser_window/internal/embedder_browser_window_features.cc
+@@ -3,6 +3,9 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/browser_window/public/embedder_browser_window_features.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/ui/browser_init_state.h"
++#include "personal/identity.h"
+ 
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -10,7 +13,13 @@
+ DEFINE_USER_DATA(EmbedderBrowserWindowFeatures);
+ 
+ EmbedderBrowserWindowFeatures::EmbedderBrowserWindowFeatures(
+-    BrowserWindowInterface* browser) {}
++    BrowserWindowInterface* browser) {
++  if (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
++      browser->GetProfile()->IsRegularProfile()) {
++    personal_space_identity_ = std::make_unique<personal::SpaceIdentity>(
++        browser, BrowserInitState::From(browser)->create_params().personal_space_id);
++  }
++}
+ 
+ EmbedderBrowserWindowFeatures::~EmbedderBrowserWindowFeatures() = default;
+ 
+diff --git a/chrome/browser/ui/browser_window/public/create_browser_window.h b/chrome/browser/ui/browser_window/public/create_browser_window.h
+index 0bf1871..8c87378 100644
+--- a/chrome/browser/ui/browser_window/public/create_browser_window.h
++++ b/chrome/browser/ui/browser_window/public/create_browser_window.h
+@@ -151,6 +151,9 @@ struct BrowserWindowCreateParams {
+   // User-set title of this browser window, if there is one.
+   std::string user_title;
+ 
++  // Stable organization identity, independent of profile and session IDs.
++  std::string personal_space_id;
++
+   // Only applied when not in forced app mode. True if the browser is
+   // resizeable.
+   bool can_resize = true;
+diff --git a/chrome/browser/ui/browser_window/public/embedder_browser_window_features.h b/chrome/browser/ui/browser_window/public/embedder_browser_window_features.h
+index 67af5a4..5cc05ef 100644
+--- a/chrome/browser/ui/browser_window/public/embedder_browser_window_features.h
++++ b/chrome/browser/ui/browser_window/public/embedder_browser_window_features.h
+@@ -5,8 +5,12 @@
+ #ifndef CHROME_BROWSER_UI_BROWSER_WINDOW_PUBLIC_EMBEDDER_BROWSER_WINDOW_FEATURES_H_
+ #define CHROME_BROWSER_UI_BROWSER_WINDOW_PUBLIC_EMBEDDER_BROWSER_WINDOW_FEATURES_H_
+ 
++#include <memory>
++
+ #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
+ 
++namespace personal { class SpaceIdentity; }
++
+ class BrowserView;
+ class BrowserWindowInterface;
+ 
+@@ -43,7 +47,7 @@ class EmbedderBrowserWindowFeatures {
+   void TearDownPreBrowserWindowDestruction();
+ 
+  private:
+-  // Embedder-specific feature members:
++  std::unique_ptr<personal::SpaceIdentity> personal_space_identity_;
+ };
+ 
+ #endif  // CHROME_BROWSER_UI_BROWSER_WINDOW_PUBLIC_EMBEDDER_BROWSER_WINDOW_FEATURES_H_
+diff --git a/chrome/browser/ui/tabs/tab_strip_prefs.cc b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+index 9a85574..eeeedf3 100644
+--- a/chrome/browser/ui/tabs/tab_strip_prefs.cc
++++ b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+@@ -25,8 +25,8 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry) {
+   registry->RegisterBooleanPref(prefs::kOrganizerPanelPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kEverythingMenuPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kTabScrollButtonsPinnedToTabstrip, true);
+-  registry->RegisterBooleanPref(prefs::kVerticalTabsEnabled, false);
+-  registry->RegisterBooleanPref(prefs::kVerticalTabsExpandOnHoverEnabled, true);
++  registry->RegisterBooleanPref(prefs::kVerticalTabsEnabled, true);
++  registry->RegisterBooleanPref(prefs::kVerticalTabsExpandOnHoverEnabled, false);
+   registry->RegisterBooleanPref(prefs::kVerticalTabsEnabledFirstTime, false);
+   registry->RegisterBooleanPref(prefs::kVerticalTabsCollapsedState, false);
+   registry->RegisterIntegerPref(prefs::kVerticalTabsUncollapsedWidth,
+diff --git a/components/sessions/core/tab_restore_service_impl.cc b/components/sessions/core/tab_restore_service_impl.cc
+index 3b7a1b2..7a88a5b 100644
+--- a/components/sessions/core/tab_restore_service_impl.cc
++++ b/components/sessions/core/tab_restore_service_impl.cc
+@@ -130,6 +130,8 @@ const SessionCommand::id_type kCommandCreateGroup = 13;
+ const SessionCommand::id_type kCommandAddTabExtraData = 14;
+ const SessionCommand::id_type kCommandCreateSplit = 15;
+ const SessionCommand::id_type kCommandSetTabSplitData = 16;
++// Private fork addition. Existing formats and command IDs remain unchanged.
++const SessionCommand::id_type kCommandAddWindowExtraData = 17;
+ 
+ // Number of entries (not commands) before we clobber the file and write
+ // everything.
+@@ -948,6 +950,11 @@ void TabRestoreServiceImpl::PersistenceDelegate::ScheduleCommandsForWindow(
+         kCommandSetWindowUserTitle, window.id, window.user_title));
+   }
+ 
++  for (const auto& [key, data] : window.extra_data) {
++    command_storage_manager_->ScheduleCommand(CreateAddExtraDataCommand(
++        kCommandAddWindowExtraData, window.id, key, data));
++  }
++
+   ScheduleCommandsForTabs(window.tabs);
+ }
+ 
+@@ -1575,6 +1582,18 @@ void TabRestoreServiceImpl::PersistenceDelegate::CreateEntriesFromCommands(
+         break;
+       }
+ 
++      case kCommandAddWindowExtraData: {
++        // Window metadata must precede its first tab and match its entry ID.
++        if (!current_window || current_tab) return;
++        SessionID window_id = SessionID::InvalidValue();
++        std::string key;
++        std::string data;
++        if (!RestoreAddExtraDataCommand(command, &window_id, &key, &data) ||
++            window_id != current_window->first->original_id) return;
++        current_window->first->extra_data[key] = std::move(data);
++        break;
++      }
++
+       case kCommandAddTabExtraData: {
+         if (!current_tab) {
+           // Should be in a tab when we get this.

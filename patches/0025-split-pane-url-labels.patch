@@ -1,0 +1,86 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index d787b2e1d295a55dcd538809779c8519909f6302..2b5ee58cbc03d247867a69c50313bc96944f331f 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -1705,6 +1705,7 @@ source_set("multi_contents_view_mini_toolbar_impl") {
+     "//components/url_formatter",
+     "//content/public/browser",
+     "//content/public/common",
++    "//personal:shell_style",
+     "//ui/base",
+     "//ui/base/metadata",
+     "//ui/color",
+diff --git a/chrome/browser/ui/views/frame/multi_contents_view_mini_toolbar.cc b/chrome/browser/ui/views/frame/multi_contents_view_mini_toolbar.cc
+index 48a702d094da8b5e3cb8e7e2b260d48b2367f3da..79631723677825e989e18a545806b90c3008dff1 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_view_mini_toolbar.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_view_mini_toolbar.cc
+@@ -28,6 +28,7 @@
+ #include "components/tabs/public/tab_interface.h"
+ #include "components/url_formatter/url_formatter.h"
+ #include "content/public/browser/web_contents.h"
++#include "personal/shell_style.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/base/models/image_model.h"
+@@ -98,7 +99,9 @@ MultiContentsViewMiniToolbar::MultiContentsViewMiniToolbar(
+           views::MinimumFlexSizeRule::kScaleToMinimumSnapToZero,
+           views::MaximumFlexSizeRule::kPreferred)
+           .WithOrder(4));
+-  domain_label_->SetMaximumWidthSingleLine(kMiniToolbarDomainMaxWidth);
++  domain_label_->SetMaximumWidthSingleLine(
++      personal::UseShell(browser_view_->browser()) ? 240
++                                                 : kMiniToolbarDomainMaxWidth);
+   domain_label_->SetElideBehavior(gfx::ELIDE_HEAD);
+   domain_label_->SetSubpixelRenderingEnabled(false);
+   domain_label_->SetEnabledColor(kColorMultiContentsViewMiniToolbarForeground);
+@@ -154,15 +157,16 @@ void MultiContentsViewMiniToolbar::UpdateState(bool is_active,
+       contents_container_outline_thickness,
+       contents_container_outline_thickness);
+ 
++  const bool show_urls = personal::UseShell(browser_view_->browser());
+   static_cast<views::FlexLayout*>(GetLayoutManager())
+-      ->SetInteriorMargin(is_active ? kActiveInteriorMargins
+-                                    : kInactiveInteriorMargins);
++      ->SetInteriorMargin(is_active && !show_urls ? kActiveInteriorMargins
++                                               : kInactiveInteriorMargins);
+ 
+   SetVisible(!is_highlighted);
+ 
+-  favicon_->SetVisible(!is_active);
+-  domain_label_->SetVisible(!is_active);
+-  alert_state_indicator_->SetVisible(!is_active);
++  favicon_->SetVisible(!is_active || show_urls);
++  domain_label_->SetVisible(!is_active || show_urls);
++  alert_state_indicator_->SetVisible(!is_active || show_urls);
+ }
+ 
+ void MultiContentsViewMiniToolbar::UpdateContents() {
+@@ -196,16 +200,21 @@ void MultiContentsViewMiniToolbar::UpdateContents() {
+         url_formatter::kFormatUrlOmitDefaults |
+             url_formatter::kFormatUrlOmitTrivialSubdomains |
+             url_formatter::kFormatUrlOmitHTTPS |
+-            url_formatter::kFormatUrlTrimAfterHost,
++            (personal::UseShell(browser_view_->browser())
++                 ? url_formatter::kFormatUrlOmitNothing
++                 : url_formatter::kFormatUrlTrimAfterHost),
+         base::UnescapeRule::SPACES, nullptr, nullptr, nullptr);
+   }
+   domain_label_->SetText(domain);
+-  domain_label_->SetElideBehavior(domain_url.IsStandard() &&
+-                                          !domain_url.SchemeIsFile() &&
+-                                          !domain_url.SchemeIsFileSystem()
+-                                      ? gfx::ELIDE_HEAD
+-                                      : gfx::ELIDE_TAIL);
+-  domain_label_->SetCustomTooltipText(base::ASCIIToUTF16(domain_url.spec()));
++  domain_label_->SetElideBehavior(
++      !personal::UseShell(browser_view_->browser()) && domain_url.IsStandard() &&
++              !domain_url.SchemeIsFile() && !domain_url.SchemeIsFileSystem()
++          ? gfx::ELIDE_HEAD
++          : gfx::ELIDE_TAIL);
++  domain_label_->SetCustomTooltipText(
++      personal::UseShell(browser_view_->browser())
++          ? domain
++          : base::ASCIIToUTF16(domain_url.spec()));
+ 
+   UpdateFavicon(tab_ui_helper);
+ }
