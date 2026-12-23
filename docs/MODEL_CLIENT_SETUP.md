@@ -2,6 +2,8 @@
 
 Fresh connections use the MCP server name `dandy`. If you already connected through `personal_chromium`, Dandy keeps that registration so your existing chats and tool permissions continue to work. Both names refer to the same browser integration.
 
+An upgrade can start Python through a different symlink. Dandy accepts that change when both paths identify the same executable and the adapter, arguments and transport still match. Reconnecting refreshes the adapter and the selected Space without adding a duplicate server. A disabled server stays disabled. If the registration points elsewhere, check the server in your assistant’s MCP settings before removing it. Only remove an obsolete Dandy entry, then reconnect from **Model access** and start a new chat. Leave Dandy’s application support folders in place. Older directory names still hold active profiles and connector files.
+
 ## Pair from Settings
 
 1. Select the space you want to share. Open **Settings** with **⌘,** and select **Model access** in the Settings navigation. You can also enter `chrome://settings/modelAccess` or search the command bar for **Model access**.

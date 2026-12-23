@@ -12,6 +12,7 @@
 #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
 
 class BrowserWindowInterface;
+class Profile;
 
 namespace personal {
 inline constexpr char kTabIdKey[] = "personal.tab_id.v1";
@@ -44,7 +45,12 @@ class SpaceIdentity {
   SpaceIdentity(BrowserWindowInterface* browser, const std::string& restored);
   ~SpaceIdentity();
   const std::string& id() const { return id_; }
+  // A standalone window has no Space ID. Only Chromium session transport
+  // needs its role marker, never the dock, organization or model grants.
   static std::string GetId(BrowserWindowInterface* browser);
+  static std::string ForNewWindow(Profile* profile);
+  static std::string SessionValue(BrowserWindowInterface* browser);
+  static bool IsStandalone(BrowserWindowInterface* browser);
   static void Restore(BrowserWindowInterface* browser,
                       const std::map<std::string, std::string>& extra_data);
 

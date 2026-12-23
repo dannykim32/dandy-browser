@@ -8,10 +8,14 @@
 #include "base/uuid.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "components/prefs/pref_service.h"
 
 namespace personal {
 namespace {
+// Deliberately outside the UUID namespace. Empty input still means startup.
+constexpr char kStandaloneWindow[] = "standalone-window-v1";
+
 std::set<std::string>& LiveTabIds() {
   static base::NoDestructor<std::set<std::string>> ids;
   return *ids;
@@ -78,8 +82,10 @@ void TabIdentity::AboutToBeDiscarded(content::WebContents* replacement) {
 DEFINE_USER_DATA(SpaceIdentity);
 SpaceIdentity::SpaceIdentity(BrowserWindowInterface* browser,
                              const std::string& restored)
-    : id_(NewId(LiveSpaceIds())),
-      scoped_data_(browser->GetUnownedUserDataHost(), *this) {
+    : scoped_data_(browser->GetUnownedUserDataHost(), *this) {
+  if (restored == kStandaloneWindow)
+    return;
+  id_ = NewId(LiveSpaceIds());
   SetRestoredId(restored.empty() ? browser->GetProfile()->GetPrefs()->GetString(
                                        "personal.last_active_space")
                                  : restored);
@@ -88,11 +94,33 @@ SpaceIdentity::~SpaceIdentity() {
   LiveSpaceIds().erase(id_);
 }
 void SpaceIdentity::SetRestoredId(const std::string& id) {
-  RestoreId(LiveSpaceIds(), id_, id);
+  if (!id_.empty())
+    RestoreId(LiveSpaceIds(), id_, id);
 }
 std::string SpaceIdentity::GetId(BrowserWindowInterface* browser) {
   auto* identity = Get(browser->GetUnownedUserDataHost());
   return identity ? identity->id() : std::string();
+}
+std::string SpaceIdentity::ForNewWindow(Profile* profile) {
+  if (!profile->IsRegularProfile())
+    return {};
+  // The first window must still bootstrap the profile's Space. New Space,
+  // tab tear-out and restored windows have separate creation paths.
+  bool has_space = false;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* candidate) {
+        has_space = candidate->GetProfile() == profile &&
+                    !candidate->IsDeleteScheduled() && !GetId(candidate).empty();
+        return !has_space;
+      });
+  return has_space ? kStandaloneWindow : std::string();
+}
+bool SpaceIdentity::IsStandalone(BrowserWindowInterface* browser) {
+  auto* identity = Get(browser->GetUnownedUserDataHost());
+  return identity && identity->id().empty();
+}
+std::string SpaceIdentity::SessionValue(BrowserWindowInterface* browser) {
+  return IsStandalone(browser) ? kStandaloneWindow : GetId(browser);
 }
 void SpaceIdentity::Restore(BrowserWindowInterface* browser,
                             const std::map<std::string, std::string>& data) {

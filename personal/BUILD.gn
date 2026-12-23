@@ -27,6 +27,7 @@ source_set("shell_style") {
     "//ui/views",
   ]
   deps = [
+    ":identity",
     ":workspace",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui:ui_features",
@@ -406,6 +407,7 @@ source_set("workspace") {
     "//chrome/app:branded_strings",
     "//chrome/browser:browser_process",
     "//chrome/browser/lifetime:termination_notification",
+    "//chrome/browser/prefs",
     "//chrome/browser/profiles",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/profiles:profile_manager",

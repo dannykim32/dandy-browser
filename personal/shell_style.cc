@@ -8,6 +8,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/ui_features.h"
+#include "personal/identity.h"
 #include "personal/workspace.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/view.h"
@@ -32,6 +33,7 @@ int ShellOverlayCenterX(const gfx::Rect& window, int sidebar, int overlay_width)
 bool UseShell(BrowserWindowInterface* browser) {
   return browser && browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
          browser->GetProfile()->IsRegularProfile() &&
+         !SpaceIdentity::IsStandalone(browser) &&
          !features::IsWebUIToolbarEnabled();
 }
 void SetShellCollapsed(views::View* browser_view, bool collapsed) {

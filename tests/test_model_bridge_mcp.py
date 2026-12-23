@@ -492,6 +492,36 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                                  [["mcp", "get", "dandy"], ["mcp", "get", "personal_chromium"]])
                 self.assertEqual((client / "binding").read_text(), str(pair))
 
+    def test_renewal_recognizes_python_alias_for_current_and_legacy_hosts(self):
+        for host in ("codex", "claude"):
+            for legacy in (False, True):
+                with self.subTest(host=host, legacy=legacy):
+                    client, pair = self.install_fixture(host)
+                    alias = client / "python alias"
+                    alias.symlink_to(sys.executable)
+                    args = [str(client / "browser_mcp.py"), "--installed", host]
+                    # A user-customized legacy name must retain its tool restrictions.
+                    record = {"disabled_tools": ["open_page"], "transport": {
+                        "type": "stdio", "command": str(alias), "args": args}}
+                    details = (json.dumps(record) if host == "codex" else
+                               f"Type: stdio\nCommand: {alias}\nArgs: {' '.join(args)}")
+                    results = [subprocess.CompletedProcess([], 0, details, "")]
+                    if legacy:
+                        results.insert(0, subprocess.CompletedProcess([], 1, "", "No MCP server named dandy"))
+                    with mock.patch.object(bridge.subprocess, "run", side_effect=results):
+                        bridge.install_host(host, pair.parent / "current", client.parent, executable="/fixture/host")
+                    self.assertEqual((client / "binding").read_text(), str(pair.parent / "current"))
+
+    def test_renewal_rejects_different_command_even_with_matching_arguments(self):
+        client, pair = self.install_fixture()
+        record = {"transport": {"type": "stdio", "command": "/bin/sh",
+                               "args": [str(client / "browser_mcp.py"), "--installed", "codex"]}}
+        with mock.patch.object(bridge.subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, json.dumps(record), "")):
+            with self.assertRaisesRegex(bridge.BridgeError, "points elsewhere"):
+                bridge.install_host("codex", pair.parent / "current", client.parent, executable="/fixture/host")
+        self.assertEqual((client / "binding").read_text(), str(pair))
+
     def test_disabled_codex_server_is_reported_without_rebinding(self):
         client, pair = self.install_fixture()
         record = {"enabled": False, "transport": {

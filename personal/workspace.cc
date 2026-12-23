@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "base/check_op.h"
+#include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
@@ -23,6 +24,7 @@
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/lifetime/termination_notification.h"
+#include "chrome/browser/prefs/incognito_mode_prefs.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_attributes_entry.h"
 #include "chrome/browser/profiles/profile_attributes_storage.h"
@@ -101,7 +103,8 @@ bool PreviewIsOpen(const base::WeakPtr<BrowserWindowInterface>& preview) {
 }
 bool Eligible(BrowserWindowInterface* browser) {
   return browser && browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
-         browser->GetProfile()->IsRegularProfile();
+         browser->GetProfile()->IsRegularProfile() &&
+         !SpaceIdentity::IsStandalone(browser);
 }
 bool SafeToLeave(BrowserWindowInterface* browser) {
   if (organization_drag_holds)
@@ -282,6 +285,60 @@ WorkspaceController& WorkspaceController::Get() {
   static auto* instance = new WorkspaceController;
   return *instance;
 }
+bool WorkspaceController::FocusWindowForCommand(Profile* target) {
+  if (shutting_down_ || target->ShutdownStarted())
+    return false;
+
+  const bool regular = target->IsRegularProfile();
+  if (regular) {
+    if (IncognitoModePrefs::ShouldOpenSubsequentBrowsersInIncognito(
+            *base::CommandLine::ForCurrentProcess(), target))
+      return false;
+  } else if (!target->IsIncognitoProfile() || !target->IsPrimaryOTRProfile() ||
+             !IncognitoModePrefs::IsIncognitoAllowed(target)) {
+    return false;
+  }
+
+  // A regular command reveals the selected Space, even from a private
+  // window. It carries no navigation or tab data across profile boundaries.
+  // A private command must match the exact off-the-record context.
+  auto usable = [](BrowserWindowInterface* browser) {
+    return browser && !browser->IsDeleteScheduled() &&
+           !browser->GetProfile()->ShutdownStarted() &&
+           browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+           !browser->GetTabStripModel()->empty();
+  };
+  BrowserWindowInterface* window = nullptr;
+  if (regular && usable(presented_)) {
+    window = presented_;
+  } else {
+    // A closed main window can leave other Spaces parked. Prefer the most
+    // recently used one from this profile before creating another window.
+    GlobalBrowserCollection::GetInstance()->ForEach(
+        [&](BrowserWindowInterface* candidate) {
+          if (!usable(candidate) || candidate->GetProfile() != target ||
+              (regular && SpaceIdentity::GetId(candidate).empty()))
+            return true;
+          window = candidate;
+          return false;
+        },
+        BrowserCollection::Order::kActivation);
+  }
+  if (!window)
+    return false;
+
+  // Show activates a hidden window through the normal presentation guard.
+  // Avoid ordering the already-active window again on every key repeat.
+  auto* native = window->GetWindow();
+  if (native->IsMinimized())
+    native->Restore();
+  else if (!native->IsVisible())
+    native->Show();
+  else if (!native->IsActive())
+    native->Activate();
+  return true;
+}
+
 std::vector<Space> WorkspaceController::Spaces() {
   std::vector<Space> spaces;
   auto* manager = g_browser_process->profile_manager();

@@ -59,6 +59,7 @@
 #include "components/content_settings/core/common/content_settings_types.h"
 #include "components/favicon/core/favicon_service.h"
 #include "components/favicon_base/favicon_types.h"
+#include "components/prefs/pref_service.h"
 #include "components/sessions/core/session_id.h"
 #include "components/sessions/core/tab_restore_service.h"
 #include "content/public/browser/navigation_controller.h"
@@ -2789,6 +2790,182 @@ class WorkspaceRestoreBrowserTest : public WorkspaceBrowserTest {
     set_open_about_blank_on_browser_launch(false);
   }
 };
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowFocusesMain) {
+  auto& controller = WorkspaceController::Get();
+  auto* windows = GlobalBrowserCollection::GetInstance();
+  const size_t before = windows->GetSize();
+  const auto original = SpaceIdentity::GetId(browser());
+  ASSERT_FALSE(original.empty());
+  auto* tabs = browser()->GetTabStripModel();
+  auto* page = tabs->GetActiveWebContents();
+  const int tab_count = tabs->count();
+  for (int i = 0; i < 3; ++i) {
+    chrome::ExecuteCommand(browser(), IDC_NEW_WINDOW);
+    EXPECT_EQ(before, windows->GetSize());
+    EXPECT_EQ(1u, controller.Spaces().size());
+    EXPECT_EQ(controller.presented_browser(), browser());
+    EXPECT_TRUE(browser()->GetWindow()->IsVisible());
+    EXPECT_EQ(original, SpaceIdentity::GetId(browser()));
+    EXPECT_EQ(tab_count, tabs->count());
+    EXPECT_EQ(page, tabs->GetActiveWebContents());
+  }
+}
+
+BrowserWindowInterface* PrivateWindowFor(Profile* regular) {
+  auto* profile = regular->GetPrimaryOTRProfile(/*create_if_needed=*/false);
+  if (!profile)
+    return nullptr;
+  BrowserWindowInterface* result = nullptr;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* candidate) {
+        if (candidate->GetProfile() == profile &&
+            candidate->GetType() == BrowserWindowInterface::TYPE_NORMAL)
+          result = candidate;
+        return !result;
+      });
+  return result;
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowReusesIncognito) {
+  auto& controller = WorkspaceController::Get();
+  auto* windows = GlobalBrowserCollection::GetInstance();
+  const size_t before = windows->GetSize();
+  chrome::ExecuteCommand(browser(), IDC_NEW_INCOGNITO_WINDOW);
+  auto* incognito = PrivateWindowFor(browser()->GetProfile());
+  ASSERT_TRUE(incognito);
+  auto* page = incognito->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(page);
+  chrome::ExecuteCommand(incognito, IDC_NEW_WINDOW);
+  EXPECT_EQ(controller.presented_browser(), browser());
+  EXPECT_EQ(before + 1, windows->GetSize());
+  chrome::ExecuteCommand(browser(), IDC_NEW_INCOGNITO_WINDOW);
+  chrome::ExecuteCommand(incognito, IDC_NEW_INCOGNITO_WINDOW);
+  EXPECT_EQ(before + 1, windows->GetSize());
+  EXPECT_EQ(1u, controller.Spaces().size());
+  EXPECT_EQ(incognito->GetTabStripModel()->count(), 1);
+  EXPECT_EQ(incognito->GetTabStripModel()->GetActiveWebContents(), page);
+  EXPECT_TRUE(incognito->GetWindow()->IsVisible());
+  CloseBrowserSynchronously(incognito);
+  EXPECT_EQ(before, windows->GetSize());
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowKeepsPrivateProfilesApart) {
+  auto& controller = WorkspaceController::Get();
+  auto* windows = GlobalBrowserCollection::GetInstance();
+  const auto personal_id = SpaceIdentity::GetId(browser());
+  controller.Create(browser(), "Work", true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return VisibleSpace() && VisibleSpace() != browser();
+  }));
+  auto* work = controller.presented_browser();
+  const size_t regular_count = windows->GetSize();
+  chrome::ExecuteCommand(work, IDC_NEW_INCOGNITO_WINDOW);
+  auto* work_private = PrivateWindowFor(work->GetProfile());
+  ASSERT_TRUE(work_private);
+  EXPECT_FALSE(PrivateWindowFor(browser()->GetProfile()));
+  controller.Select(personal_id);
+  ASSERT_TRUE(base::test::RunUntil([&] { return VisibleSpace() == browser(); }));
+  chrome::ExecuteCommand(browser(), IDC_NEW_INCOGNITO_WINDOW);
+  auto* personal_private = PrivateWindowFor(browser()->GetProfile());
+  ASSERT_TRUE(personal_private);
+  ASSERT_NE(work_private, personal_private);
+  chrome::ExecuteCommand(work_private, IDC_NEW_WINDOW);
+  EXPECT_EQ(controller.presented_browser(), browser());
+  chrome::ExecuteCommand(browser(), IDC_NEW_INCOGNITO_WINDOW);
+  EXPECT_EQ(regular_count + 2, windows->GetSize());
+  EXPECT_EQ(controller.Spaces().size(), 2u);
+  EXPECT_EQ(PrivateWindowFor(work->GetProfile()), work_private);
+  EXPECT_EQ(PrivateWindowFor(browser()->GetProfile()), personal_private);
+  CloseBrowserSynchronously(personal_private);
+  CloseBrowserSynchronously(work_private);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowInIsolatedProfile) {
+  auto& controller = WorkspaceController::Get();
+  controller.Create(browser(), "Work", true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* current = VisibleSpace();
+    return current && current->GetProfile() != browser()->GetProfile();
+  }));
+  auto* work = VisibleSpace();
+  auto* profile = work->GetProfile();
+  auto* windows = GlobalBrowserCollection::GetInstance();
+  const size_t before = windows->GetSize();
+  chrome::ExecuteCommand(work, IDC_NEW_WINDOW);
+  EXPECT_EQ(windows->GetSize(), before);
+  EXPECT_EQ(controller.presented_browser(), work);
+
+  // Callers explicitly requesting a separate window still get one.
+  auto* window = chrome::OpenEmptyWindow(profile);
+  ASSERT_TRUE(window);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return window->GetWindow()->IsVisible(); }));
+  chrome::ExecuteCommand(window, IDC_NEW_WINDOW);
+  EXPECT_EQ(windows->GetSize(), before + 1);
+  EXPECT_EQ(window->GetProfile(), profile);
+  EXPECT_TRUE(SpaceIdentity::GetId(window).empty());
+  EXPECT_EQ(controller.Spaces().size(), 2u);
+  EXPECT_EQ(controller.presented_browser(), work);
+  EXPECT_FALSE(browser()->GetWindow()->IsVisible());
+  EXPECT_TRUE(work->GetWindow()->IsVisible());
+  EXPECT_EQ(profile->GetPrefs()->GetString("personal.last_active_space"),
+            SpaceIdentity::GetId(work));
+  CloseBrowserSynchronously(window);
+  EXPECT_EQ(controller.Spaces().size(), 2u);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_StandaloneWindow) {
+  auto& controller = WorkspaceController::Get();
+  SessionStartupPref::SetStartupPref(
+      browser()->GetProfile(), SessionStartupPref(SessionStartupPref::LAST));
+  controller.Rename(browser(), "Main");
+  controller.Create(browser(), "Space", false);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return VisibleSpace() && VisibleSpace() != browser();
+  }));
+  auto* active = controller.presented_browser();
+  auto* other = chrome::OpenEmptyWindow(active->GetProfile());
+  ASSERT_TRUE(other);
+  ASSERT_TRUE(content::NavigateToURL(
+      other->GetTabStripModel()->GetActiveWebContents(),
+      GURL("chrome://version/")));
+  EXPECT_EQ(controller.Spaces().size(), 2u);
+  EXPECT_EQ(controller.presented_browser(), active);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, StandaloneWindow) {
+  auto& controller = WorkspaceController::Get();
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !SessionRestore::IsRestoring(browser()->GetProfile()) &&
+           controller.presented_browser();
+  }));
+  EXPECT_EQ(controller.Spaces().size(), 2u);
+  EXPECT_EQ(controller.SpaceForBrowser(controller.presented_browser()).name,
+            "Space");
+  int standalone = 0;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* candidate) {
+        if (candidate->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+            candidate->GetProfile() == browser()->GetProfile() &&
+            SpaceIdentity::GetId(candidate).empty()) {
+          ++standalone;
+          EXPECT_TRUE(candidate->GetWindow()->IsVisible());
+          EXPECT_FALSE(UseShell(candidate));
+          auto* tab = candidate->GetTabStripModel()->GetActiveWebContents();
+          EXPECT_EQ(tab->GetVisibleURL(), GURL("chrome://version/"));
+        }
+        return true;
+      });
+  EXPECT_EQ(standalone, 1);
+  auto* selected = controller.presented_browser();
+  auto* windows = GlobalBrowserCollection::GetInstance();
+  const size_t before = windows->GetSize();
+  chrome::ExecuteCommand(selected, IDC_NEW_WINDOW);
+  EXPECT_EQ(windows->GetSize(), before);
+  EXPECT_EQ(controller.presented_browser(), selected);
+  EXPECT_EQ(controller.Spaces().size(), 2u);
+}
 
 IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_DeletedSpaceStaysGone) {
   auto& controller = WorkspaceController::Get();

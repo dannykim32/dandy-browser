@@ -10,6 +10,7 @@ Look for a DMG under **Assets**. Until one appears, only the source is available
 
 ## A window for work and personal browsing
 
+- **Return to your tabs.** Starting in Beta 9, **⌘N** brings the main window forward. **⌘T** opens another page. **⌘⇧N** opens or reuses the private window for the current profile. Use **New space** to add a Space.
 - **Choose which accounts a space uses.** Give Work and Personal separate Chromium profiles to keep their cookies and extensions apart. Give Research the Work profile to share your work logins while keeping a separate set of tabs.
 - **Keep the pages you come back to.** Pin a page or put it in a folder above your temporary tabs. Closing a pinned page leaves its saved entry in place. Drag two eligible tabs together to read them side by side.
 - **Find your next review.** The Pull Requests folder uses your GitHub sign-in. **Your PRs** opens first. Expand **Review requested** when you’re ready. Click the sliders to group by repository or include assigned PRs. You can also preview a link from another app and choose which space opens it.

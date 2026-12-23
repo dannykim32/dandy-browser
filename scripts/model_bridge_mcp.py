@@ -79,6 +79,16 @@ def atomic_write(path, contents):
             name.unlink(missing_ok=True)
 
 
+def same_interpreter(command, executable):
+    """Finder and a shell may select different symlinks to the same Python."""
+    if not isinstance(command, str) or not os.path.isabs(command):
+        return False
+    try:
+        return command == executable or os.path.samefile(command, executable)
+    except (OSError, ValueError):
+        return False
+
+
 def install_host(host, pair_dir, install_root=None, executable=None):
     """Register a stable adapter once. Renewals only update its selected binding."""
     # Existing host registrations execute the adapter from this stable path.
@@ -123,11 +133,12 @@ def install_host(host, pair_dir, install_root=None, executable=None):
             if record.get("enabled") is False:
                 raise BridgeError(f"Enable {name} in Codex MCP settings, then connect again.")
             transport = record.get("transport", {})
-            matches = (transport.get("command") == spec[0] and
+            matches = (same_interpreter(transport.get("command"), spec[0]) and
                        transport.get("args") == spec[1:] and transport.get("type") == "stdio")
         else:
             lines = {line.strip() for line in existing.stdout.splitlines()}
-            matches = ("Command: " + spec[0] in lines and
+            commands = [line.removeprefix("Command: ") for line in lines if line.startswith("Command: ")]
+            matches = (len(commands) == 1 and same_interpreter(commands[0], spec[0]) and
                        "Args: " + " ".join(spec[1:]) in lines and "Type: stdio" in lines)
         if not matches:
             raise BridgeError(f"An existing {name} registration points elsewhere. Remove or rename it in the host before connecting.")

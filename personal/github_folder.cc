@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "base/i18n/time_formatting.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/json/values_util.h"
@@ -240,6 +241,11 @@ constexpr char16_t kReadSearch[] =
   const more = !!document.querySelector('a[rel="next"][href], a.next_page:not(.disabled)[href], a[aria-label="Next Page" i][href], a[aria-label="Next" i][href], button[aria-label="Next Page" i]:not([disabled]):not([aria-disabled="true"])');
   return {
     page_url: location.href, account,
+    // Only a hint. Never use a page-provided URL for the sign-in action.
+    org_sign_in: Array.from(document.querySelectorAll('a[href]')).some(a =>
+      /^single sign-on to see results in\b/i.test(
+        (a.textContent || '').trim().replace(/\s+/g, ' ')) ||
+      /^single sign-on to see results in\b/i.test(a.getAttribute('aria-label') || '')),
     signed_out: !account && !!document.querySelector('a[href^="/login"], form[action="/session"]'),
     ready: !queryError && !!main && (unique.size > 0 || empty),
     total_count: unique.size + (more ? 1 : 0), incomplete_results: false,
@@ -350,6 +356,7 @@ void GitHubFolder::SetEnabled(std::string_view space, bool enabled) {
     Refresh();
   } else if (!AnyEnabled()) {
     timer_.Stop();
+    requested_weeks_.reset();
     StopPage();
     pending_.clear();
     loading_ = false;
@@ -385,6 +392,27 @@ void GitHubFolder::ToggleSection(std::string_view space, GitHubFilter section) {
   profile_->GetPrefs()->SetDict(kGitHubPref, std::move(pref));
   Changed();
 }
+int GitHubFolder::ActivityWeeks() const {
+  if (requested_weeks_)
+    return *requested_weeks_;
+  const int weeks = profile_->GetPrefs()
+                        ->GetDict(kGitHubPref)
+                        .FindInt("activity_weeks")
+                        .value_or(0);
+  return std::ranges::contains(kActivityWeeks, weeks) ? weeks : 0;
+}
+
+void GitHubFolder::SetActivityWeeks(int weeks) {
+  if (loading_ || !AnyEnabled() ||
+      !std::ranges::contains(kActivityWeeks, weeks) || weeks == ActivityWeeks())
+    return;
+  // The search page omits updated_at. Request an activity-bounded search
+  // and commit the choice with the new snapshot only if it succeeds.
+  requested_weeks_ = weeks;
+  next_refresh_ = {};
+  Refresh();
+}
+
 GitHubSort GitHubFolder::SortFor(std::string_view space) const {
   const auto* sorts =
       profile_->GetPrefs()->GetDict(kGitHubPref).FindDict("sort");
@@ -499,6 +527,15 @@ void GitHubFolder::Refresh() {
   next_refresh_ = base::TimeTicks::Now() + base::Seconds(30);
   pending_.clear();
   refresh_login_.clear();
+  pending_org_sign_in_ = false;
+  activity_query_.clear();
+  if (int weeks = ActivityWeeks()) {
+    // One UTC cutoff for the entire refresh, including pagination.
+    const auto cutoff = base::Time::Now() - base::Days(7 * weeks);
+    auto iso = base::TimeFormatAsIso8601(cutoff).substr(0, 19);
+    base::ReplaceSubstringsAfterOffset(&iso, 0, ":", "%3A");
+    activity_query_ = "+updated%3A%3E%3D" + iso + "Z";
+  }
   limited_ = false;
   loading_ = true;
   errored_ = false;
@@ -515,7 +552,7 @@ void GitHubFolder::Fetch(int stage, int page_number) {
   reading_ = false;
   std::string url =
       std::string("https://github.com/search?q=is%3Apr+is%3Aopen+") +
-      kFilters.at(stage).query +
+      kFilters.at(stage).query + activity_query_ +
       (checking_approvals_ ? "+review%3Aapproved" : "") +
       "+sort%3Aupdated-desc&type=pullrequests";
   if (page_number > 1)
@@ -632,6 +669,7 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
     }
     return;
   }
+  pending_org_sign_in_ |= data->FindBool("org_sign_in").value_or(false);
   if (refresh_login_.empty()) {
     refresh_login_ = *account;
     if (login_ != *account) {
@@ -719,12 +757,14 @@ void GitHubFolder::CheckApprovals(int stage) {
 
 void GitHubFolder::FinishRefresh() {
   items_ = std::move(pending_);
+  org_sign_in_ = pending_org_sign_in_;
   connected_ = true;
   errored_ = false;
   loading_ = false;
-  message_ = items_.empty() ? "No matching PRs found for this GitHub session."
-             : limited_     ? "Updated · more results are available on GitHub."
-                            : "Updated · GitHub search pages checked.";
+  message_ = org_sign_in_     ? "Some results need organization sign-in."
+             : items_.empty() ? "No matching PRs found for this GitHub session."
+             : limited_ ? "Updated · more results are available on GitHub."
+                        : "Updated · GitHub search pages checked.";
   SaveSnapshot();
   StopPage();
   std::erase_if(watches_, [](const Watch& w) {
@@ -736,7 +776,8 @@ void GitHubFolder::FinishRefresh() {
            (current.path() != target.path() &&
             !current.path().starts_with(std::string(target.path()) + "/"));
   });
-  if (!limited_) {
+  // Falling out of a time window or SSO session is never a closure signal.
+  if (!limited_ && !org_sign_in_) {
     for (const auto& w : watches_) {
       if (missing_.size() == 5)
         break;
@@ -802,6 +843,10 @@ void GitHubFolder::SaveSnapshot() {
     cache.Append(std::move(row));
   }
   auto pref = profile_->GetPrefs()->GetDict(kGitHubPref).Clone();
+  if (requested_weeks_ && !loading_ && !errored_) {
+    pref.Set("activity_weeks", *requested_weeks_);
+    requested_weeks_.reset();
+  }
   pref.Set("login", login_);
   pref.Set("cache", std::move(cache));
   profile_->GetPrefs()->SetDict(kGitHubPref, std::move(pref));
@@ -819,6 +864,7 @@ void GitHubFolder::Fail(std::string message,
     return;
   }
   loading_ = false;
+  requested_weeks_.reset();
   pending_.clear();
   message_ = std::move(message);
   errored_ = true;
@@ -830,6 +876,7 @@ void GitHubFolder::Fail(std::string message,
   if (clear_account) {
     connected_ = false;
     needs_sign_in_ = needs_sign_in;
+    org_sign_in_ = false;
     watches_.clear();
     expanded_.clear();
     login_.clear();

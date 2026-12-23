@@ -397,6 +397,85 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   EXPECT_TRUE(rows[3].review && rows[3].authored);
 }
 
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       ActivityWindowAndOrganizationSignIn) {
+  std::atomic<int> bounded{0};
+  std::atomic<bool> fail{false};
+  std::atomic<bool> partial{true};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        const bool recent = url.query().contains("updated%3A%3E%3D");
+        if (recent) {
+          ++bounded;
+          EXPECT_TRUE(url.query().contains("Z+sort%3Aupdated-desc"));
+        }
+        std::string page = PagedPage(7, false);
+        if (!recent)
+          page.insert(page.find("</main>"),
+                      "<a href='/fixture/browser/pull/8'>PR 8</a>");
+        if (partial)
+          page +=
+              "<a href='/orgs/fixture/sso'>Single sign-on to see results in "
+              "the fixture organization</a>";
+        content::URLLoaderInterceptor::WriteResponse(
+            fail ? "HTTP/1.1 503 Unavailable\nContent-Type: text/html\n\n"
+                 : "HTTP/1.1 200 OK\nContent-Type: text/html\n\n",
+            page, params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  folder->SetEnabled(SpaceIdentity::GetId(browser()), true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !folder->loading() && FindNamed(root, u"Sign in for work PRs") &&
+           FindNamed(root, u"Your PRs (2)");
+  }));
+  EXPECT_EQ(0, folder->ActivityWeeks());
+  EXPECT_EQ(0, bounded.load());
+  auto* settings = FindNamed(root, u"Pull request settings");
+  ASSERT_TRUE(settings);
+  views::test::ButtonTestApi(views::Button::AsButton(settings))
+      .NotifyDefaultMouseClick();
+  auto* range = views::AsViewClass<views::Combobox>(
+      FindNamed(root, u"Filter by last update"));
+  ASSERT_TRUE(range);
+  partial = false;
+  views::test::ComboboxTestApi(range).PerformActionAt(3);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !folder->loading() && !FindNamed(root, u"Sign in for work PRs") &&
+           FindNamed(root, u"Your PRs (1)");
+  }));
+  EXPECT_EQ(4, folder->ActivityWeeks());
+  EXPECT_EQ(3, bounded.load());
+  {
+    GitHubFolder restored(browser()->GetProfile());
+    EXPECT_EQ(4, restored.ActivityWeeks());
+    EXPECT_EQ(1u, restored.items().size());
+  }
+  EXPECT_EQ(4, browser()
+                   ->GetProfile()
+                   ->GetPrefs()
+                   ->GetDict(kGitHubPref)
+                   .FindInt("activity_weeks")
+                   .value_or(-1));
+  folder->SetActivityWeeks(999);
+  EXPECT_EQ(4, folder->ActivityWeeks());
+  fail = true;
+  folder->SetActivityWeeks(2);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !folder->loading(); }));
+  EXPECT_TRUE(folder->error());
+  EXPECT_EQ(4, folder->ActivityWeeks());
+  EXPECT_EQ(1u, folder->items().size());
+  fail = false;
+  folder->SetActivityWeeks(0);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return !folder->loading() && FindNamed(root, u"Your PRs (2)"); }));
+  EXPECT_EQ(0, folder->ActivityWeeks());
+}
+
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, SortAndApprovalMetadata) {
   std::atomic<bool> fail_approval{false};
   std::atomic<int> checks{0};
@@ -766,7 +845,14 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
         std::string body;
         if (url.path() == "/search") {
           body = Page("fixture-user", missing.load());
+        } else if (url.path() == "/favicon.ico") {
+          // The foreground tab can request its icon after the refresh starts.
+          // Only PR navigations are status checks.
+          content::URLLoaderInterceptor::WriteResponse(
+              "HTTP/1.1 204 No Content\n\n", "", params->client.get());
+          return true;
         } else {
+          EXPECT_EQ(url.path(), "/fixture/browser/pull/7");
           if (missing)
             ++checks;
           body = "<meta name='user-login' content='fixture-user'>"
@@ -807,9 +893,15 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
       tabs->ActivateTabAt(0);
     if (test == 4)
       tabs->SetTabPinned(tabs->GetIndexOfWebContents(pr), true);
+    // A PR that simply aged out must remain open. Confirmed merges and
+    // closures should still be handled on subsequent filtered refreshes.
     missing = true;
-    folder->AllowRefreshForTesting();
-    folder->Refresh();
+    if (test == 0) {
+      folder->SetActivityWeeks(2);
+    } else {
+      folder->AllowRefreshForTesting();
+      folder->Refresh();
+    }
     ASSERT_TRUE(base::test::RunUntil([&] {
       return !folder->loading() && !folder->CheckingStatusForTesting() &&
              !FindNamed(view, kRow);

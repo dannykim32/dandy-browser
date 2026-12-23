@@ -52,6 +52,8 @@ class WorkspaceController : public BrowserCollectionObserver {
   ~WorkspaceController() override;
   static WorkspaceController& Get();
   BrowserWindowInterface* presented_browser() const { return presented_; }
+  // User window commands only. False leaves startup and policy to Chromium.
+  bool FocusWindowForCommand(Profile* target);
   std::vector<Space> Spaces();
   // Describes a window without persisting a provisional startup identity.
   Space SpaceForBrowser(BrowserWindowInterface* browser);

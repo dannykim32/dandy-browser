@@ -122,6 +122,26 @@ GitHubFolderView::GitHubFolderView(
           self->folder_->SetSort(self->space_, static_cast<GitHubSort>(*index));
       },
       base::Unretained(this)));
+  std::vector<Item> ranges;
+  for (int weeks : GitHubFolder::kActivityWeeks) {
+    ranges.emplace_back(weeks == 0 ? std::u16string(u"Updated anytime")
+                        : weeks == 1
+                            ? std::u16string(u"Updated · Past week")
+                            : u"Updated · Past " +
+                                  base::NumberToString16(weeks) + u" weeks");
+  }
+  activity_ = options_->AddChildView(std::make_unique<views::Combobox>(
+      std::make_unique<ui::SimpleComboboxModel>(std::move(ranges))));
+  activity_->GetViewAccessibility().SetName(u"Filter by last update");
+  activity_->SetTooltipText(
+      u"Last activity across Spaces sharing this GitHub sign-in");
+  activity_->SetCallback(base::BindRepeating(
+      [](GitHubFolderView* self) {
+        if (auto index = self->activity_->GetSelectedIndex())
+          self->folder_->SetActivityWeeks(
+              GitHubFolder::kActivityWeeks.at(*index));
+      },
+      base::Unretained(this)));
   grouping_ = options_->AddChildView(std::make_unique<views::Checkbox>(
       u"Group by repository", base::BindRepeating(
                                   [](GitHubFolderView* self) {
@@ -169,6 +189,17 @@ GitHubFolderView::GitHubFolderView(
   body_->SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical, gfx::Insets::TLBR(0, 0, 4, 0),
       2));
+  org_sign_in_ = body_->AddChildView(Button(
+      u"Sign in for work PRs",
+      base::BindRepeating(
+          &GitHubFolderView::Open, base::Unretained(this),
+          std::string(
+              "https://github.com/"
+              "search?q=is%3Apr+is%3Aopen+author%3A%40me&type=pullrequests"))));
+  org_sign_in_->SetTooltipText(
+      u"Some results are missing. Complete organization sign-in on GitHub, "
+      u"then refresh.");
+  org_sign_in_->SetVisible(false);
   message_ = body_->AddChildView(std::make_unique<views::Label>());
   message_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   message_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(3, 8)));
@@ -330,9 +361,11 @@ void GitHubFolderView::Refresh() {
       std::ranges::count_if(folder_->items(), &GitHubPullRequest::AssignedOnly);
   const bool include = folder_->IncludeAssignments(space_);
   const bool grouped = folder_->GroupByRepository(space_);
-  settings_->SetImageModel(views::Button::STATE_NORMAL,
-                           ui::ImageModel::FromVectorIcon(
-                               vector_icons::kTuneIcon, palette_.muted, 16));
+  settings_->SetImageModel(
+      views::Button::STATE_NORMAL,
+      ui::ImageModel::FromVectorIcon(
+          vector_icons::kTuneIcon,
+          folder_->ActivityWeeks() ? palette_.ink : palette_.muted, 16));
   const bool editing = options_->GetVisible();
   settings_->SetBackground(
       editing ? views::CreateRoundedRectBackground(palette_.selected, 7)
@@ -343,6 +376,20 @@ void GitHubFolderView::Refresh() {
     settings_->GetViewAccessibility().SetIsCollapsed();
   options_->SetBackground(
       views::CreateRoundedRectBackground(palette_.selected, 8));
+  const int weeks = folder_->ActivityWeeks();
+  settings_->SetTooltipText(weeks ? u"Pull request settings · Last " +
+                                        base::NumberToString16(weeks) +
+                                        (weeks == 1 ? u" week" : u" weeks")
+                                  : std::u16string(u"Pull request settings"));
+  const auto& ranges = GitHubFolder::kActivityWeeks;
+  activity_->SetSelectedIndex(std::ranges::find(ranges, weeks) -
+                              ranges.begin());
+  activity_->SetEnabled(!loading);
+  org_sign_in_->SetVisible(folder_->needs_org_sign_in() && !sign_in);
+  org_sign_in_->SetEnabledTextColors(palette_.ink);
+  org_sign_in_->SetImageModel(
+      views::Button::STATE_NORMAL,
+      ui::ImageModel::FromVectorIcon(kKeyOldIcon, palette_.ink, 16));
   const auto sort = folder_->SortFor(space_);
   sort_->SetSelectedIndex(static_cast<size_t>(sort));
   sort_->SetTooltipText(sort == GitHubSort::kLongestReview
@@ -439,9 +486,11 @@ void GitHubFolderView::Refresh() {
     }
   }
   // A folded section still has results, even when all its rows are hidden.
-  message_->SetVisible(!sign_in && !loading && !has_section);
+  message_->SetVisible(!sign_in && !loading && !has_section &&
+                       !folder_->needs_org_sign_in());
   message_->SetText(stale   ? u"Couldn’t refresh"
                     : count ? u"Assigned PRs hidden in settings"
+                    : weeks ? u"No recent PRs"
                             : u"No open PRs here");
   message_->SetBackgroundColor(palette_.surface);
   message_->SetEnabledColor(palette_.muted);

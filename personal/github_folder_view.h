@@ -64,7 +64,8 @@ class GitHubFolderView final : public views::View,
   raw_ptr<GitHubFolder> folder_;
   raw_ptr<views::LabelButton> header_, refresh_, key_, settings_;
   raw_ptr<views::View> options_;
-  raw_ptr<views::Combobox> sort_;
+  raw_ptr<views::Combobox> sort_, activity_;
+  raw_ptr<views::LabelButton> org_sign_in_;
   raw_ptr<views::Checkbox> grouping_, assignments_;
   raw_ptr<views::Throbber> throbber_;
   raw_ptr<views::View> body_;

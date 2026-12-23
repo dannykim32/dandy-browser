@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: MPL-2.0
 #ifndef PERSONAL_GITHUB_FOLDER_H_
 #define PERSONAL_GITHUB_FOLDER_H_
+#include <array>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <tuple>
@@ -68,6 +70,11 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   void ToggleCollapsed(std::string_view space);
   bool SectionCollapsed(std::string_view space, GitHubFilter section) const;
   void ToggleSection(std::string_view space, GitHubFilter section);
+  // Shared by Spaces using this profile's single signed-in search snapshot.
+  static constexpr std::array<int, 6> kActivityWeeks = {0, 1, 2, 4, 8, 12};
+  int ActivityWeeks() const;
+  void SetActivityWeeks(int weeks);
+  bool needs_org_sign_in() const { return org_sign_in_; }
   GitHubSort SortFor(std::string_view space) const;
   void SetSort(std::string_view space, GitHubSort sort);
   std::vector<const GitHubPullRequest*> SortedSection(GitHubFilter section,
@@ -150,6 +157,9 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   bool loading_ = false, limited_ = false, connected_ = false, reading_ = false;
   bool errored_ = false;
   bool needs_sign_in_ = false;
+  bool org_sign_in_ = false, pending_org_sign_in_ = false;
+  std::optional<int> requested_weeks_;
+  std::string activity_query_;
   int stage_ = 0, page_number_ = 0, attempts_ = 0;
   base::TimeTicks next_refresh_;
   base::WeakPtrFactory<GitHubFolder> weak_factory_{this};
