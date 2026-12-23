@@ -6,6 +6,16 @@ This describes the project-owned features in the source snapshot. It is not a cl
 
 The browser stores space names, colors, icons and their profile mapping in Chromium's local browser state. Folder structure, saved URLs and page titles live in the owning profile's preferences. Chromium continues to own website cookies, passwords, history and extension storage. Spaces with separate profiles have separate website sign-ins; spaces you deliberately configure to share a profile also share those sign-ins. Removing a space from the interface is not a verified secure erase of its data on disk.
 
+## Saved site icons
+
+By default Dandy looks in the current profile’s favicon cache. During a Chrome or Arc import it also looks up icons for the selected saved URLs and bookmarks in the source profile, even if you skip history. Import itself makes no icon requests.
+
+**Space options → Fetch missing icons from sites** lets Dandy request `/favicon.ico` from eligible HTTPS sites as saved entries appear. The site sees your IP address and the request time. Dandy sends no cookies, saved paths, queries or referrers, follows no redirects and uses no third-party icon service. The setting starts off in each Space. Choose **Stop fetching icons from sites** to cancel pending requests. Icons remain in Chromium’s favicon cache, shared by Spaces using that profile.
+
+## Smart tab names
+
+The optional [smart tab names](SMART_TAB_NAMES.md) setting is saved per Space. On eligible active web pages Dandy checks the title, address and main heading locally. Suggestions can reveal heading text in the sidebar when screen sharing. They stay in memory with the document and do not overwrite saved titles. This feature makes no network calls, skips private browsing and works without a model connection.
+
 ## Optional browser import
 
 The [Chrome and Arc importer](BROWSER_IMPORT.md) reads local profile metadata for the picker. Preview reads the selected profile and, for Arc, the shared sidebar file. Only confirmed imports create a destination profile. Recent history is opt-in. Saved URLs, titles and history can be sensitive. Credentials, cookies, site storage and model permissions do not transfer.

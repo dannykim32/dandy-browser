@@ -88,6 +88,8 @@ void Populate(Plan plan,
   prefs->CommitPendingWrite();
   bool published =
       WorkspaceController::Get().PublishImportedSpaces(profile.get(), spaces);
+  if (published && !plan.icons.empty())
+    ImportSiteIcons(profile.get(), std::move(plan.icons));
   // No provider is started while preparing a plan or on failed publication.
   if (published && plan.enable_live_github) {
     if (auto* folder = GitHubFolder::ForProfile(profile.get())) {

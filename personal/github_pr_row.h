@@ -14,12 +14,14 @@ class LabelButton;
 }  // namespace views
 namespace personal {
 struct GitHubPullRequest;
+enum class GitHubSort;
 // Compact title/author row using the shell's existing colors and focus
 // behavior.
 class GitHubPRRow final : public views::View {
   METADATA_HEADER(GitHubPRRow, views::View)
  public:
   GitHubPRRow(const GitHubPullRequest& item,
+              GitHubSort sort,
               bool selected,
               bool open,
               ShellPalette palette,
@@ -33,7 +35,7 @@ class GitHubPRRow final : public views::View {
   void UpdateSurface();
   raw_ptr<views::Button> button_ = nullptr;
   raw_ptr<views::LabelButton> close_ = nullptr;
-  raw_ptr<views::Label> title_ = nullptr, author_ = nullptr;
+  raw_ptr<views::Label> title_ = nullptr, author_ = nullptr, detail_ = nullptr;
   ShellPalette palette_;
   bool selected_, open_, hovered_ = false;
   base::WeakPtrFactory<GitHubPRRow> weak_factory_{this};

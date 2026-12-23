@@ -4,7 +4,9 @@
 #define PERSONAL_GITHUB_FOLDER_H_
 #include <cstddef>
 #include <memory>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 #include "base/callback_list.h"
 #include "base/functional/callback.h"
@@ -23,12 +25,23 @@ class Profile;
 namespace personal {
 inline constexpr char kGitHubPref[] = "personal.github";
 enum class GitHubFilter { kReview, kAssigned, kAuthored };
+enum class GitHubSort { kUpdated, kNewest, kLongestReview };
+enum class GitHubStatus { kUnknown, kDraft, kReady, kApproved };
 struct GitHubPullRequest {
   std::string url, title, repository, updated;
   int number = 0;
   bool assigned = false, review = false;
   std::string author;
   bool authored = false;
+  base::Time created;
+  base::Time review_seen;
+  GitHubStatus status = GitHubStatus::kUnknown;
+  // Searches overlap. Each canonical PR belongs to just one sidebar section.
+  GitHubFilter Section() const {
+    if (authored)
+      return GitHubFilter::kAuthored;
+    return review ? GitHubFilter::kReview : GitHubFilter::kAssigned;
+  }
   bool AssignedOnly() const { return assigned && !review && !authored; }
 };
 bool IsGitHubPullRequestURL(const GURL& url);
@@ -53,6 +66,20 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   void SetEnabled(std::string_view space, bool enabled);
   bool Collapsed(std::string_view space) const;
   void ToggleCollapsed(std::string_view space);
+  bool SectionCollapsed(std::string_view space, GitHubFilter section) const;
+  void ToggleSection(std::string_view space, GitHubFilter section);
+  GitHubSort SortFor(std::string_view space) const;
+  void SetSort(std::string_view space, GitHubSort sort);
+  std::vector<const GitHubPullRequest*> SortedSection(GitHubFilter section,
+                                                      GitHubSort sort) const;
+  bool GroupByRepository(std::string_view space) const;
+  void ToggleGrouping(std::string_view space);
+  bool RepositoryCollapsed(const std::string& space,
+                           GitHubFilter section,
+                           const std::string& repository) const;
+  void ToggleRepository(const std::string& space,
+                        GitHubFilter section,
+                        const std::string& repository);
   bool IncludeAssignments(std::string_view space) const;
   void ToggleAssignments(std::string_view space);
   void Refresh();
@@ -84,6 +111,8 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   void LoadPage();
   void Fetch(int stage, int page_number = 1);
   void ReadPage();
+  void CheckApprovals(int stage);
+  void FinishRefresh();
   void Received(int stage, int page_number, base::Value value);
   void Fail(std::string message,
             bool clear_account = false,
@@ -105,11 +134,15 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   std::vector<std::unique_ptr<content::WebContents>> retired_pages_;
   base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
   GURL expected_url_;
+  // Disclosures are transient. Never store private repository names in UI
+  // prefs.
+  std::set<std::tuple<std::string, GitHubFilter, std::string>> expanded_;
   std::vector<Watch> watches_;
   std::vector<std::string> missing_;
   bool checking_missing_ = false;
+  bool checking_approvals_ = false;
   base::RepeatingTimer timer_;
-  base::OneShotTimer timeout_, retry_;
+  base::OneShotTimer timeout_, retry_, approval_deadline_;
   base::RepeatingClosureList changed_;
   std::string login_, refresh_login_, message_;
   std::vector<GitHubPullRequest> items_, pending_;

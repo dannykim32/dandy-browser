@@ -4,8 +4,10 @@
 
 #include "base/functional/bind.h"
 #include "base/run_loop.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/test/run_until.h"
 #include "base/uuid.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
@@ -19,12 +21,15 @@
 #include "personal/command_bar.h"
 #include "personal/identity.h"
 #include "personal/organization_prefs.h"
+#include "personal/shell_style.h"
 #include "personal/workspace.h"
 #include "ui/accessibility/ax_node_data.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/base_window.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/textarea/textarea.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 
 namespace personal {
@@ -47,6 +52,19 @@ class CommandBarBrowserTest : public InProcessBrowserTest {
   void SetUpOnMainThread() override {
     ASSERT_TRUE(embedded_test_server()->Start());
   }
+  views::Textfield* FindField(std::u16string_view name) {
+    auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+    for (auto widget :
+         views::Widget::GetAllOwnedWidgets(view->GetWidget()->GetNativeView())) {
+      if (!widget->IsClosed()) {
+        if (auto* field = views::AsViewClass<views::Textfield>(
+                Named(widget->GetContentsView(), name)))
+          return field;
+      }
+    }
+    return nullptr;
+  }
+
   std::string MakeDormantPin(BrowserWindowInterface* owner) {
     auto* tabs = owner->GetTabStripModel();
     auto* contents = tabs->GetActiveWebContents();
@@ -67,6 +85,59 @@ class CommandBarBrowserTest : public InProcessBrowserTest {
     return id;
   }
 };
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, EditAddressPreservesFullUrlAndTab) {
+  auto* tabs = browser()->GetTabStripModel();
+  auto* original = tabs->GetActiveWebContents();
+  const int count = tabs->count();
+  const auto url = embedded_test_server()->GetURL(
+      "/title1.html?escaped=a%2Fb&item=" + std::string(159, 'a') + "#details");
+  ASSERT_TRUE(content::NavigateToURL(original, url));
+  chrome::ExecuteCommand(browser(), IDC_FOCUS_LOCATION);
+  ASSERT_TRUE(base::test::RunUntil([&] { return FindField(u"Edit address"); }));
+  auto* field = views::AsViewClass<views::Textarea>(FindField(u"Edit address"));
+  ASSERT_TRUE(field);
+  EXPECT_EQ(field->GetSelectedText(), base::UTF8ToUTF16(url.spec()));
+  EXPECT_GT(field->GetNumLines(), 1u);
+  EXPECT_GE(field->GetContentsBounds().height(),
+            field->GetFontList().GetHeight() *
+                static_cast<int>(field->GetNumLines()));
+  auto destination = embedded_test_server()->GetURL("/title2.html?x=3#updated");
+  field->InsertOrReplaceText(base::UTF8ToUTF16(destination.spec()));
+  static_cast<views::View*>(field)->OnKeyPressed(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_RETURN, ui::EF_NONE));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return original->GetLastCommittedURL() == destination;
+  }));
+  EXPECT_EQ(tabs->count(), count);
+  EXPECT_EQ(tabs->GetActiveWebContents(), original);
+  EXPECT_FALSE(FindField(u"Edit address"));
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, CancelAddressKeepsCollapsedSidebar) {
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* tabs = browser()->GetTabStripModel();
+  auto* contents = tabs->GetActiveWebContents();
+  const auto url = embedded_test_server()->GetURL("/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(contents, url));
+  SetShellCollapsed(view, true);
+  view->DeprecatedLayoutImmediately();
+  chrome::ExecuteCommand(browser(), IDC_FOCUS_LOCATION);
+  ASSERT_TRUE(base::test::RunUntil([&] { return FindField(u"Edit address"); }));
+  auto* field = FindField(u"Edit address");
+  field->InsertOrReplaceText(u"other page");
+  static_cast<views::View*>(field)->OnKeyPressed(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_ESCAPE, ui::EF_NONE));
+  ASSERT_TRUE(base::test::RunUntil([&] { return !FindField(u"Edit address"); }));
+  EXPECT_EQ(contents->GetLastCommittedURL(), url);
+  EXPECT_TRUE(view->GetProperty(kShellCollapsedKey));
+  chrome::ExecuteCommand(browser(), IDC_NEW_TAB);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return FindField(u"Search or enter a URL");
+  }));
+  EXPECT_TRUE(FindField(u"Search or enter a URL")->GetText().empty());
+  FindField(u"Search or enter a URL")->GetWidget()->Close();
+}
 
 IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, FindsAndReopensDormantPin) {
   const auto id = MakeDormantPin(browser());

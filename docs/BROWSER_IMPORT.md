@@ -23,7 +23,12 @@ Each import creates a new Chromium profile, even on a repeat import. Dandy never
 | Local and account bookmarks | A folder named for the import in the new profile’s bookmark manager. Account bookmarks have their own subfolder. |
 | Compatible preferences | Home page and home button, bookmark bar visibility, font sizes, language lists, spellcheck, keyboard link navigation and Do Not Track, when present and allowed by the destination. |
 | Startup pages and Chrome Web Store extensions | Saved links under **Startup pages** and **Reinstall extensions** in the first Space. Open store links to review permissions and install each extension yourself. |
+| Site icons | Dandy looks up saved links and bookmarks in the selected profile’s local Favicons database, even when history is off. A missing or busy database does not block import. |
 | Optional history | Up to 25,000 visible URLs from the last 90 days, with titles, counts and the most recent visit per URL. This does not recreate every visit. |
+
+For existing imports, there’s no need to import again. In a Space, choose **… → Fetch missing icons from sites** to check visible saved links as their folders open. Dandy asks eligible HTTPS sites for `/favicon.ico` directly, without cookies, page paths, queries or redirects. A site can see your IP address. This option starts off. **Stop fetching icons from sites** cancels pending requests and keeps cached icons. Sites without a usable icon stay blank.
+
+Dandy imports up to 512 icons (8 MiB total) from the first 4,096 distinct eligible URLs, prioritizing the sidebar. Imported and downloaded icons use Chromium’s profile-local favicon cache and can expire. A live page can replace the cached icon.
 
 Open tabs are saved without loading their sites. Dandy does not resume back/forward history, unsaved forms, active tabs or split layouts. Favorites can diverge after import. Arc archives, Easels, Boosts, live providers, custom icons, exact themes, keyboard mappings and custom search engines stay behind.
 

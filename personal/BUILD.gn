@@ -137,8 +137,10 @@ source_set("command_bar") {
     "//chrome/browser/ui:browser_commands",
     "//chrome/browser/ui:view_ids",
     "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/location_bar",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/views/frame:browser_view_header",
+    "//components/omnibox/browser",
     "//components/vector_icons",
     "//content/public/browser",
     "//ui/base",
@@ -281,6 +283,7 @@ test("workspace_browser_tests") {
     "tests/sidebar_split_drop_browsertest.cc",
     "tests/sidebar_resize_browsertest.cc",
     "tests/saved_page_browsertest.cc",
+    "tests/smart_tab_names_browsertest.cc",
     "tests/start_page_browsertest.cc",
     "tests/workspace_browsertest.cc",
     "tests/temporary_tab_clear_browsertest.cc",
@@ -423,6 +426,7 @@ source_set("workspace") {
     "//components/web_modal",
     "//content/public/browser",
     "//ui/base",
+    "//ui/display",
     "//ui/gfx",
     "//ui/views",
     "//url",
@@ -527,6 +531,29 @@ source_set("split_view") {
   ]
 }
 
+source_set("site_icons") {
+  sources = [
+    "site_icons.cc",
+    "site_icons.h",
+  ]
+  public_deps = [
+    "//base",
+    "//url",
+  ]
+  deps = [
+    ":workspace",
+    "//chrome/browser/favicon:favicon",
+    "//chrome/browser/profiles:profile",
+    "//components/favicon/core",
+    "//content/public/browser",
+    "//net",
+    "//services/data_decoder/public/cpp",
+    "//services/network/public/cpp",
+    "//skia",
+    "//ui/gfx",
+  ]
+}
+
 source_set("browser_import") {
   sources = [
     "browser_import.cc",
@@ -535,6 +562,7 @@ source_set("browser_import") {
     "browser_import_mac.mm",
   ]
   public_deps = [
+    ":site_icons",
     ":organization",
     "//base",
     "//components/history/core/browser",
@@ -566,6 +594,8 @@ source_set("sidebar") {
     "recent_tab_navigation.h",
     "sidebar.cc",
     "sidebar.h",
+    "smart_tab_names.cc",
+    "smart_tab_names.h",
     "updates.h",
     "updates_mac.mm",
   ]
@@ -581,6 +611,7 @@ source_set("sidebar") {
     ":organization",
     ":saved_pages",
     ":shell_style",
+    ":site_icons",
     ":space_icon",
     ":sidebar_controls",
     ":split_view",
@@ -599,6 +630,7 @@ source_set("sidebar") {
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/tabs:tab_strip_model_observer",
     "//chrome/browser/ui/views/frame:browser_view_header",
+    "//chrome/common",
     "//components/favicon/core",
     "//components/favicon_base",
     "//components/keyed_service/core",

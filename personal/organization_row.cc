@@ -11,6 +11,7 @@
 #include "ui/events/event.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font_list.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
@@ -184,7 +185,7 @@ bool OrganizationRow::ContainsFocus() const {
          (disclosure_ && disclosure_->HasFocus()) ||
          (editor_ && editor_->HasFocus());
 }
-void OrganizationRow::StartEditing() {
+void OrganizationRow::StartEditing(const std::u16string& original) {
   if (editor_)
     return;
   button_->SetVisible(false);
@@ -193,8 +194,8 @@ void OrganizationRow::StartEditing() {
   auto field = std::make_unique<RenameField>(base::BindRepeating(
       &OrganizationRow::FinishEditing, weak_factory_.GetWeakPtr(), true));
   field->SetController(this);
-  field->SetText(title_);
-  field->GetViewAccessibility().SetName(u"Rename " + title_);
+  field->SetText(original);
+  field->GetViewAccessibility().SetName(u"Rename " + original);
   field->SetBackgroundColor(palette_.selected);
   field->SetColor(palette_.ink);
   field->SetPreferredSize(gfx::Size(0, 36));
@@ -236,8 +237,19 @@ void OrganizationRow::OnMouseExited(const ui::MouseEvent&) {
   hovered_ = false;
   UpdateSurface();
 }
+void OrganizationRow::SetSmartNameHint(std::u16string_view original) {
+  smart_name_ = true;
+  const auto description =
+      u"Smart name · Original title: " + std::u16string(original);
+  button_->GetViewAccessibility().SetName(title_);
+  button_->GetViewAccessibility().SetDescription(description);
+  SchedulePaint();
+}
+
 void OrganizationRow::UpdateSurface() {
   const bool focused = ContainsFocus();
+  if (smart_name_)
+    SchedulePaint();
   const auto surface =
       (selected_ || drop_indicator_ == DropIndicator::kSplit)
           ? (split_segment_ ? palette_.hover : palette_.selected)
@@ -261,6 +273,20 @@ void OrganizationRow::SetDropIndicator(DropIndicator indicator) {
 }
 void OrganizationRow::OnPaintBorder(gfx::Canvas* canvas) {
   View::OnPaintBorder(canvas);
+  // Use the existing disclosure gutter. No text, favicon or hit target moves.
+  if (smart_name_ && button_->GetVisible() &&
+      (selected_ || hovered_ || ContainsFocus())) {
+    cc::PaintFlags mark;
+    mark.setColor(palette_.accent);
+    mark.setAntiAlias(true);
+    canvas->Save();
+    canvas->Translate(gfx::Vector2d(button_->x() - 8, height() / 2));
+    gfx::Transform rotation;
+    rotation.Rotate(45);
+    canvas->Transform(rotation);
+    canvas->DrawRect(gfx::Rect(-2, -2, 4, 4), mark);
+    canvas->Restore();
+  }
   if (drop_indicator_ == DropIndicator::kNone)
     return;
   cc::PaintFlags flags;

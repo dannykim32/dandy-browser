@@ -13,6 +13,10 @@ import tempfile
 from chromium import Checkout, ROOT
 
 VISIBLE = {
+    # Native window alpha and ordering cannot be verified headlessly.
+    "WorkspaceBrowserTest.SpaceHandoffKeepsWindowVisible",
+    "WorkspaceBrowserTest.IsolatedSpaceHandoffKeepsWindowVisible",
+    "WorkspaceBrowserTest.RapidSpaceSwitchKeepsFinalSelection",
     "WorkspaceBrowserTest.ExtensionPopupInSidebar",
     "WorkspaceBrowserTest.MultipleExtensionsAcrossProfileAndSharedSpace",
     "WorkspaceBrowserTest.TextInputThenSpaceSwitch",
@@ -70,7 +74,7 @@ def main():
     parser.add_argument("--configuration", choices=("development", "distribution"),
                         default="development")
     parser.add_argument("--include-visible", action="store_true",
-                        help="Also open disposable windows for the three native focus tests")
+                        help="Also open disposable windows for native focus and Space transition tests")
     args = parser.parse_args()
     checkout = Checkout(configuration=args.configuration)
     out = checkout.src / checkout.out

@@ -17,9 +17,11 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/location_bar/location_bar.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/view_ids.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "components/omnibox/browser/location_bar_model.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/web_contents.h"
 #include "personal/browser_snapshot.h"
@@ -34,6 +36,7 @@
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/dialog_button.mojom.h"
 #include "ui/events/event.h"
+#include "ui/gfx/render_text.h"
 #include "ui/native_theme/native_theme.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
@@ -42,6 +45,7 @@
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
+#include "ui/views/controls/textarea/textarea.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/widget/widget.h"
@@ -50,6 +54,47 @@
 namespace personal {
 namespace {
 constexpr size_t kMaxTabSuggestions = 5;
+constexpr int kBarInset = 12;
+constexpr int kFieldInset = 13;
+constexpr int kSearchIconSize = 18;
+constexpr int kIconGap = 10;
+constexpr int kSearchDecorations = 2 * kFieldInset + kSearchIconSize + kIconGap;
+
+// Soft-wrap long paths without adding line breaks. Textarea normally consumes
+// Return before TextfieldController sees it. Here Return should navigate.
+class AddressField final : public views::Textarea {
+  METADATA_HEADER(AddressField, views::Textarea)
+
+ public:
+  AddressField() {
+    GetRenderText()->SetDirectionalityMode(gfx::DIRECTIONALITY_AS_URL);
+  }
+
+ private:
+  bool PreHandleKeyPressed(const ui::KeyEvent&) override { return false; }
+};
+
+BEGIN_METADATA(AddressField)
+END_METADATA
+
+std::u16string CurrentAddress(BrowserWindowInterface* browser) {
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser);
+  auto* location = view->GetLocationBar();
+  auto* model = location ? location->GetLocationBarModel() : nullptr;
+  if (!model || !model->ShouldDisplayURL())
+    return {};
+  const GURL url = model->GetURL();
+  if (!url.SchemeIsHTTPOrHTTPS())
+    return model->GetFormattedFullURL();
+
+  // Preserve the scheme, escaped path, query and fragment for round trips.
+  // Never expose userinfo in this editor or its accessibility tree.
+  GURL::Replacements omit_credentials;
+  omit_credentials.ClearUsername();
+  omit_credentials.ClearPassword();
+  return base::UTF8ToUTF16(url.ReplaceComponents(omit_credentials).spec());
+}
+
 struct ActionContext {
   bool writable = false;
   bool ordinary = false;
@@ -278,28 +323,33 @@ END_METADATA
 base::WeakPtr<CommandBar> CommandBar::Show(
     BrowserWindowInterface* browser,
     ActionCallback action,
-    std::vector<std::string> recent_tab_ids) {
+    std::vector<std::string> recent_tab_ids,
+    Mode mode) {
   if (!UseShell(browser) || !CanChangeTabLayout(browser))
     return {};
   auto* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
   if (!browser_view || !browser_view->GetWidget()) {
     return {};
   }
-  auto* bar =
-      new CommandBar(browser, std::move(action), std::move(recent_tab_ids));
+  const gfx::Rect bounds = browser_view->GetWidget()->GetWindowBoundsInScreen();
+  const bool edit = mode == Mode::kEditAddress;
+  if (edit && !browser->GetTabStripModel()->GetActiveWebContents())
+    return {};
+  const int width = edit ? std::clamp(bounds.width() - 48, 280, 800) : 500;
+  auto* bar = new CommandBar(browser, std::move(action),
+                             std::move(recent_tab_ids), mode, width);
   auto weak = bar->weak_factory_.GetWeakPtr();
   auto* bubble = new views::BubbleDialogDelegate(
       /*anchor_view=*/nullptr, views::BubbleBorder::TOP_CENTER);
-  const gfx::Rect bounds = browser_view->GetWidget()->GetWindowBoundsInScreen();
   const auto* toolbar = browser_view->GetViewByID(VIEW_ID_TOOLBAR);
   const int sidebar = toolbar ? toolbar->width() : kSidebarWidth;
   bubble->SetAnchorRect(
-      gfx::Rect(ShellOverlayCenterX(bounds, sidebar, 500),
+      gfx::Rect(ShellOverlayCenterX(bounds, sidebar, width),
                 bounds.y() + 70, 1, 1));
   bubble->set_parent_window(browser_view->GetWidget()->GetNativeView());
   bubble->SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
   bubble->SetShowCloseButton(false);
-  bubble->SetAccessibleTitle(u"Open or search");
+  bubble->SetAccessibleTitle(edit ? u"Edit address" : u"Open or search");
   bubble->SetShowTitle(false);
   bubble->set_margins(gfx::Insets());
   bubble->set_corner_radius(16);
@@ -308,7 +358,7 @@ base::WeakPtr<CommandBar> CommandBar::Show(
               browser_view->GetNativeTheme()->preferred_color_scheme() ==
                   ui::NativeTheme::PreferredColorScheme::kDark)
           .surface);
-  bubble->set_fixed_width(500);
+  bubble->set_fixed_width(width);
   bubble->set_close_on_deactivate(true);
   bar->bubble_ = bubble;
   bubble->SetContentsView(base::WrapUnique(bar));
@@ -321,8 +371,10 @@ base::WeakPtr<CommandBar> CommandBar::Show(
 
 CommandBar::CommandBar(BrowserWindowInterface* browser,
                        ActionCallback action,
-                       std::vector<std::string> recent_tab_ids)
-    : browser_(browser), action_(std::move(action)) {
+                       std::vector<std::string> recent_tab_ids,
+                       Mode mode,
+                       int width)
+    : browser_(browser), mode_(mode), action_(std::move(action)) {
   const bool dark = BrowserView::GetBrowserViewForBrowser(browser_)
                         ->GetNativeTheme()
                         ->preferred_color_scheme() ==
@@ -330,27 +382,44 @@ CommandBar::CommandBar(BrowserWindowInterface* browser,
   const ShellPalette palette = Palette(browser_, dark);
   SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical,
-      gfx::Insets::TLBR(12, 12, 11, 12), 3));
+      gfx::Insets::TLBR(12, kBarInset, 11, kBarInset), 3));
   auto* search = AddChildView(std::make_unique<views::View>());
   auto* search_layout =
       search->SetLayoutManager(std::make_unique<views::BoxLayout>(
-          views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(0, 13),
-          10));
+          views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(0, kFieldInset),
+          kIconGap));
   search->SetPreferredSize(gfx::Size(476, 46));
   search->SetBackground(
       views::CreateRoundedRectBackground(palette.selected, 11));
   search->SetBorder(views::CreateRoundedRectBorder(1, 11, palette.hover));
   search->AddChildView(
       std::make_unique<views::ImageView>(ui::ImageModel::FromVectorIcon(
-          vector_icons::kSearchIcon, palette.muted, 18)));
-  query_ = search->AddChildView(std::make_unique<views::Textfield>());
+          vector_icons::kSearchIcon, palette.muted, kSearchIconSize)));
+  const bool edit = mode_ == Mode::kEditAddress;
+  query_ = edit ? search->AddChildView(std::make_unique<AddressField>())
+                : search->AddChildView(std::make_unique<views::Textfield>());
   search_layout->SetFlexForView(query_, 1);
   query_->SetController(this);
   query_->SetPlaceholderText(u"Search or enter a URL");
-  query_->GetViewAccessibility().SetName(u"Search or enter a URL");
+  query_->GetViewAccessibility().SetName(edit ? u"Edit address"
+                                               : u"Search or enter a URL");
   query_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
   query_->SetBackgroundEnabled(false);
   query_->SetFontList(query_->GetFontList().DeriveWithSizeDelta(2));
+  if (edit) {
+    address_target_ =
+        browser_->GetTabStripModel()->GetActiveWebContents()->GetWeakPtr();
+    // The field has the remaining width after the bubble and search insets,
+    // search icon and gap. Give it this width before measuring wrapped lines.
+    const int field_width = width - 2 * kBarInset - kSearchDecorations -
+                            search->GetInsets().width();
+    const int padding = std::max(4, (44 - query_->GetFontList().GetHeight()) / 2);
+    query_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(padding, 0)));
+    query_->SetBounds(0, 0, field_width, 46);
+    query_->SetText(CurrentAddress(browser_));
+    ResizeAddressField();
+    return;
+  }
   query_->SetPreferredSize(gfx::Size(420, 42));
 
   query_row_ = AddChildView(std::make_unique<CommandActionButton>(
@@ -438,6 +507,22 @@ CommandBar::~CommandBar() = default;
 
 void CommandBar::FocusQuery() {
   query_->RequestFocus();
+  if (mode_ == Mode::kEditAddress)
+    query_->SelectAll(/*reversed=*/true);
+}
+
+void CommandBar::ResizeAddressField() {
+  auto* field = static_cast<AddressField*>(query_.get());
+  const int lines = std::clamp<size_t>(field->GetNumLines(), 1, 6);
+  const int line_height = field->GetFontList().GetHeight();
+  const int height = lines * line_height + field->GetInsets().height();
+  auto* search = field->parent();
+  field->SetPreferredSize(gfx::Size(field->width(), height));
+  search->SetPreferredSize(gfx::Size(
+      field->width() + kSearchDecorations + search->GetInsets().width(),
+      height + search->GetInsets().height()));
+  if (bubble_ && GetWidget())
+    bubble_->SizeToContents();
 }
 
 void CommandBar::SetQueryForTesting(std::u16string query) {
@@ -499,6 +584,10 @@ void CommandBar::RunTab(std::string tab_id) {
 }
 
 void CommandBar::Submit() {
+  if (mode_ == Mode::kEditAddress) {
+    SubmitQuery();
+    return;
+  }
   if (!UseShell(browser_) || !CanChangeTabLayout(browser_))
     return;
   std::u16string query(query_->GetText());
@@ -523,14 +612,28 @@ void CommandBar::SubmitQuery() {
     return;
   std::u16string query(query_->GetText());
   base::TrimWhitespace(query, base::TRIM_ALL, &query);
-  if (query.empty() || query[0] == u'>')
+  const bool edit = mode_ == Mode::kEditAddress;
+  if (query.empty() || (!edit && query[0] == u'>'))
     return;
+  if (edit && (!address_target_ ||
+               browser_->GetTabStripModel()->GetActiveWebContents() !=
+                   address_target_.get())) {
+    GetWidget()->Close();
+    return;
+  }
   auto weak = weak_factory_.GetWeakPtr();
-  if (OpenCommandBarQuery(browser_, query) && weak && weak->GetWidget())
+  const auto disposition = edit ? WindowOpenDisposition::kCurrentTab
+                                : WindowOpenDisposition::kNewForegroundTab;
+  if (OpenCommandBarQuery(browser_, query, disposition) && weak &&
+      weak->GetWidget())
     weak->GetWidget()->Close();
 }
 
 void CommandBar::UpdateActions() {
+  if (mode_ == Mode::kEditAddress) {
+    ResizeAddressField();
+    return;
+  }
   std::u16string query(query_->GetText());
   base::TrimWhitespace(query, base::TRIM_ALL, &query);
   const bool action_mode = query.empty() || query[0] == u'>';
@@ -689,11 +792,20 @@ bool CommandBar::HandleKeyEvent(views::Textfield*, const ui::KeyEvent& event) {
   if (event.type() != ui::EventType::kKeyPressed) {
     return false;
   }
+  if (query_->IsIMEComposing())
+    return false;
   if (event.key_code() == ui::VKEY_RETURN) {
     Submit();
     return true;
   }
-  if (event.key_code() == ui::VKEY_DOWN || event.key_code() == ui::VKEY_UP) {
+  if (mode_ == Mode::kEditAddress && event.key_code() == ui::VKEY_L &&
+      (event.IsCommandDown() || event.IsControlDown()) &&
+      !event.IsShiftDown() && !event.IsAltDown()) {
+    FocusQuery();
+    return true;
+  }
+  if (mode_ != Mode::kEditAddress &&
+      (event.key_code() == ui::VKEY_DOWN || event.key_code() == ui::VKEY_UP)) {
     MoveSelection(event.key_code() == ui::VKEY_DOWN ? 1 : -1);
     return true;
   }

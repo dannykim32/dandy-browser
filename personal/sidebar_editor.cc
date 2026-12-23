@@ -8,6 +8,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/events/event.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
@@ -24,6 +25,9 @@ SidebarEditor::SidebarEditor(Accept accept, base::RepeatingClosure cancel)
   SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(8, 9), 8));
   title_ = AddChildView(std::make_unique<views::Label>());
+  title_->SetMultiLine(true);
+  title_->SetMaxLines(3);
+  title_->SetAllowCharacterBreak(true);
   title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   title_->SetFontList(
       gfx::FontList().DeriveWithSizeDelta(1).DeriveWithWeight(
@@ -84,6 +88,9 @@ void SidebarEditor::Open(Purpose purpose,
   share_->SetVisible(creating);
   account_note_->SetVisible(creating);
   UpdateAccountNote();
+  accept_button_->SetVisible(true);
+  cancel_button_->SetText(u"Cancel");
+  SetPalette(palette_);
   accept_button_->SetText(creating ? u"Create space" : u"Save name");
   SetError(u"");
   SetVisible(true);
@@ -92,7 +99,8 @@ void SidebarEditor::Open(Purpose purpose,
 }
 void SidebarEditor::Confirm(Purpose purpose,
                             std::u16string title,
-                            std::u16string detail) {
+                            std::u16string detail,
+                            bool blocked) {
   purpose_ = purpose;
   title_->SetText(title);
   title_->SetTooltipText(title);
@@ -100,7 +108,11 @@ void SidebarEditor::Confirm(Purpose purpose,
   share_->SetVisible(false);
   account_note_->SetText(detail);
   account_note_->SetVisible(true);
-  accept_button_->SetText(u"Delete");
+  accept_button_->SetText(purpose == Purpose::kDeleteFolder ? u"Delete folder"
+                                                            : u"Delete Space");
+  accept_button_->SetVisible(!blocked);
+  cancel_button_->SetText(blocked ? u"OK" : u"Cancel");
+  SetPalette(palette_);
   SetError(u"");
   SetVisible(true);
   // Native menus restore the previous focus when their run loop exits.
@@ -119,17 +131,29 @@ bool SidebarEditor::OnKeyPressed(const ui::KeyEvent& event) {
   return true;
 }
 void SidebarEditor::SetPalette(ShellPalette palette) {
-  SetBackground(views::CreateRoundedRectBackground(palette.hover, 10));
+  palette_ = palette;
+  const bool deleting =
+      purpose_ == Purpose::kDeleteSpace || purpose_ == Purpose::kDeleteFolder;
+  const bool dark = color_utils::IsDark(palette.surface);
+  const SkColor warning = dark ? 0xffffb8b0 : 0xff9c2925;
+  const SkColor surface =
+      deleting ? (dark ? 0xff392826 : 0xfffff6f3) : palette.hover;
+  SetBackground(views::CreateRoundedRectBackground(surface, 10));
+  SetBorder(deleting ? views::CreateRoundedRectBorder(
+                           1, 10, dark ? 0xff995751 : 0xffd88e84)
+                     : nullptr);
   for (auto* label : {title_.get(), account_note_.get(), error_.get()}) {
-    label->SetBackgroundColor(palette.hover);
-    label->SetEnabledColor(label == title_ || label == error_ ? palette.ink
-                                                              : palette.muted);
+    label->SetBackgroundColor(surface);
+    label->SetEnabledColor((label == title_ && deleting) || label == error_
+                               ? warning
+                           : label == title_ || deleting ? palette.ink
+                                                         : palette.muted);
   }
   share_->SetEnabledTextColors(palette.ink);
-  accept_button_->SetEnabledTextColors(palette.ink);
-  accept_button_->SetBackground(
-      views::CreateRoundedRectBackground(palette.selected, 7));
-  cancel_button_->SetEnabledTextColors(palette.muted);
+  accept_button_->SetEnabledTextColors(deleting ? SK_ColorWHITE : palette.ink);
+  accept_button_->SetBackground(views::CreateRoundedRectBackground(
+      deleting ? 0xffb42320 : palette.selected, 7));
+  cancel_button_->SetEnabledTextColors(deleting ? palette.ink : palette.muted);
 }
 void SidebarEditor::SetError(std::u16string_view error) {
   error_->SetText(error);

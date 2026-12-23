@@ -6,12 +6,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/callback_list.h"
 #include "base/functional/callback_helpers.h"
-#include "base/memory/weak_ptr.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
@@ -35,6 +36,9 @@ struct Space {
   // Derived for display only. Never persist these over the user's choices.
   std::string automatic_icon = {};
   int duplicate_number = 0;
+  // Per-Space preference. The generated labels themselves stay in memory.
+  bool smart_tab_names = false;
+  bool fetch_site_icons = false;
   std::string DisplayName() const {
     return duplicate_number ? name + " · " + std::to_string(duplicate_number)
                             : name;
@@ -70,11 +74,19 @@ class WorkspaceController : public BrowserCollectionObserver {
   // Publish all spaces for one newly populated profile with one catalog write.
   bool PublishImportedSpaces(Profile* profile,
                              const std::vector<Space>& spaces);
+  std::string SpaceDeletionError(BrowserWindowInterface* browser,
+                                 const std::string& expected_id);
+  base::CallbackListSubscription ObserveSpaceDeletion(
+      base::RepeatingCallback<void(const std::string&)> notify) {
+    return deletion_notices_.Add(std::move(notify));
+  }
   // Removes only a confirmed blank Space, never its Chromium profile.
   std::string DeleteEmptySpace(BrowserWindowInterface* browser,
                                const std::string& expected_id);
   void Rename(BrowserWindowInterface* browser, const std::string& name);
   void SetTheme(BrowserWindowInterface* browser, const std::string& theme);
+  void SetFetchSiteIcons(BrowserWindowInterface* browser, bool enabled);
+  void SetSmartTabNames(BrowserWindowInterface* browser, bool enabled);
   void SetIcon(BrowserWindowInterface* browser, const std::string& icon);
   // Native organization drags also run nested loops. Retain this token for the
   // drag lifetime so another profile cannot be presented underneath it.
@@ -98,6 +110,11 @@ class WorkspaceController : public BrowserCollectionObserver {
       Profile* profile,
       const std::optional<GURL>& external_url = std::nullopt,
       base::WeakPtr<BrowserWindowInterface> preview = {});
+  std::string CheckSpaceDeletion(BrowserWindowInterface* browser,
+                                 const std::string& expected_id,
+                                 std::string* destination);
+  base::RepeatingCallbackList<void(const std::string&)> deletion_notices_;
+  std::string closing_name_;
   void FinishEmptySpaceDeletion(base::WeakPtr<BrowserWindowInterface> source,
                                 std::string id,
                                 std::string target,
@@ -121,6 +138,9 @@ bool CanChangeTabLayout(BrowserWindowInterface* browser);
 // out of the everyday navigation model. Tab error/audio labels are retained.
 std::u16string SpaceWindowTitle(BrowserWindowInterface* browser,
                                 std::u16string page_title);
+base::ScopedClosureRunner PauseSpaceWindowAnimation(
+    BrowserWindowInterface* browser);
+bool NativeWindowWaitingForFrame(BrowserWindowInterface* browser);
 bool NativeWindowIsBusy(BrowserWindowInterface* browser);
 void SetWindowParked(BrowserWindowInterface* browser, bool parked);
 }  // namespace personal

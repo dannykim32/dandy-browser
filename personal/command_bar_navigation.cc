@@ -15,7 +15,8 @@
 namespace personal {
 
 bool OpenCommandBarQuery(BrowserWindowInterface* browser,
-                         std::u16string_view query) {
+                         std::u16string_view query,
+                         WindowOpenDisposition disposition) {
   if (!browser || query.empty())
     return false;
   auto* classifier = AutocompleteClassifierFactory::GetForProfile(
@@ -26,10 +27,12 @@ bool OpenCommandBarQuery(BrowserWindowInterface* browser,
   classifier->Classify(std::u16string(query), /*in_keyword_mode=*/false,
                        /*allow_exact_keyword_match=*/false,
                        metrics::OmniboxEventProto::BLANK, &match, nullptr);
-  if (!match.destination_url.is_valid())
+  // This is a plain text editor, without the native omnibox paste guard.
+  if (!match.destination_url.is_valid() ||
+      match.destination_url.SchemeIs("javascript"))
     return false;
   content::OpenURLParams params(match.destination_url, content::Referrer(),
-                                WindowOpenDisposition::kNewForegroundTab,
+                                disposition,
                                 match.transition, false);
   browser->OpenURL(params, {});
   return true;

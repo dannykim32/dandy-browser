@@ -18,6 +18,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/pickle.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/cancelable_task_tracker.h"
@@ -57,6 +58,8 @@
 #include "personal/saved_pages.h"
 #include "personal/shell_style.h"
 #include "personal/sidebar_editor.h"
+#include "personal/site_icons.h"
+#include "personal/smart_tab_names.h"
 #include "personal/space_icon.h"
 #include "personal/split_view.h"
 #include "personal/tab_shortcut_dispatch.h"
@@ -110,6 +113,10 @@ constexpr int kAutomaticUpdates = 38;
 constexpr int kUseLivePRs = 39;
 constexpr int kDeleteFolder = 40;
 constexpr int kDeleteSpace = 41;
+constexpr int kSmartTabNames = 42;
+constexpr int kFetchSiteIcons = 43;
+constexpr int kUseOriginalTitle = 44;
+constexpr int kUseSmartName = 45;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -266,6 +273,13 @@ class Sidebar final : public views::View,
             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&Sidebar::CloseEditor,
                             weak_factory_.GetWeakPtr())));
+    // Keep recovery in the same fixed location as the confirmation, even
+    // when the Pinned header is scrolled offscreen.
+    folder_recovery_ = AddChildView(
+        MakeButton(u"Folder deleted · Undo",
+                   base::BindRepeating(&Sidebar::UndoOrganizationEdit,
+                                       weak_factory_.GetWeakPtr())));
+    folder_recovery_->SetVisible(false);
     scroll_ = AddChildView(std::make_unique<views::ScrollView>());
     scroll_->SetHorizontalScrollBarMode(
         views::ScrollView::ScrollBarMode::kDisabled);
@@ -375,6 +389,7 @@ class Sidebar final : public views::View,
     new_tab_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
     action_layout->SetFlexForView(new_tab_, 1);
     status_ = AddChildView(std::make_unique<views::Label>());
+    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
     status_->SetMultiLine(true);
     status_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
     status_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
@@ -393,6 +408,11 @@ class Sidebar final : public views::View,
     dock_->GetViewAccessibility().SetName(u"Spaces");
     // Keep New space live across tab refreshes. Replacing the button loses
     // focus and leaves accessibility clicks with empty bounds until layout.
+    all_spaces_ = dock_->AddChildView(MakeButton(
+        u"All",
+        base::BindRepeating(&Sidebar::OpenAllSpaces, base::Unretained(this))));
+    all_spaces_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(6, 4)));
+    all_spaces_->SetVisible(false);
     manage_spaces_ = dock_->AddChildView(
         MakeButton(u"＋", base::BindRepeating(&Sidebar::OpenSpaceEditor,
                                               base::Unretained(this), true)));
@@ -420,11 +440,24 @@ class Sidebar final : public views::View,
               return self && self->CloseLastSavedPage();
             },
             weak_factory_.GetWeakPtr()));
+    icons_changed_ =
+        ObserveSiteIcons(browser_->GetProfile(),
+                         base::BindRepeating(&Sidebar::OnSiteIconStored,
+                                             weak_factory_.GetWeakPtr()));
+    deletion_changed_ =
+        WorkspaceController::Get().ObserveSpaceDeletion(base::BindRepeating(
+            [](base::WeakPtr<Sidebar> self, const std::string& message) {
+              if (self && self->browser_ ==
+                              WorkspaceController::Get().presented_browser())
+                self->SetStatus(message, base::Seconds(6));
+            },
+            weak_factory_.GetWeakPtr()));
     workspace_changed_ = WorkspaceController::Get().Observe(
         base::BindRepeating(&Sidebar::QueueRefresh, base::Unretained(this)));
     if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile()))
       github_changed_ = folder->Observe(base::BindRepeating(
           &Sidebar::QueueRefresh, weak_factory_.GetWeakPtr()));
+    AddAccelerator(ui::Accelerator(ui::VKEY_L, ui::EF_CONTROL_DOWN));
     AddAccelerator(SidebarAccelerator());
     AddAccelerator(ArcSidebarAccelerator());
     AddAccelerator(AddSplitAccelerator());
@@ -480,6 +513,10 @@ class Sidebar final : public views::View,
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
     if (!CanHandleAccelerators())
       return false;
+    if (accelerator == ui::Accelerator(ui::VKEY_L, ui::EF_CONTROL_DOWN)) {
+      ShowCommandBar(CommandBar::Mode::kEditAddress);
+      return true;
+    }
     if (accelerator == SidebarAccelerator() ||
         accelerator == ArcSidebarAccelerator()) {
       ToggleSidebar();
@@ -600,23 +637,46 @@ class Sidebar final : public views::View,
       const bool space = command == kDeleteSpace;
       const auto* node = space ? nullptr : organization_.Find(context_id_);
       if (!writable_ || drag_hold_ || !editing_node_.empty() ||
-          (!space && (!node || node->kind != Node::Kind::kFolder)))
+          (!space && (!node || node->kind != Node::Kind::kFolder))) {
+        SetStatus("Finish the current edit and try again.");
         return;
+      }
+      const auto reason = space ? WorkspaceController::Get().SpaceDeletionError(
+                                      browser_, space_id_)
+                                : std::string();
       editing_id_ = space ? space_id_ : context_id_;
       if (!space)
         deletion_snapshot_ = organization_;
       editor_->SetPalette(palette_);
-      editor_->Confirm(
-          space ? SidebarEditor::Purpose::kDeleteSpace
-                : SidebarEditor::Purpose::kDeleteFolder,
-          u"Delete “" +
-              (space ? std::u16string(heading_->GetText()) : Title(*node)) +
-              u"”?",
-          space ? u"Only empty Spaces can be deleted. Your profile and logins "
-                  u"stay on this Mac."
-                : u"Remove all pins and subfolders here. Open tabs and "
-                  u"Favorites stay available.");
+      editor_->Confirm(space ? SidebarEditor::Purpose::kDeleteSpace
+                             : SidebarEditor::Purpose::kDeleteFolder,
+                       !reason.empty()
+                           ? u"Can’t delete this Space"
+                           : u"Delete “" +
+                                 (space ? std::u16string(heading_->GetText())
+                                        : Title(*node)) +
+                                 u"”?",
+                       !reason.empty() ? base::UTF8ToUTF16(reason)
+                       : space ? u"This Space is empty. Your profile and "
+                                 u"logins stay on this Mac."
+                               : u"Pins and subfolders will be removed. Open "
+                                 u"tabs and Favorites stay.",
+                       !reason.empty());
       QueueRefresh();
+      return;
+    }
+    if (command == kFetchSiteIcons) {
+      auto& controller = WorkspaceController::Get();
+      controller.SetFetchSiteIcons(
+          browser_, !controller.SpaceForBrowser(browser_).fetch_site_icons);
+      return;
+    }
+    if (command == kSmartTabNames) {
+      auto& controller = WorkspaceController::Get();
+      const bool enable = !controller.SpaceForBrowser(browser_).smart_tab_names;
+      controller.SetSmartTabNames(browser_, enable);
+      SetStatus(enable ? "◆ Smart names on" : "Smart names off",
+                base::Seconds(3));
       return;
     }
     if (command == kCheckUpdates) {
@@ -682,6 +742,14 @@ class Sidebar final : public views::View,
     std::string error;
     if (command == 20) {
       NewFolder(true);
+      return;
+    }
+    if (command == kUseOriginalTitle || command == kUseSmartName) {
+      const int index = ResolveTab(id);
+      if (smart_names_ && index >= 0 && node->title.empty())
+        smart_names_->SetUseOriginal(
+            browser_->GetTabStripModel()->GetWebContentsAt(index),
+            command == kUseOriginalTitle);
       return;
     }
     if (command == 21) {
@@ -903,6 +971,7 @@ class Sidebar final : public views::View,
     welcome_skip_->SetEnabledTextColors(palette_.muted);
   }
 
+  void OpenAllSpaces() { SpaceMenu(all_spaces_, true); }
   void OpenSpaceOptions() { SpaceMenu(space_options_, false); }
   std::unique_ptr<views::LabelButton> MakeButton(
       std::u16string_view title,
@@ -919,13 +988,14 @@ class Sidebar final : public views::View,
     button->SetFocusRingCornerRadius(7);
     return button;
   }
-  void SetStatus(const std::string& text) {
+  void SetStatus(const std::string& text,
+                 base::TimeDelta duration = base::Seconds(8)) {
     status_timeout_.Stop();
     if (!text.empty()) {
       status_timeout_.Start(
-          FROM_HERE, base::Seconds(8),
+          FROM_HERE, duration,
           base::BindOnce(&Sidebar::SetStatus, weak_factory_.GetWeakPtr(),
-                         std::string()));
+                         std::string(), base::TimeDelta()));
     }
     status_->SetText(base::UTF8ToUTF16(text));
     status_->SetVisible(!text.empty());
@@ -1003,6 +1073,7 @@ class Sidebar final : public views::View,
     return organization_;
   }
   void CommitOrganizationEdit(const OrganizationModel& before) {
+    folder_notice_timeout_.Stop();
     Persist();
     if (writable_)
       organization_undo_.Record(before, organization_);
@@ -1160,18 +1231,20 @@ class Sidebar final : public views::View,
   void BeginNodeRename(const std::string& id) {
     if (!writable_ || drag_hold_ || !editing_node_.empty())
       return;
+    const auto* node = organization_.Find(id);
+    if (!node)
+      return;
+    const auto original = Title(*node);
     undo_organization_->SetEnabled(false);
     if (!node_rows_.contains(id)) {
-      if (const auto* node = organization_.Find(id)) {
-        editing_id_ = id;
-        editor_->SetPalette(palette_);
-        editor_->Open(SidebarEditor::Purpose::kRenamePinnedTab, Title(*node));
-      }
+      editing_id_ = id;
+      editor_->SetPalette(palette_);
+      editor_->Open(SidebarEditor::Purpose::kRenamePinnedTab, original);
       return;
     }
     CloseEditor();
     editing_node_ = id;
-    node_rows_.at(id)->StartEditing();
+    node_rows_.at(id)->StartEditing(original);
   }
   bool CommitNodeRename(const std::string& id, std::u16string text) {
     if (!writable_ || editing_node_ != id)
@@ -1521,21 +1594,35 @@ class Sidebar final : public views::View,
         ++it;
     }
   }
+  void OnSiteIconStored(const GURL& page) {
+    std::erase_if(dormant_favicons_, [&](const auto& entry) {
+      return entry.second.IsEmpty() && GURL(entry.first).host() == page.host();
+    });
+    QueueRefresh();
+  }
   void OnDormantFavicon(const std::string& url,
                         const favicon_base::FaviconRawBitmapResult& result) {
     requested_favicons_.erase(url);
     auto& image = dormant_favicons_[url];
-    if (result.is_valid())
+    if (result.is_valid()) {
       image = gfx::Image::CreateFrom1xPNGBytes(result.bitmap_data);
-    if (!image.IsEmpty())
+      if (!result.fetched_because_of_page_visit && !image.IsEmpty()) {
+        if (auto* service = FaviconServiceFactory::GetForProfile(
+                browser_->GetProfile(), ServiceAccessType::EXPLICIT_ACCESS))
+          service->TouchOnDemandFavicon(result.icon_url);
+      }
+    }
+    if (!image.IsEmpty() || fetch_site_icons_)
       QueueRefresh();
   }
-  ui::ImageModel CachedFavicon(const GURL& url) {
+  ui::ImageModel CachedFavicon(const GURL& url, bool saved = false) {
     if (!url.SchemeIsHTTPOrHTTPS() || !url.is_valid())
       return {};
     const std::string key = url.spec();
     if (const auto it = dormant_favicons_.find(key);
         it != dormant_favicons_.end()) {
+      if (saved && fetch_site_icons_ && it->second.IsEmpty())
+        RequestMissingSiteIcon(browser_->GetProfile(), space_id_, url);
       return it->second.IsEmpty() ? ui::ImageModel()
                                   : ui::ImageModel::FromImage(it->second);
     }
@@ -1559,7 +1646,7 @@ class Sidebar final : public views::View,
   }
   ui::ImageModel SiteIcon(const Node& node, int index) {
     if (index < 0)
-      return CachedFavicon(GURL(node.saved_url));
+      return CachedFavicon(GURL(node.saved_url), /*saved=*/true);
     auto* contents = browser_->GetTabStripModel()->GetWebContentsAt(index);
     const auto& url = contents->GetVisibleURL();
     if (url.SchemeIs("chrome") &&
@@ -1585,8 +1672,14 @@ class Sidebar final : public views::View,
                     : SiteIcon(*node, index);
     const bool selected = !folder && id == active_id_ &&
                           (split_segment || !github_->RepresentsTab(index));
+    // A display hint only. Keep the original title in tooltips and editors.
+    std::u16string label;
+    if (smart_names_ && index >= 0 && node->title.empty())
+      label = smart_names_->LabelFor(
+          browser_->GetTabStripModel()->GetWebContentsAt(index));
     auto row = std::make_unique<OrganizationRow>(
-        Title(*node), icon, depth, folder, selected, node->collapsed, palette_,
+        label.empty() ? Title(*node) : label, icon, depth, folder, selected,
+        node->collapsed, palette_,
         OrganizationRowActions{
             .activate = base::BindRepeating(&Sidebar::Activate,
                                             weak_factory_.GetWeakPtr(), id),
@@ -1621,9 +1714,14 @@ class Sidebar final : public views::View,
                                  : browser_->GetTabStripModel()
                                        ->GetWebContentsAt(index)
                                        ->GetVisibleURL();
-      if (url.SchemeIsHTTPOrHTTPS())
-        row->button()->SetTooltipText(Title(*node) + u"\n" +
-                                      base::UTF8ToUTF16(url.host()));
+      if (url.SchemeIsHTTPOrHTTPS()) {
+        auto tooltip = Title(*node) + u"\n" + base::UTF8ToUTF16(url.host());
+        if (!label.empty())
+          tooltip += u"\nSmart name · Right-click to use original title";
+        row->button()->SetTooltipText(tooltip);
+      }
+      if (!label.empty())
+        row->SetSmartNameHint(Title(*node));
     }
     return row;
   }
@@ -1731,37 +1829,63 @@ class Sidebar final : public views::View,
     return dark ? 0xff92e4c4 : 0xff17644f;
   }
   void RefreshDock(const Space& current) {
-    // Only the Space shortcuts change. New space stays at the trailing edge.
-    while (dock_->children().size() > 1) {
-      dock_->RemoveChildViewT(dock_->children().front());
-    }
     auto spaces = WorkspaceController::Get().Spaces();
     // The current provisional window is displayed without writing its catalog.
     if (std::ranges::none_of(
             spaces, [&](const Space& s) { return s.id == current.id; }))
       spaces.push_back(current);
-    const size_t shown = std::min(spaces.size(), size_t{5});
+    const bool overflow = spaces.size() > 5;
+    const size_t shown = overflow ? 4 : spaces.size();
+    all_spaces_->SetVisible(overflow);
+    if (overflow) {
+      auto count = base::NumberToString16(spaces.size());
+      all_spaces_->SetText(u"All " + count);
+      all_spaces_->SetTooltipText(u"Show all " + count + u" Spaces");
+      all_spaces_->GetViewAccessibility().SetName(u"All " + count + u" Spaces");
+      all_spaces_->SetEnabledTextColors(palette_.ink);
+      all_spaces_->SetBackground(
+          views::CreateRoundedRectBackground(palette_.hover, 8));
+    }
+    // Reserve the final shortcut for the current Space if it would otherwise
+    // be off the end. Keep its real catalog index for the keyboard shortcut.
+    const auto active = std::ranges::find(spaces, current.id, &Space::id);
+    const size_t current_index = active - spaces.begin();
+    std::vector<std::string> ids;
+    for (size_t i = 0; i < shown; ++i)
+      ids.push_back((i + 1 == shown && current_index >= shown) ? current.id
+                                                               : spaces[i].id);
+    if (dock_ids_ != ids) {
+      while (dock_->children().size() > 2)
+        dock_->RemoveChildViewT(dock_->children().front());
+      dock_ids_ = std::move(ids);
+      for (size_t i = 0; i < shown; ++i) {
+        auto shortcut = MakeButton(
+            u"", base::BindRepeating(&Sidebar::SelectSpace,
+                                     base::Unretained(this), dock_ids_[i]));
+        shortcut->SetMinSize(gfx::Size(34, 34));
+        shortcut->SetMaxSize(gfx::Size(34, 34));
+        dock_->AddChildViewAt(std::move(shortcut), i);
+      }
+    }
     for (size_t i = 0; i < shown; ++i) {
-      const auto& space = spaces[i];
-      auto button = MakeButton(
-          u"", base::BindRepeating(&Sidebar::SelectSpace,
-                                   base::Unretained(this), space.id));
+      const size_t index = dock_ids_[i] == current.id ? current_index : i;
+      const auto& space = spaces[index];
+      auto* button = static_cast<views::LabelButton*>(dock_->children()[i]);
       button->SetImageModel(views::Button::STATE_NORMAL,
                             ui::ImageModel::FromVectorIcon(
                                 SpaceVectorIcon(space), SpaceInk(space), 18));
-      button->SetMinSize(gfx::Size(34, 34));
-      button->SetMaxSize(gfx::Size(34, 34));
-      button->SetTooltipText(base::UTF8ToUTF16(space.DisplayName()) + u" · " +
-                             ArcSpaceAccelerator(i).GetShortcutText());
+      auto tooltip = base::UTF8ToUTF16(space.DisplayName());
+      if (index < 9)
+        tooltip += u" · " + ArcSpaceAccelerator(index).GetShortcutText();
+      button->SetTooltipText(tooltip);
       button->GetViewAccessibility().SetName(
           base::UTF8ToUTF16(space.DisplayName()));
       button->GetViewAccessibility().SetIsSelected(space.id == current.id);
-      if (space.id == current.id) {
-        button->set_context_menu_controller(this);
-        button->SetBackground(
-            views::CreateRoundedRectBackground(palette_.selected, 8));
-      }
-      dock_->AddChildViewAt(std::move(button), i);
+      const bool selected = space.id == current.id;
+      button->set_context_menu_controller(selected ? this : nullptr);
+      button->SetBackground(
+          selected ? views::CreateRoundedRectBackground(palette_.selected, 8)
+                   : nullptr);
     }
     manage_spaces_->SetEnabledTextColors(palette_.muted);
   }
@@ -1820,6 +1944,9 @@ class Sidebar final : public views::View,
     status_->SetEnabledColor(palette_.ink);
     status_->SetBackgroundColor(palette_.surface);
     const auto id = SpaceIdentity::GetId(browser_);
+    if (fetch_site_icons_ && (space_id_ != id || !space.fetch_site_icons))
+      CancelSiteIconRequests(browser_->GetProfile(), space_id_);
+    fetch_site_icons_ = space.fetch_site_icons;
     if (space_id_ != id) {
       space_id_ = id;
       organization_undo_.Clear();
@@ -1828,11 +1955,18 @@ class Sidebar final : public views::View,
                                    &organization_, &error);
       SetStatus(error);
     }
-    undo_organization_->SetVisible(writable_ &&
-                                   organization_undo_.CanUndo(organization_));
+    const bool can_undo =
+        writable_ && organization_undo_.CanUndo(organization_);
+    const bool recovering = can_undo && folder_notice_timeout_.IsRunning();
+    folder_recovery_->SetVisible(recovering && !editor_->GetVisible());
+    folder_recovery_->SetEnabledTextColors(palette_.ink);
+    folder_recovery_->SetBackground(
+        views::CreateRoundedRectBackground(palette_.selected, 8));
+    undo_organization_->SetVisible(can_undo && !recovering);
     undo_organization_->SetEnabled(editing_node_.empty() && !drag_hold_ &&
                                    !editor_->GetVisible() &&
                                    CanChangeTabLayout(browser_));
+    folder_recovery_->SetEnabled(undo_organization_->GetEnabled());
     github_->SetSpace(id, palette_);
     RefreshDock(space);
     RefreshUpdate();
@@ -1851,6 +1985,14 @@ class Sidebar final : public views::View,
     temporary_rows_->RemoveAllChildViews();
     pins_->RemoveAllChildViews();
     auto* tabs = browser_->GetTabStripModel();
+    if (space.smart_tab_names && !browser_->GetProfile()->IsOffTheRecord()) {
+      if (!smart_names_)
+        smart_names_ = std::make_unique<SmartTabNames>(base::BindRepeating(
+            &Sidebar::QueueRefresh, weak_factory_.GetWeakPtr()));
+      smart_names_->Track(tabs->GetActiveWebContents());
+    } else {
+      smart_names_.reset();
+    }
     active_id_ = tabs->GetActiveWebContents()
                      ? TabIdentity::GetId(tabs->GetActiveWebContents())
                      : "";
@@ -1914,7 +2056,7 @@ class Sidebar final : public views::View,
             if (members.size() == 2)
               hint += u" · " + SplitPaneAccelerator(pane).GetShortcutText();
             row->second->button()->SetTooltipText(
-                Title(*organization_.Find(members[pane])) + hint);
+                row->second->button()->GetTooltipText() + hint);
           }
         }
       }
@@ -1940,7 +2082,10 @@ class Sidebar final : public views::View,
       return;
     switch (action) {
       case TabShortcutAction::kCommandBar:
-        ShowCommandBar();
+        ShowCommandBar(CommandBar::Mode::kNewTab);
+        return;
+      case TabShortcutAction::kEditAddress:
+        ShowCommandBar(CommandBar::Mode::kEditAddress);
         return;
       case TabShortcutAction::kToggleSidebar:
         ToggleSidebar();
@@ -1950,17 +2095,20 @@ class Sidebar final : public views::View,
         return;
     }
   }
-  void ShowCommandBar() {
-    if (command_bar_) {
+  void ShowCommandBar(CommandBar::Mode mode) {
+    if (command_bar_ && !command_bar_->GetWidget()->IsClosed() &&
+        command_bar_->mode() == mode) {
       command_bar_->FocusQuery();
       return;
     }
+    if (command_bar_ && !command_bar_->GetWidget()->IsClosed())
+      command_bar_->GetWidget()->Close();
     recent_tabs_->RecordActiveTab();
     command_bar_ =
         CommandBar::Show(browser_,
                          base::BindRepeating(&Sidebar::RunCommandBarAction,
                                              weak_factory_.GetWeakPtr()),
-                         recent_tabs_->recent_ids());
+                         recent_tabs_->recent_ids(), mode);
   }
   void RunSavedPageCommand(std::string id, SavedPageMenuCommand command) {
     base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
@@ -2160,6 +2308,10 @@ class Sidebar final : public views::View,
         return false;
       }
       CommitOrganizationEdit(before);
+      if (writable_)
+        folder_notice_timeout_.Start(
+            FROM_HERE, base::Seconds(8),
+            base::BindOnce(&Sidebar::QueueRefresh, weak_factory_.GetWeakPtr()));
     } else if (purpose == SidebarEditor::Purpose::kRenamePinnedTab) {
       if (!writable_)
         return false;
@@ -2202,7 +2354,12 @@ class Sidebar final : public views::View,
       menu_spaces_ = WorkspaceController::Get().Spaces();
       for (size_t i = 0; i < menu_spaces_.size() && i < 1000; ++i)
         menu_->AddItem(1000 + i,
-                       base::UTF8ToUTF16(menu_spaces_[i].DisplayName()));
+                       (menu_spaces_[i].id == current.id ? u"✓ " : u"") +
+                           base::UTF8ToUTF16(menu_spaces_[i].DisplayName()));
+      if (anchor == all_spaces_) {
+        RunMenu(anchor->GetBoundsInScreen(), ui::mojom::MenuSourceType::kMouse);
+        return;
+      }
       menu_->AddSeparator(ui::NORMAL_SEPARATOR);
       menu_->AddItem(10, u"New space…");
     }
@@ -2221,6 +2378,12 @@ class Sidebar final : public views::View,
           (current.icon == kIconKeys.at(i) ? u"✓ " : u"") +
               std::u16string(kIconNames.at(i)));
     menu_->AddSubMenu(16, u"Space icon", icon_menu_.get());
+    menu_->AddItem(kFetchSiteIcons, current.fetch_site_icons
+                                        ? u"Stop fetching icons from sites"
+                                        : u"Fetch missing icons from sites");
+    menu_->AddItem(kSmartTabNames, current.smart_tab_names
+                                      ? u"Turn off smart tab names"
+                                      : u"Turn on smart tab names");
     menu_->AddItem(kDeleteSpace, u"Delete this space…");
     if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile()))
       menu_->AddItem(14, folder->Enabled(SpaceIdentity::GetId(browser_))
@@ -2256,6 +2419,17 @@ class Sidebar final : public views::View,
     BeginMenu();
     menu_->AddItem(20, u"New folder");
     menu_->AddItem(21, u"Rename");
+    if (smart_names_ && node->kind != Node::Kind::kFolder &&
+        node->title.empty()) {
+      const int index = ResolveTab(context_id_);
+      if (index >= 0) {
+        auto* tab = browser_->GetTabStripModel()->GetWebContentsAt(index);
+        if (smart_names_->UsingOriginal(tab))
+          menu_->AddItem(kUseSmartName, u"Use smart name");
+        else if (!smart_names_->LabelFor(tab).empty())
+          menu_->AddItem(kUseOriginalTitle, u"Use original title");
+      }
+    }
     menu_->AddItem(26, u"Move up");
     menu_->AddItem(27, u"Move down");
     menu_->AddItem(25, u"Move to top level");
@@ -2326,6 +2500,7 @@ class Sidebar final : public views::View,
                             views::MenuAnchorPosition::kTopLeft, source);
   }
   const raw_ptr<BrowserWindowInterface> browser_;
+  std::unique_ptr<SmartTabNames> smart_names_;
   std::unique_ptr<TabShortcutDispatch> recent_tab_dispatch_;
   std::unique_ptr<RecentTabNavigation> recent_tabs_;
   std::unique_ptr<TemporaryTabClear> temporary_clear_;
@@ -2339,7 +2514,11 @@ class Sidebar final : public views::View,
   raw_ptr<views::LabelButton> restart_ = nullptr;
   raw_ptr<views::LabelButton> new_tab_ = nullptr;
   raw_ptr<views::LabelButton> new_folder_ = nullptr;
+  base::OneShotTimer folder_notice_timeout_;
+  raw_ptr<views::LabelButton> folder_recovery_ = nullptr;
   raw_ptr<views::LabelButton> undo_organization_ = nullptr;
+  std::vector<std::string> dock_ids_;
+  raw_ptr<views::LabelButton> all_spaces_ = nullptr;
   raw_ptr<views::LabelButton> manage_spaces_ = nullptr;
   raw_ptr<views::View> pins_ = nullptr;
   raw_ptr<views::View> dock_ = nullptr;
@@ -2376,7 +2555,10 @@ class Sidebar final : public views::View,
   base::OnceClosure pending_split_;
   bool writable_ = false, queued_ = false;
   base::CallbackListSubscription update_changed_;
+  bool fetch_site_icons_ = false;
+  base::CallbackListSubscription icons_changed_;
   base::CallbackListSubscription workspace_changed_;
+  base::CallbackListSubscription deletion_changed_;
   base::CallbackListSubscription github_changed_;
   std::vector<Space> menu_spaces_;
   std::vector<std::string> menu_folders_;

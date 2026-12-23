@@ -12,6 +12,7 @@
 #include "base/values.h"
 #include "components/history/core/browser/url_row.h"
 #include "personal/organization_model.h"
+#include "personal/site_icons.h"
 #include "url/gurl.h"
 
 class BrowserWindowInterface;
@@ -47,6 +48,7 @@ struct Plan {
   // Set only by the review sheet, never by data from a source browser.
   bool enable_live_github = false;
   std::vector<Bookmark> bookmarks;
+  std::vector<ImportedSiteIcon> icons;
   history::URLRows history;
   base::DictValue settings;
   std::vector<std::string> warnings;

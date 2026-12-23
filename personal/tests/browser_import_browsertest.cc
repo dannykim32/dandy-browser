@@ -1,6 +1,7 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/browser_import.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
@@ -10,11 +11,13 @@
 #include "base/test/test_future.h"
 #include "base/threading/thread_restrictions.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "components/bookmarks/browser/bookmark_model.h"
+#include "components/favicon/core/favicon_service.h"
 #include "components/history/core/browser/history_service.h"
 #include "components/prefs/pref_service.h"
 #include "components/sessions/core/session_command.h"
@@ -24,6 +27,7 @@
 #include "personal/workspace.h"
 #include "sql/database.h"
 #include "sql/statement.h"
+#include "ui/gfx/image/image.h"
 
 namespace personal::migration {
 namespace {
@@ -57,6 +61,41 @@ constexpr char kPrefs[] =
  "personal":{"model_clients":{"unexpected":true}},"extensions":{"settings":{
  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa":{"from_webstore":true,"location":1,"manifest":{"name":"Tool"}},
  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb":{"from_webstore":false,"location":1}}}})";
+
+void SeedIcons(const base::FilePath& dir, const std::string& page) {
+  sql::Database db(sql::Database::Tag{"Test"});
+  ASSERT_TRUE(db.Open(dir.Append("Favicons")));
+  ASSERT_TRUE(db.Execute(
+      "CREATE TABLE icon_mapping(page_url TEXT, icon_id INTEGER);"
+      "CREATE TABLE favicons(id INTEGER, icon_type INTEGER);"
+      "CREATE TABLE favicon_bitmaps(icon_id INTEGER, width INTEGER, height "
+      "INTEGER, last_updated INTEGER, image_data BLOB);"
+      "INSERT INTO favicons VALUES(1,1);"
+      "INSERT INTO icon_mapping VALUES('https://not-imported.test/',1);"));
+  sql::Statement map(
+      db.GetUniqueStatement("INSERT INTO icon_mapping VALUES(?,1)"));
+  map.BindString(0, page);
+  ASSERT_TRUE(map.Run());
+  SkBitmap bitmap;
+  bitmap.allocN32Pixels(16, 16);
+  bitmap.eraseColor(SK_ColorRED);
+  auto png = gfx::Image::CreateFrom1xBitmap(bitmap).As1xPNGBytes();
+  sql::Statement insert(
+      db.GetUniqueStatement("INSERT INTO favicon_bitmaps VALUES(1,16,16,1,?)"));
+  insert.BindBlob(0, base::span(*png));
+  ASSERT_TRUE(insert.Run());
+}
+
+bool HasImportedIcon(Profile* profile) {
+  auto* service = FaviconServiceFactory::GetForProfile(
+      profile, ServiceAccessType::EXPLICIT_ACCESS);
+  base::CancelableTaskTracker tracker;
+  base::test::TestFuture<const favicon_base::FaviconRawBitmapResult&> result;
+  service->GetRawFaviconForPageURL(GURL("https://first.test/"),
+                                   {favicon_base::IconType::kFavicon}, 16,
+                                   false, result.GetCallback(), &tracker);
+  return result.Get().is_valid();
+}
 
 class BrowserImportTest : public InProcessBrowserTest {
  protected:
@@ -146,6 +185,8 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, LegacyPRConversionPreservesEveryPin) {
 IN_PROC_BROWSER_TEST_F(BrowserImportTest, ArcStructureAndProfileSeparation) {
   base::ScopedAllowBlockingForTesting allow;
   auto candidate = Make(Source::kArc);
+  const auto dir = candidate.root.Append("User Data").Append("Profile 1");
+  SeedIcons(dir, "https://pin.test/");
   auto unused = candidate.root.Append("User Data").Append("Profile 9");
   ASSERT_TRUE(base::CreateDirectory(unused));
   ASSERT_TRUE(base::WriteFile(unused.Append("Preferences"), "{}"));
@@ -153,6 +194,10 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, ArcStructureAndProfileSeparation) {
   ASSERT_EQ(1u, choices.size());
   EXPECT_EQ("Studio, Library", choices.front().space_names);
   auto plan = Prepare(choices.front(), false);
+  ASSERT_EQ(1u, plan.icons.size());
+  EXPECT_EQ(GURL("https://pin.test/"), plan.icons[0].page);
+  ASSERT_TRUE(base::WriteFile(dir.Append("Favicons-journal"), "busy"));
+  EXPECT_TRUE(Prepare(candidate, false).icons.empty());
   ASSERT_TRUE(plan.error.empty()) << plan.error;
   ASSERT_EQ(2u, plan.spaces.size());
   EXPECT_FALSE(plan.spaces.front().had_github_folder);
@@ -223,6 +268,7 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, PRE_ChromeSessionAndHistory) {
   base::ScopedAllowBlockingForTesting allow;
   auto candidate = Make(Source::kChrome);
   auto dir = tmp.GetPath().Append("Profile 1");
+  SeedIcons(dir, "https://first.test/");
   ASSERT_TRUE(base::CreateDirectory(dir.Append("Sessions")));
   std::string bytes("SNSS\x03\0\0\0", 8);
   auto add = [&](std::unique_ptr<sessions::SessionCommand> cmd) {
@@ -272,6 +318,8 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, PRE_ChromeSessionAndHistory) {
   EXPECT_EQ("Studio", choices.front().name);
   EXPECT_TRUE(Prepare(candidate, false).history.empty());
   auto plan = Prepare(candidate, true);
+  ASSERT_EQ(1u, plan.icons.size());
+  ASSERT_EQ(GURL("https://first.test/"), plan.icons[0].page);
   ASSERT_TRUE(plan.error.empty()) << plan.error;
   ASSERT_TRUE(plan.warnings.empty()) << plan.warnings.front();
   ASSERT_EQ(1u, plan.history.size());
@@ -319,6 +367,8 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, PRE_ChromeSessionAndHistory) {
   }));
   auto* dest = controller.presented_browser()->GetProfile();
   ASSERT_NE(dest, browser()->GetProfile());
+  ASSERT_TRUE(base::test::RunUntil([&] { return HasImportedIcon(dest); }));
+  EXPECT_FALSE(HasImportedIcon(browser()->GetProfile()));
   OrganizationModel restored;
   ASSERT_TRUE(
       ReadOrganization(dest->GetPrefs(), result.Get(), &restored, nullptr));
@@ -348,6 +398,7 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, ChromeSessionAndHistory) {
   }));
   auto* profile = controller.presented_browser()->GetProfile();
   ASSERT_EQ(imported.profile_directory, profile->GetPath().BaseName().value());
+  EXPECT_TRUE(HasImportedIcon(profile));
   OrganizationModel restored;
   ASSERT_TRUE(
       ReadOrganization(profile->GetPrefs(), imported.id, &restored, nullptr));

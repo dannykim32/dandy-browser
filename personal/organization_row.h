@@ -49,7 +49,8 @@ class OrganizationRow final : public views::View,
   ~OrganizationRow() override;
   views::View* button() const;
   bool ContainsFocus() const;
-  void StartEditing();
+  void StartEditing(const std::u16string& original);
+  void SetSmartNameHint(std::u16string_view original);
   void SetDropIndicator(DropIndicator indicator);
   void OnMouseEntered(const ui::MouseEvent&) override;
   void OnMouseExited(const ui::MouseEvent&) override;
@@ -67,6 +68,7 @@ class OrganizationRow final : public views::View,
   bool selected_;
   bool split_segment_;
   bool hovered_ = false;
+  bool smart_name_ = false;
   bool finishing_edit_ = false;
   DropIndicator drop_indicator_ = DropIndicator::kNone;
   ShellPalette palette_;

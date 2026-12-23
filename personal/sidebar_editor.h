@@ -36,7 +36,10 @@ class SidebarEditor final : public views::View,
   void Open(Purpose purpose,
             std::u16string_view name,
             std::u16string accounts = {});
-  void Confirm(Purpose purpose, std::u16string title, std::u16string detail);
+  void Confirm(Purpose purpose,
+               std::u16string title,
+               std::u16string detail,
+               bool blocked = false);
   void SetPalette(ShellPalette palette);
   void SetError(std::u16string_view error);
   void FocusName();
@@ -54,6 +57,7 @@ class SidebarEditor final : public views::View,
   raw_ptr<views::Label> error_ = nullptr;
   raw_ptr<views::LabelButton> accept_button_ = nullptr;
   raw_ptr<views::LabelButton> cancel_button_ = nullptr;
+  ShellPalette palette_{};
   Purpose purpose_ = Purpose::kNewSpace;
   std::u16string accounts_;
   Accept accept_;

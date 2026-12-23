@@ -4,6 +4,7 @@
 #define PERSONAL_GITHUB_FOLDER_VIEW_H_
 #include <memory>
 #include <string>
+#include <vector>
 #include "base/callback_list.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
@@ -18,6 +19,8 @@ namespace content {
 class WebContents;
 }
 namespace views {
+class Checkbox;
+class Combobox;
 class Label;
 class LabelButton;
 class MenuRunner;
@@ -25,6 +28,7 @@ class Throbber;
 }  // namespace views
 namespace personal {
 class GitHubFolder;
+enum class GitHubFilter;
 class GitHubFolderView final : public views::View,
                                public views::ContextMenuController,
                                public ui::SimpleMenuModel::Delegate {
@@ -58,9 +62,19 @@ class GitHubFolderView final : public views::View,
   const base::RepeatingCallback<bool(const std::string&)>
       has_explicit_placement_;
   raw_ptr<GitHubFolder> folder_;
-  raw_ptr<views::LabelButton> header_, refresh_, key_, assignments_;
+  raw_ptr<views::LabelButton> header_, refresh_, key_, settings_;
+  raw_ptr<views::View> options_;
+  raw_ptr<views::Combobox> sort_;
+  raw_ptr<views::Checkbox> grouping_, assignments_;
   raw_ptr<views::Throbber> throbber_;
-  raw_ptr<views::View> body_, results_;
+  raw_ptr<views::View> body_;
+  struct Section {
+    GitHubFilter filter;
+    std::u16string title;
+    raw_ptr<views::LabelButton> header;
+    raw_ptr<views::View> rows;
+  };
+  std::vector<Section> sections_;
   raw_ptr<views::Label> message_;
   std::string space_;
   ShellPalette palette_{};

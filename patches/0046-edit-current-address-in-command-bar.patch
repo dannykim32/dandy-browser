@@ -1,0 +1,30 @@
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -3733,7 +3733,10 @@
+                 if (!BrowserWindow::FromBrowser(bwi)->IsLocationBarVisible()) {
+                   return;
+                 }
+-                chrome::FocusLocationBar(bwi);
++                if (!personal::RunTabShortcutIfRegistered(
++                        bwi, personal::TabShortcutAction::kEditAddress)) {
++                  chrome::FocusLocationBar(bwi);
++                }
+               },
+               bwi))
+           .SetActionId(kActionFocusLocation)
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -1169,7 +1169,10 @@
+         break;
+       }
+       base::RecordAction(base::UserMetricsAction("Accel_Focus_Location"));
+-      FocusLocationBar(browser_);
++      if (!personal::RunTabShortcutIfRegistered(
++              browser_, personal::TabShortcutAction::kEditAddress)) {
++        FocusLocationBar(browser_);
++      }
+       break;
+     case IDC_FOCUS_SEARCH:
+       base::RecordAction(base::UserMetricsAction("Accel_Focus_Search"));

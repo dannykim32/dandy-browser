@@ -555,6 +555,59 @@ void ReadSettings(const Path& dir, Plan& plan, Tree& tree, bool recover_pins) {
   }
 }
 
+// Both browsers use Chromium's Favicons schema. Look up only URLs already
+// present in the reviewed snapshot, independently of optional history import.
+void ReadIcons(const Path& dir, Plan& plan) {
+  const auto path = dir.Append("Favicons");
+  const auto journal = dir.Append("Favicons-journal");
+  if (!Regular(path) || base::PathExists(dir.Append("Favicons-wal")) ||
+      base::PathExists(dir.Append("Favicons-shm")) || base::IsLink(journal) ||
+      (base::PathExists(journal) && base::GetFileSize(journal) != 0))
+    return;
+  sql::Database db(
+      sql::DatabaseOptions().set_read_only(true).set_exclusive_locking(false),
+      sql::Database::Tag{"Thumbnail"});
+  if (!db.Open(path))
+    return;
+  sql::Statement query(db.GetUniqueStatement(
+      "SELECT b.image_data FROM icon_mapping m "
+      "JOIN favicons f ON f.id=m.icon_id "
+      "JOIN favicon_bitmaps b ON b.icon_id=f.id "
+      "WHERE m.page_url=? AND f.icon_type=1 AND b.width BETWEEN 1 AND 256 "
+      "AND b.height BETWEEN 1 AND 256 AND length(b.image_data) BETWEEN 1 AND "
+      "131072 "
+      "ORDER BY abs(b.width-32), b.last_updated DESC LIMIT 1"));
+  if (!query.is_valid())
+    return;
+  size_t budget = 8 * 1024 * 1024;
+  std::set<GURL> seen;
+  auto read = [&](const GURL& url) {
+    if (!Safe(url) || seen.size() >= 4096 || plan.icons.size() >= 512 ||
+        !budget || !seen.insert(url).second)
+      return;
+    query.Reset(true);
+    query.BindString(0, url.spec());
+    if (!query.Step())
+      return;
+    auto bytes = query.ColumnBlobAsVector(0);
+    if (!bytes.empty() && bytes.size() <= budget) {
+      budget -= bytes.size();
+      plan.icons.push_back({url, std::move(bytes)});
+    }
+  };
+  for (const auto& space : plan.spaces)
+    for (const auto& node : space.model.snapshot())
+      read(GURL(node.saved_url));
+  auto bookmarks = [&](auto& self,
+                       const std::vector<Bookmark>& entries) -> void {
+    for (const auto& entry : entries) {
+      read(entry.url);
+      self(self, entry.children);
+    }
+  };
+  bookmarks(bookmarks, plan.bookmarks);
+}
+
 bool ReadHistory(const Path& dir, Plan& plan) {
   auto path = dir.Append("History");
   // SQLite TRUNCATE mode leaves a zero-byte rollback journal on clean exit.
@@ -704,6 +757,8 @@ Plan Prepare(const Candidate& candidate, bool include_history) {
     nodes.insert(nodes.end(), tree.nodes.begin(), tree.nodes.end());
     plan.spaces.front().model.Restore(4, std::move(nodes), &plan.error);
   }
+  if (plan.error.empty())
+    ReadIcons(dir, plan);
   if (include_history && !ReadHistory(dir, plan)) {
     plan.history.clear();
     plan.warnings.emplace_back(

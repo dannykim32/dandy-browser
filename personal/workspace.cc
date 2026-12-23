@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <utility>
 
 #include "base/check_op.h"
 #include "base/containers/span.h"
@@ -17,6 +18,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/time/time.h"
 #include "base/uuid.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
@@ -57,6 +59,42 @@
 namespace personal {
 namespace {
 size_t organization_drag_holds = 0;
+
+// AppKit orders a window before Chromium receives the compositor frame for
+// its new size. IsVisible() can be true with zero alpha. Wait asynchronously
+// for that frame before hiding or deleting the window underneath. Follow the
+// latest selection so A → B → C does not drop A while both B and C are clear.
+// Callers revalidate ownership and visibility before changing either window.
+void WaitForSpaceFrame(base::OnceClosure ready,
+                       base::TimeTicks deadline = base::TimeTicks::Now() +
+                                                  base::Seconds(2)) {
+  auto* target = WorkspaceController::Get().presented_browser();
+  if (!target || target->IsDeleteScheduled() ||
+      !target->GetWindow()->IsVisible() ||
+      !NativeWindowWaitingForFrame(target) ||
+      base::TimeTicks::Now() >= deadline) {
+    std::move(ready).Run();
+    return;
+  }
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE, base::BindOnce(&WaitForSpaceFrame, std::move(ready), deadline),
+      base::Milliseconds(8));
+}
+
+void AfterWindowOrder(base::ScopedClosureRunner animation,
+                      base::OnceClosure finish) {
+  animation.RunAndReset();
+  WaitForSpaceFrame(std::move(finish));
+}
+
+void AfterSpaceSelection(base::OnceCallback<void(bool)> finish, bool switched) {
+  if (!switched) {
+    std::move(finish).Run(false);
+    return;
+  }
+  WaitForSpaceFrame(base::BindOnce(std::move(finish), true));
+}
+
 bool PreviewIsOpen(const base::WeakPtr<BrowserWindowInterface>& preview) {
   // Native destruction can lag an irreversible close, notably on macOS.
   return preview && !preview->IsDeleteScheduled();
@@ -156,6 +194,14 @@ void SaveSpaces(base::span<const Space> spaces) {
     value.Set("profile", space.profile_directory);
     value.Set("theme", space.theme);
     value.Set("icon", space.icon);
+    if (space.fetch_site_icons)
+      value.Set("fetch_site_icons", true);
+    else
+      value.Remove("fetch_site_icons");
+    if (space.smart_tab_names)
+      value.Set("smart_tab_names", true);
+    else
+      value.Remove("smart_tab_names");
     if (!value.FindInt("order"))
       value.Set("order", next++);
     dict.Set(space.id, std::move(value));
@@ -261,6 +307,10 @@ std::vector<Space> WorkspaceController::Spaces() {
     spaces.push_back({id, *name, *directory,
                       theme && ValidTheme(*theme) ? *theme : "",
                       icon && ValidIcon(*icon) ? *icon : ""});
+    spaces.back().fetch_site_icons =
+        dict->FindBool("fetch_site_icons").value_or(false);
+    spaces.back().smart_tab_names =
+        dict->FindBool("smart_tab_names").value_or(false);
   }
   const auto& catalog = g_browser_process->local_state()->GetDict(kSpacesPref);
   const auto order = [&](const Space& space) {
@@ -370,9 +420,12 @@ std::optional<base::ScopedClosureRunner> WorkspaceController::BeginPresentation(
     // Calling Hide here used to leave macOS without a visible Dandy window
     // and let another app take focus. Both windows keep their own profiles.
     handoff.ReplaceClosure(base::BindOnce(
-        &WorkspaceController::FinishPresentation, base::Unretained(this),
-        presented_->GetWeakPtr(), browser->GetWeakPtr()));
-    if (!browser->GetWindow()->IsFullscreen())
+        &AfterWindowOrder, PauseSpaceWindowAnimation(browser),
+        base::BindOnce(&WorkspaceController::FinishPresentation,
+                       base::Unretained(this), presented_->GetWeakPtr(),
+                       browser->GetWeakPtr())));
+    if (!browser->GetWindow()->IsFullscreen() &&
+        browser->GetWindow()->GetBounds() != bounds)
       browser->GetWindow()->SetBounds(bounds);
   }
   presented_ = browser;
@@ -393,9 +446,14 @@ void WorkspaceController::FinishPresentation(
 
   // Native callbacks can close the target or start another switch. Never
   // park the last visible window or overwrite a newer selection.
-  if (!presented_ || (presented_ == destination.get() &&
-                      (destination->IsDeleteScheduled() ||
-                       !destination->GetWindow()->IsVisible()))) {
+  const bool stalled = destination && presented_ == destination.get() &&
+                       !destination->IsDeleteScheduled() &&
+                       destination->GetWindow()->IsVisible() &&
+                       NativeWindowWaitingForFrame(destination.get());
+  if (!presented_ || stalled ||
+      (presented_ == destination.get() &&
+       (destination->IsDeleteScheduled() ||
+        !destination->GetWindow()->IsVisible()))) {
     if (destination && !destination->IsDeleteScheduled()) {
       SetWindowParked(destination.get(), true);
     }
@@ -403,9 +461,17 @@ void WorkspaceController::FinishPresentation(
     SetWindowParked(presented_, false);
     presented_->GetProfile()->GetPrefs()->SetString(
         "personal.last_active_space", SpaceIdentity::GetId(presented_));
+    if (stalled) {
+      // A compositor stall must not turn a delayed switch into a blank desktop.
+      error_ = "That Space isn’t ready. Try switching again.";
+      auto animation = PauseSpaceWindowAnimation(destination.get());
+      destination->GetWindow()->Hide();
+      changed_.Notify();
+    }
     return;
   }
   SetWindowParked(previous.get(), true);
+  auto animation = PauseSpaceWindowAnimation(previous.get());
   previous->GetWindow()->Hide();
 }
 
@@ -677,6 +743,24 @@ void WorkspaceController::SetTheme(BrowserWindowInterface* browser,
   }
   changed_.Notify();
 }
+void WorkspaceController::SetFetchSiteIcons(BrowserWindowInterface* browser,
+                                            bool enabled) {
+  if (!Eligible(browser))
+    return;
+  auto space = SpaceForBrowser(browser);
+  space.fetch_site_icons = enabled;
+  SaveSpace(space);
+  changed_.Notify();
+}
+void WorkspaceController::SetSmartTabNames(BrowserWindowInterface* browser,
+                                            bool enabled) {
+  if (!Eligible(browser))
+    return;
+  auto space = SpaceForBrowser(browser);
+  space.smart_tab_names = enabled;
+  SaveSpace(space);
+  changed_.Notify();
+}
 void WorkspaceController::SetIcon(BrowserWindowInterface* browser,
                                   const std::string& icon) {
   if (!Eligible(browser) || !ValidIcon(icon))
@@ -686,10 +770,18 @@ void WorkspaceController::SetIcon(BrowserWindowInterface* browser,
   SaveSpace(space);
   changed_.Notify();
 }
-std::string WorkspaceController::DeleteEmptySpace(
+std::string WorkspaceController::SpaceDeletionError(
     BrowserWindowInterface* browser,
     const std::string& expected_id) {
-  if (shutting_down_ || closing_empty_space_ || browser != presented_)
+  return CheckSpaceDeletion(browser, expected_id, nullptr);
+}
+
+std::string WorkspaceController::CheckSpaceDeletion(
+    BrowserWindowInterface* browser,
+    const std::string& expected_id,
+    std::string* destination) {
+  if (!browser || shutting_down_ || closing_empty_space_ ||
+      browser != presented_)
     return "Try again when this Space is active.";
   if (auto error = EmptySpaceError(browser, expected_id); !error.empty())
     return error;
@@ -701,6 +793,18 @@ std::string WorkspaceController::DeleteEmptySpace(
   if (target == spaces.end())
     return "Keep one Space for this profile. Create another with shared "
            "accounts first.";
+  if (destination)
+    *destination = target->id;
+  return {};
+}
+
+std::string WorkspaceController::DeleteEmptySpace(
+    BrowserWindowInterface* browser,
+    const std::string& expected_id) {
+  std::string destination;
+  if (auto error = CheckSpaceDeletion(browser, expected_id, &destination);
+      !error.empty())
+    return error;
   // Leave the confirming button's event stack before switching windows.
   base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
       FROM_HERE,
@@ -708,16 +812,21 @@ std::string WorkspaceController::DeleteEmptySpace(
           [](WorkspaceController* self,
              base::WeakPtr<BrowserWindowInterface> source, std::string id,
              std::string target) {
-            if (!source || source.get() != self->presented_ ||
-                !EmptySpaceError(source.get(), id).empty())
+            auto error = self->SpaceDeletionError(source.get(), id);
+            if (!error.empty()) {
+              self->deletion_notices_.Notify("Space kept. " + error);
               return;
+            }
             self->SelectInternal(
                 target, std::nullopt, {},
-                base::BindOnce(&WorkspaceController::FinishEmptySpaceDeletion,
-                               base::Unretained(self), source, id, target));
+                base::BindOnce(
+                    &AfterSpaceSelection,
+                    base::BindOnce(
+                        &WorkspaceController::FinishEmptySpaceDeletion,
+                        base::Unretained(self), source, id, target)));
           },
           base::Unretained(this), browser->GetWeakPtr(), expected_id,
-          target->id));
+          destination));
   return {};
 }
 
@@ -729,9 +838,15 @@ void WorkspaceController::FinishEmptySpaceDeletion(
   if (!switched || shutting_down_ || !source || !presented_ ||
       closing_empty_space_ || SpaceIdentity::GetId(presented_) != target ||
       presented_->GetProfile() != source->GetProfile() ||
+      presented_->IsDeleteScheduled() ||
       !presented_->GetWindow()->IsVisible() ||
-      !EmptySpaceError(source.get(), id).empty())
+      NativeWindowWaitingForFrame(presented_) ||
+      !EmptySpaceError(source.get(), id).empty()) {
+    if (!shutting_down_)
+      deletion_notices_.Notify("Space kept. Reopen it and try again.");
     return;
+  }
+  closing_name_ = SpaceForBrowser(source.get()).DisplayName();
   closing_empty_space_ = source.get();
   closing_id_ = std::move(id);
   source->GetWindow()->Close();
@@ -741,10 +856,15 @@ void WorkspaceController::OnBrowserClosed(BrowserWindowInterface* browser) {
     closing_empty_space_ = nullptr;
     auto catalog =
         g_browser_process->local_state()->GetDict(kSpacesPref).Clone();
-    catalog.Remove(closing_id_);
+    const bool removed = catalog.Remove(closing_id_);
     closing_id_.clear();
     g_browser_process->local_state()->SetDict(kSpacesPref, std::move(catalog));
+    const auto name = std::exchange(closing_name_, {});
     changed_.Notify();
+    if (!shutting_down_)
+      deletion_notices_.Notify(
+          removed ? "Deleted “" + name + "”"
+                  : "Couldn’t remove this Space from the list.");
   }
   if (presented_ == browser)
     presented_ = nullptr;

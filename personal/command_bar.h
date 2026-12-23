@@ -14,6 +14,9 @@
 #include "ui/views/controls/textfield/textfield_controller.h"
 
 class BrowserWindowInterface;
+namespace content {
+class WebContents;
+}  // namespace content
 
 namespace views {
 class BubbleDialogDelegate;
@@ -50,14 +53,17 @@ class CommandTabButton;
 
 class CommandBar final : public views::View, public views::TextfieldController {
  public:
+  enum class Mode { kNewTab, kEditAddress };
   using ActionCallback = base::RepeatingCallback<void(CommandBarAction)>;
 
   static base::WeakPtr<CommandBar> Show(
       BrowserWindowInterface* browser,
       ActionCallback action,
-      std::vector<std::string> recent_tab_ids = {});
+      std::vector<std::string> recent_tab_ids = {},
+      Mode mode = Mode::kNewTab);
   ~CommandBar() override;
 
+  Mode mode() const { return mode_; }
   void FocusQuery();
   void SetQueryForTesting(std::u16string query);
   void SelectNextForTesting();
@@ -66,7 +72,10 @@ class CommandBar final : public views::View, public views::TextfieldController {
  private:
   CommandBar(BrowserWindowInterface* browser,
              ActionCallback action,
-             std::vector<std::string> recent_tab_ids);
+             std::vector<std::string> recent_tab_ids,
+             Mode mode,
+             int width);
+  void ResizeAddressField();
   void Submit();
   void SubmitQuery();
   void RunAction(CommandBarAction action);
@@ -81,6 +90,8 @@ class CommandBar final : public views::View, public views::TextfieldController {
                        const std::u16string& new_contents) override;
 
   const raw_ptr<BrowserWindowInterface> browser_;
+  const Mode mode_;
+  base::WeakPtr<content::WebContents> address_target_;
   ActionCallback action_;
   raw_ptr<views::BubbleDialogDelegate> bubble_ = nullptr;
   raw_ptr<views::Textfield> query_ = nullptr;

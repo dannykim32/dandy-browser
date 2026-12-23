@@ -3,6 +3,8 @@
 #include "personal/workspace.h"
 
 #include <algorithm>
+#include <atomic>
+#include "content/public/test/url_loader_interceptor.h"
 
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
@@ -109,18 +111,21 @@
 namespace personal {
 namespace {
 BrowserWindowInterface* VisibleSpace() {
+  // Wait for the handoff to settle. The old window deliberately remains
+  // ordered behind the new one until the compositor has produced a frame.
+  size_t visible = 0;
   BrowserWindowInterface* result = nullptr;
   GlobalBrowserCollection::GetInstance()->ForEach(
       [&](BrowserWindowInterface* candidate) {
         if (candidate->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
             candidate->GetProfile()->IsRegularProfile() &&
             candidate->GetWindow()->IsVisible()) {
-          EXPECT_EQ(result, nullptr) << "Multiple spaces are visible";
+          ++visible;
           result = candidate;
         }
         return true;
       });
-  return result;
+  return visible == 1 ? result : nullptr;
 }
 class WorkspaceBrowserTest : public InProcessBrowserTest {
  public:
@@ -166,20 +171,23 @@ OrganizationRow* FirstRow(views::View* root) {
 // Check the handoff itself, not just which window remains after it settles.
 class SpaceHandoffObserver : public views::WidgetObserver {
  public:
-  explicit SpaceHandoffObserver(views::Widget* destination)
+  explicit SpaceHandoffObserver(BrowserWindowInterface* destination)
       : destination_(destination) {}
 
   void OnWidgetVisibilityChanged(views::Widget*, bool visible) override {
     if (!visible) {
       ++hides;
-      EXPECT_TRUE(destination_->IsVisible()) << "No Space covers the desktop";
+      EXPECT_FALSE(NativeWindowWaitingForFrame(destination_))
+          << "Destination is transparent";
+      EXPECT_TRUE(destination_->GetWindow()->IsVisible())
+          << "No Space covers the desktop";
     }
   }
 
   int hides = 0;
 
  private:
-  const raw_ptr<views::Widget> destination_;
+  const raw_ptr<BrowserWindowInterface> destination_;
 };
 
 void CheckSpaceHandoff(BrowserWindowInterface* original, bool isolated) {
@@ -194,8 +202,11 @@ void CheckSpaceHandoff(BrowserWindowInterface* original, bool isolated) {
     auto* source =
         BrowserView::GetBrowserViewForBrowser(VisibleSpace())->GetWidget();
     BrowserWindowInterface* target = i % 2 ? second : original;
-    SpaceHandoffObserver observer(
-        BrowserView::GetBrowserViewForBrowser(target)->GetWidget());
+    // Force a new compositor frame even for an already warm destination.
+    auto bounds = source->GetWindowBoundsInScreen();
+    bounds.set_width(850 + i * 25);
+    source->SetBounds(bounds);
+    SpaceHandoffObserver observer(target);
     source->AddObserver(&observer);
     controller.Select(i % 2 ? SpaceIdentity::GetId(second) : first);
     const bool switched =
@@ -203,10 +214,31 @@ void CheckSpaceHandoff(BrowserWindowInterface* original, bool isolated) {
     source->RemoveObserver(&observer);
     ASSERT_TRUE(switched);
     EXPECT_EQ(1, observer.hides);
+    EXPECT_EQ(bounds.width(), target->GetWindow()->GetBounds().width());
   }
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DormantPinsUseOnlyLocalHostIcons) {
+  std::atomic<int> requests = 0;
+  SkBitmap png;
+  png.allocN32Pixels(16, 16);
+  png.eraseColor(SK_ColorRED);
+  const auto bytes = gfx::Image::CreateFrom1xBitmap(png).As1xPNGBytes();
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& req = params->url_request;
+        if (!req.url.DomainIs("example.com"))
+          return false;
+        EXPECT_EQ(GURL("https://saved.example.com/favicon.ico"), req.url);
+        EXPECT_TRUE(req.referrer.is_empty());
+        EXPECT_EQ(network::mojom::CredentialsMode::kOmit, req.credentials_mode);
+        EXPECT_EQ(network::mojom::RedirectMode::kError, req.redirect_mode);
+        ++requests;
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: image/png\n\n",
+            base::as_string_view(base::span(*bytes)), params->client.get());
+        return true;
+      }));
   auto* profile = browser()->GetProfile();
   auto* service = FaviconServiceFactory::GetForProfile(
       profile, ServiceAccessType::EXPLICIT_ACCESS);
@@ -229,13 +261,20 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DormantPinsUseOnlyLocalHostIcons) {
   BrowserWindowCreateParams params(profile, true);
   params.personal_space_id = base::Uuid::GenerateRandomV4().AsLowercaseString();
   OrganizationModel model;
-  for (const std::string host : {"known.example", "unseen.example"}) {
+  for (const std::string host :
+       {"known.example", "unseen.example", "saved.example.com"}) {
     const auto id = base::Uuid::GenerateRandomV4().AsLowercaseString();
     ASSERT_TRUE(model.AdoptTab(id, nullptr));
     ASSERT_TRUE(model.SetSaved(id, true, nullptr));
     ASSERT_TRUE(
         model.SetSavedPage(id, "https://" + host + "/unopened", host, nullptr));
   }
+  const auto second_id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  ASSERT_TRUE(model.AdoptTab(second_id, nullptr));
+  ASSERT_TRUE(model.SetSaved(second_id, true, nullptr));
+  ASSERT_TRUE(model.SetSavedPage(
+      second_id, "https://saved.example.com/private?a=secret#details",
+      "Another", nullptr));
   ASSERT_TRUE(
       WriteOrganization(profile->GetPrefs(), params.personal_space_id, model));
   auto* extra = CreateBrowserWindow(std::move(params));
@@ -267,6 +306,103 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DormantPinsUseOnlyLocalHostIcons) {
   EXPECT_TRUE(
       pin(u"unseen.example")->GetImage(views::Button::STATE_NORMAL).isNull());
   EXPECT_EQ(1, extra->GetTabStripModel()->count());
+  ASSERT_TRUE(pin(u"Another"));
+  EXPECT_EQ(0, requests.load());
+  auto& controller = WorkspaceController::Get();
+  controller.SetFetchSiteIcons(extra, true);
+  EXPECT_TRUE(controller.SpaceForBrowser(extra).fetch_site_icons);
+  EXPECT_FALSE(controller.SpaceForBrowser(browser()).fetch_site_icons);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* first = pin(u"saved.example.com");
+    auto* other = pin(u"Another");
+    return first && other &&
+           !first->GetImage(views::Button::STATE_NORMAL).isNull() &&
+           !other->GetImage(views::Button::STATE_NORMAL).isNull();
+  }));
+  EXPECT_EQ(1, requests.load());
+  EXPECT_EQ(1, extra->GetTabStripModel()->count());
+  EXPECT_TRUE(
+      pin(u"unseen.example")->GetImage(views::Button::STATE_NORMAL).isNull());
+  controller.SetFetchSiteIcons(extra, false);
+  EXPECT_FALSE(controller.SpaceForBrowser(extra).fetch_site_icons);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SpaceDeletionWithDockOverflow) {
+  auto& controller = WorkspaceController::Get();
+  for (int i = 0; i < 6; ++i) {
+    auto* old = VisibleSpace();
+    controller.Create(old, "Space", false);
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      auto* next = VisibleSpace();
+      return next && next != old &&
+             !next->GetTabStripModel()->GetActiveWebContents()->IsLoading();
+    }));
+  }
+  auto* current = VisibleSpace();
+  auto* view = BrowserView::GetBrowserViewForBrowser(current);
+  base::RunLoop().RunUntilIdle();
+  view->DeprecatedLayoutImmediately();
+  auto* dock = NamedView(view, u"Spaces");
+  ASSERT_TRUE(dock);
+  EXPECT_TRUE(NamedView(dock, u"All 7 Spaces"));
+  EXPECT_TRUE(NamedView(dock, u"Space · 6"));
+  auto id = SpaceIdentity::GetId(current);
+  ASSERT_EQ("", controller.DeleteEmptySpace(current, id));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return controller.Spaces().size() == 6 && VisibleSpace() == browser();
+  }));
+  base::RunLoop().RunUntilIdle();
+  auto* destination = BrowserView::GetBrowserViewForBrowser(browser());
+  EXPECT_TRUE(NamedView(destination, u"All 6 Spaces"));
+  EXPECT_TRUE(NamedView(destination, u"Deleted “Space · 6”"));
+  for (const auto& space : controller.Spaces())
+    EXPECT_NE(space.id, id);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
+                       RapidSpaceSwitchKeepsFinalSelection) {
+  auto& controller = WorkspaceController::Get();
+  const auto first = SpaceIdentity::GetId(browser());
+  controller.Create(browser(), "Writing", false);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return VisibleSpace() && VisibleSpace() != browser(); }));
+  auto* second = VisibleSpace();
+  const auto id = SpaceIdentity::GetId(second);
+  for (int i = 0; i < 3; ++i) {
+    controller.Select(first);
+    controller.Select(id);
+  }
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return VisibleSpace() == second && controller.presented_browser() == second;
+  }));
+  controller.Select(first);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return VisibleSpace() == browser() &&
+           controller.presented_browser() == browser();
+  }));
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, ExplicitDeletionActions) {
+  auto editor = std::make_unique<SidebarEditor>(
+      base::BindRepeating(
+          [](SidebarEditor::Purpose, std::u16string, bool) { return true; }),
+      base::DoNothing());
+  editor->SetPalette(Palette(browser(), false));
+  editor->Confirm(SidebarEditor::Purpose::kDeleteFolder, u"Delete folder?",
+                  u"Details");
+  EXPECT_TRUE(NamedView(editor.get(), u"Delete folder"));
+  editor->Confirm(SidebarEditor::Purpose::kDeleteSpace, u"Delete Space?",
+                  u"Details");
+  EXPECT_TRUE(NamedView(editor.get(), u"Delete Space"));
+  EXPECT_TRUE(NamedView(editor.get(), u"Cancel"));
+  editor->Confirm(SidebarEditor::Purpose::kDeleteSpace,
+                  u"Can’t delete this Space", u"Remove your folders first.",
+                  true);
+  EXPECT_FALSE(NamedView(editor.get(), u"Delete Space"));
+  EXPECT_TRUE(NamedView(editor.get(), u"OK"));
+  editor->Open(SidebarEditor::Purpose::kRenameSpace, u"Writing");
+  EXPECT_TRUE(NamedView(editor.get(), u"Save name"));
+  EXPECT_TRUE(NamedView(editor.get(), u"Cancel"));
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DeleteOnlyConfirmedEmptySpace) {
@@ -290,6 +426,17 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, DeleteOnlyConfirmedEmptySpace) {
   auto* prefs = second->GetProfile()->GetPrefs();
   ASSERT_TRUE(WriteOrganization(prefs, id, saved));
   EXPECT_FALSE(controller.DeleteEmptySpace(second, id).empty());
+  ASSERT_TRUE(WriteOrganization(prefs, id, OrganizationModel()));
+  // A saved edit racing the posted close must keep the Space and explain why.
+  std::string notice;
+  auto watch = controller.ObserveSpaceDeletion(base::BindRepeating(
+      [](std::string* result, const std::string& text) { *result = text; },
+      &notice));
+  ASSERT_EQ("", controller.DeleteEmptySpace(second, id));
+  ASSERT_TRUE(WriteOrganization(prefs, id, saved));
+  ASSERT_TRUE(base::test::RunUntil([&] { return !notice.empty(); }));
+  EXPECT_TRUE(notice.contains("Space kept"));
+  EXPECT_EQ(2u, controller.Spaces().size());
   ASSERT_TRUE(WriteOrganization(prefs, id, OrganizationModel()));
   ASSERT_EQ("", controller.DeleteEmptySpace(second, id));
   ASSERT_TRUE(base::test::RunUntil([&] {
@@ -2154,7 +2301,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
 }
 
 // The canonical address field must remain drawn, focusable and adjacent to
-// page content, including when Cmd-L recovers the collapsed shell.
+// page content, including when a native focus request reveals the collapsed shell.
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NativeShellControlPlacement) {
   ASSERT_TRUE(UseShell(browser()));
   auto* view = BrowserView::GetBrowserViewForBrowser(browser());
@@ -2170,7 +2317,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NativeShellControlPlacement) {
   SetShellCollapsed(view, true);
   view->DeprecatedLayoutImmediately();
   EXPECT_LT(view->multi_contents_view()->GetBoundsInScreen().x(), page.x());
-  chrome::ExecuteCommand(browser(), IDC_FOCUS_LOCATION);
+  chrome::FocusLocationBar(browser());
   ASSERT_TRUE(base::test::RunUntil([&] {
     return !view->GetProperty(kShellCollapsedKey) && location->IsDrawn();
   }));
