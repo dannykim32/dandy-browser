@@ -1,0 +1,94 @@
+diff --git a/chrome/browser/ui/tabs/tab_data.cc b/chrome/browser/ui/tabs/tab_data.cc
+--- a/chrome/browser/ui/tabs/tab_data.cc
++++ b/chrome/browser/ui/tabs/tab_data.cc
+@@ -103,39 +103,41 @@
+          tab_resource_usage == other.tab_resource_usage;
+ }
+ 
+-TabDataObserver::TabDataObserver(TabInterface* tab_interface)
+-    : tab_interface_(tab_interface) {
+-  CHECK(tab_interface_);
++TabDataObserver::TabDataObserver(TabInterface* tab_interface) {
++  CHECK(tab_interface);
+   TabUIHelper* const tab_ui_helper = TabUIHelper::From(tab_interface);
++  // The tab owns this helper's callbacks. An outgoing view can retain the
++  // observer and its cached presentation after the detached tab is destroyed.
+   tab_ui_change_subscription_ =
+       tab_ui_helper->AddTabUIChangeCallback(base::BindRepeating(
+-          &TabDataObserver::OnTabUIChange, base::Unretained(this)));
++          &TabDataObserver::OnTabUIChange, base::Unretained(this),
++          base::Unretained(tab_interface)));
+   tabs::TabAlertController* const tab_alert_controller =
+       tabs::TabAlertController::From(tab_interface);
+   alert_change_subscription_ =
+       tab_alert_controller->AddAlertToShowChangedCallback(base::BindRepeating(
+           &TabDataObserver::OnAlertsChanged, base::Unretained(this)));
+   pinned_state_change_subscription_ =
+-      tab_interface_->RegisterPinnedStateChanged(base::BindRepeating(
++      tab_interface->RegisterPinnedStateChanged(base::BindRepeating(
+           &TabDataObserver::OnPinnedStateChanged, base::Unretained(this)));
+   blocked_state_change_subscription_ =
+-      tab_interface_->RegisterBlockedStateChanged(base::BindRepeating(
++      tab_interface->RegisterBlockedStateChanged(base::BindRepeating(
+           &TabDataObserver::OnBlockedStateChanged, base::Unretained(this)));
+   tab_discarded_subscription_ =
+-      tab_interface_->RegisterWillDiscardContents(base::BindRepeating(
++      tab_interface->RegisterWillDiscardContents(base::BindRepeating(
+           &TabDataObserver::OnTabDiscarded, base::Unretained(this)));
+   tab_detached_subscription_ =
+-      tab_interface_->RegisterWillDetach(base::BindRepeating(
++      tab_interface->RegisterWillDetach(base::BindRepeating(
+           &TabDataObserver::OnTabDetached, base::Unretained(this)));
+   TabResourceUsageTabHelper* const tab_resource_usage_tab_helper =
+-      TabResourceUsageTabHelper::From(tab_interface_);
++      TabResourceUsageTabHelper::From(tab_interface);
+   tab_resource_usage_subscription_ =
+       tab_resource_usage_tab_helper->AddResourceUsageChangeCallback(
+           base::BindRepeating(&TabDataObserver::OnResourceUsageChanged,
+                               base::Unretained(this)));
+ 
+   // Initialize the tab data.
+-  OnTabUIChange();
++  OnTabUIChange(tab_interface);
+ }
+ 
+ TabDataObserver::~TabDataObserver() = default;
+@@ -149,8 +151,8 @@
+   tab_data_changed_callback_list_.Notify(change_type, tab_data_);
+ }
+ 
+-void TabDataObserver::OnTabUIChange() {
+-  TabData updated_tab_data = TabData::FromTabInterface(tab_interface_);
++void TabDataObserver::OnTabUIChange(TabInterface* tab_interface) {
++  TabData updated_tab_data = TabData::FromTabInterface(tab_interface);
+   if (tab_data_ != updated_tab_data) {
+     const TabChangeType change_type =
+         tab_data_.needs_attention != updated_tab_data.needs_attention
+@@ -209,7 +211,6 @@
+     blocked_state_change_subscription_ = base::CallbackListSubscription();
+     tab_detached_subscription_ = base::CallbackListSubscription();
+     tab_resource_usage_subscription_ = base::CallbackListSubscription();
+-    tab_interface_ = nullptr;
+   }
+ }
+ 
+diff --git a/chrome/browser/ui/tabs/tab_data.h b/chrome/browser/ui/tabs/tab_data.h
+--- a/chrome/browser/ui/tabs/tab_data.h
++++ b/chrome/browser/ui/tabs/tab_data.h
+@@ -89,7 +89,7 @@
+ 
+  private:
+   void NotifyTabDataChanged(TabChangeType change_type);
+-  void OnTabUIChange();
++  void OnTabUIChange(TabInterface* tab_interface);
+   void OnAlertsChanged(std::optional<TabAlert> alert_to_show);
+   void OnPinnedStateChanged(tabs::TabInterface* tab_interface,
+                             bool new_pinned_state);
+@@ -104,7 +104,6 @@
+ 
+   TabData tab_data_;
+ 
+-  raw_ptr<tabs::TabInterface> tab_interface_;
+   base::CallbackListSubscription tab_ui_change_subscription_;
+   base::CallbackListSubscription alert_change_subscription_;
+   base::CallbackListSubscription pinned_state_change_subscription_;

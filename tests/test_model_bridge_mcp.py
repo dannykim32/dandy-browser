@@ -1,0 +1,670 @@
+"""Exercise the real stdio adapter and private Unix framing with fictional data."""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+from scripts import model_bridge_mcp as bridge
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def request(ident, method, params=None):
+    return {"jsonrpc": "2.0", "id": ident, "method": method, "params": params or {}}
+
+
+def setup_messages():
+    return [request(1, "initialize", {"protocolVersion": "2025-11-25", "clientInfo": {"name": "Fictional MCP client", "version": "1"}, "capabilities": {}}),
+            {"jsonrpc": "2.0", "method": "notifications/initialized"}]
+
+
+class FixtureSocket:
+    """Only an adapter fixture; browser consent/query coverage is native."""
+    def __init__(self, handler):
+        self.directory = tempfile.TemporaryDirectory(prefix="pc-model-", dir="/private/tmp" if sys.platform == "darwin" else None)
+        os.chmod(self.directory.name, 0o700)
+        self.path = Path(self.directory.name) / "bridge.sock"
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            self.server.bind(str(self.path))
+            os.chmod(self.path, 0o600)
+            self.server.listen(1)
+        except OSError:
+            self.server.close()
+            self.directory.cleanup()
+            raise
+        self.server.settimeout(0.2)
+        self.handler = handler
+        self.messages = []
+        self.errors = []
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def run(self):
+        try:
+            while not self.stopping.is_set():
+                try:
+                    connection, _ = self.server.accept()
+                    break
+                except socket.timeout:
+                    continue
+            else:
+                return
+            with connection:
+                connection.settimeout(5)
+                with connection.makefile("rb") as reader:
+                    for line in reader:
+                        message = json.loads(line)
+                        self.messages.append(message)
+                        reply = self.handler(message)
+                        if reply == b"":
+                            return
+                        connection.sendall(reply if isinstance(reply, bytes) else json.dumps(reply).encode() + b"\n")
+        except OSError as error:
+            if not self.stopping.is_set():
+                self.errors.append(str(error))
+        except Exception as error:
+            self.errors.append(repr(error))
+
+    def close(self):
+        self.stopping.set()
+        self.server.close()
+        self.thread.join(6)
+        if self.thread.is_alive():
+            raise AssertionError("Fixture connection did not close")
+        self.directory.cleanup()
+
+
+class ModelBridgeAdapterTest(unittest.TestCase):
+    def run_adapter(self, endpoint, messages):
+        process = subprocess.run([sys.executable, str(ROOT / "scripts/model_bridge_mcp.py"), "--endpoint", str(endpoint)],
+                                 input=b"".join(json.dumps(m).encode() + b"\n" for m in messages), capture_output=True, timeout=10)
+        self.assertEqual(process.returncode, 0, process.stderr.decode())
+        self.assertEqual(process.stderr, b"")
+        return [json.loads(line) for line in process.stdout.splitlines()]
+
+    def fixture(self, handler):
+        fixture = FixtureSocket(handler)
+        self.addCleanup(fixture.close)
+        return fixture
+
+    def install_fixture(self, host="codex"):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        pair_dir = root / "Profile" / host
+        pair_dir.mkdir(mode=0o700, parents=True)
+        client_dir = root / "Connectors" / host
+        missing = subprocess.CompletedProcess([], 1, "", "No MCP server named personal_chromium")
+        added = subprocess.CompletedProcess([], 0, "", "")
+        with mock.patch.object(bridge.subprocess, "run", side_effect=[missing, missing, added]) as cli:
+            bridge.install_host(host, pair_dir, client_dir.parent, executable="/fixture/host")
+        add = cli.call_args_list[-1].args[0]
+        self.assertIn("dandy", add)
+        self.assertEqual(add[add.index("--") + 1:], [sys.executable, str(client_dir / "browser_mcp.py"), "--installed", host])
+        return client_dir, pair_dir
+
+    def publish(self, pair_dir, endpoint, lifetime=600):
+        record = {"expires": time.time() + lifetime, "endpoint": str(endpoint), "token": "fixture-approval"}
+        bridge.atomic_write(pair_dir / "connection.json", json.dumps(record).encode())
+
+    def workflow(self, handler, fixture=None):
+        client, pair = fixture or self.install_fixture()
+        def respond(message):
+            if message["method"] == "hello":
+                return {"ok": True, "data": {"protocol": 1}}
+            if message["method"] == "open_page":
+                return {"ok": True, "data": {"origin": "https://example.org", "status": "ready"}}
+            return handler(message)
+        host = self.fixture(respond)
+        self.publish(pair, host.path)
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        self.addCleanup(connection.close)
+        adapter = bridge.Adapter(connection, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+
+        def call(method, **args):
+            reply = adapter.handle(request(2, "tools/call", {"name": method, "arguments": args}))
+            self.assertIn("result", reply)
+            result = reply["result"]
+            if result["isError"]:
+                raise bridge.BridgeError(result["content"][0]["text"])
+            return result["structuredContent"]["result"]
+        return host, call
+
+    def test_checklist_distinguishes_unopened_and_missing_evidence(self):
+        def handler(m):
+            if m["method"] == "activate_control":
+                return {"ok": True, "data": {"status": "dispatched"}}
+            return {"ok": True, "data": {"origin": "https://example.org",
+                    "items": [] if m["params"]["query"] == "empty" else [{"text": "found"}]}}
+        host, call = self.workflow(handler)
+        page = {"url": "https://example.org", "preview": False}
+        opened = call("open_page", **page, plan=["docs", "form", "wait"], task="docs")
+        self.assertEqual(opened["progress"], {"unopened": ["form", "wait"], "needs_read": ["docs"]})
+        self.assertEqual(host.messages[-1]["params"], {"url": page["url"]})
+        self.assertEqual(call("read_section", query="empty")["progress"], opened["progress"])
+        self.assertEqual(call("read_section", query="found")["progress"]["needs_read"], [])
+        call("open_page", **page, task="form")
+        call("read_section", query="before")
+        clicked = call("activate_control", ref="x" * 36)
+        self.assertEqual(clicked["progress"], {"unopened": ["wait"], "needs_read": ["form"]})
+        self.assertEqual(call("read_section", query="after")["progress"]["unopened"], ["wait"])
+        with self.assertRaises(bridge.BridgeError):
+            call("open_page", **page, task="unknown")
+        self.assertEqual(host.messages[-1]["method"], "read_section")
+
+    def test_disconnect_drops_plan_and_does_not_retry_wait_on_new_peer(self):
+        fixture = self.install_fixture()
+        host, call = self.workflow(lambda _: b"", fixture)
+        page = {"url": "https://example.org", "preview": False}
+        call("open_page", **page, task="one", plan=["one", "two"])
+        with self.assertRaises(bridge.BridgeError):
+            call("read_section", query="ready", wait_ms=1000)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "read_section"])
+        replacement = self.fixture(host.handler)
+        self.publish(fixture[1], replacement.path)
+        with self.assertRaises(bridge.BridgeError):
+            call("open_page", **page, task="two")
+        self.assertNotIn("progress", call("open_page", **page))
+
+    def test_wait_stops_on_stale_refs_and_denials(self):
+        for error in ("Stale reference. Inspect the page again.", "Page access expired."):
+            host, call = self.workflow(lambda _: {"ok": False, "error": error})
+            call("open_page", url="https://example.org", preview=False)
+            with self.assertRaises(bridge.BridgeError):
+                call("read_section", query="ready", wait_ms=1000)
+            self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "read_section"])
+
+    def test_dispatch_once_then_wait_for_fresh_text(self):
+        replies = iter([{"ok": True, "data": {"status": "dispatched"}},
+                        {"ok": False, "error": "Assistant tab is navigating."},
+                        {"ok": True, "data": {"origin": "https://example.org", "items": []}},
+                        {"ok": True, "data": {"origin": "https://example.org", "items": [{"text": "Done"}]}}])
+        host, call = self.workflow(lambda _: next(replies))
+        call("open_page", url="https://example.org", preview=False)
+        data = call("activate_control", ref="x" * 36, read_after="Done", wait_ms=2000)
+        self.assertEqual(data["observation"]["items"], [{"text": "Done"}])
+        self.assertEqual([m["method"] for m in host.messages[2:]], ["activate_control"] + ["read_section"] * 3)
+        self.assertEqual(host.messages[2]["params"], {"ref": "x" * 36})
+        self.assertTrue(all(m["params"] == {"query": "Done"} for m in host.messages[3:]))
+
+    def test_followup_does_not_replay_or_cross_origin(self):
+        for reply in (b"", {"ok": False, "error": "Revoked"},
+                      {"ok": True, "data": {"origin": "https://other.example", "items": [{"text": "private"}]}}):
+            def handler(m):
+                return {"ok": True, "data": {"status": "dispatched"}} if m["method"] == "fill_field" else reply
+            host, call = self.workflow(handler)
+            call("open_page", url="https://example.org", preview=False)
+            data = call("fill_field", ref="x" * 36, text="example", read_after="Done")
+            self.assertEqual(data, {"status": "dispatched", "observation": "unavailable"})
+            self.assertEqual(len(host.messages), 4)
+
+    def test_open_with_find_replaces_preview_and_retains_pagination(self):
+        hit = {"origin": "https://example.org", "items": [{"ref": "r"}],
+               "next_offset": 41, "scan_limited": False}
+        host, call = self.workflow(lambda m: {"ok": True, "data": hit})
+        data = call("open_page", url=hit["origin"], find="Search")
+        self.assertEqual(data["controls"], hit["items"])
+        self.assertEqual(data["next_offset"], 41)
+        self.assertNotIn("excerpt", data)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "find_controls"])
+        self.assertEqual(host.messages[-1]["params"], {"query": "Search"})
+        hit["origin"] = "https://other.example.org"
+        data = call("open_page", url="https://example.org", find="Search")
+        self.assertEqual(data["preview"], "unavailable")
+        self.assertNotIn("controls", data)
+
+    def test_open_find_retries_empty_results_on_same_peer_without_reopening(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        hit = {**empty, "items": [{"ref": "fresh"}], "next_offset": 31}
+        replies = iter([empty, empty, hit])
+        host, call = self.workflow(lambda _: {"ok": True, "data": next(replies)})
+        with mock.patch.object(bridge.time, "sleep") as pause:
+            result = call("open_page", url=origin, find="Directory")
+        self.assertEqual(result, {"origin": origin, "status": "ready", "controls": hit["items"],
+                                  "scan_limited": False, "next_offset": 31})
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page"] + ["find_controls"] * 3)
+        self.assertTrue(all(m["params"] == {"query": "Directory"} for m in host.messages[2:]))
+        self.assertEqual(pause.call_count, 2)
+
+    def test_open_find_discards_changing_document_and_revalidates_origin(self):
+        origin = "https://example.org"
+        changed = {"ok": False, "error": "Page changed during inspection."}
+        for site in (origin, "https://other.example"):
+            hit = {"origin": site, "items": [{"ref": "new"}], "scan_limited": False}
+            replies = iter([changed, {"ok": True, "data": hit}])
+            host, call = self.workflow(lambda _: next(replies))
+            with mock.patch.object(bridge.time, "sleep") as pause:
+                result = call("open_page", url=origin, find="Product")
+            pause.assert_called_once()
+            self.assertEqual([m["method"] for m in host.messages],
+                             ["hello", "open_page", "find_controls", "find_controls"])
+            if site == origin:
+                self.assertEqual(result["controls"], hit["items"])
+            else:
+                self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
+
+    def test_open_find_never_returns_an_earlier_empty_result_after_navigation(self):
+        origin = "https://example.org"
+        replies = iter([{"ok": True, "data": {"origin": origin, "items": [], "scan_limited": False}},
+                        *[{"ok": False, "error": "Page changed during inspection."}] * 3])
+        host, call = self.workflow(lambda _: next(replies))
+        with mock.patch.object(bridge.time, "sleep"):
+            result = call("open_page", url=origin, find="Menu")
+        self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
+        self.assertEqual(len(host.messages), 6)
+
+    def test_open_find_budget_and_immediate_results(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        for data, waits in [(empty, 3), ({**empty, "items": [{"ref": "ready"}]}, 0),
+                            ({**empty, "scan_limited": True}, 0), ({**empty, "next_offset": 42}, 0)]:
+            host, call = self.workflow(lambda _: {"ok": True, "data": data})
+            with mock.patch.object(bridge.time, "sleep") as pause:
+                result = call("open_page", url=origin, find="Menu")
+            self.assertEqual(result["controls"], data["items"])
+            self.assertEqual(pause.call_count, waits)
+            self.assertLessEqual(sum(c.args[0] for c in pause.call_args_list), 0.86)
+            self.assertEqual(len(host.messages), 3 + waits)
+
+    def test_ordinary_preview_and_explicit_search_do_not_poll(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "excerpt": [], "items": [], "scan_limited": False}
+        host, call = self.workflow(lambda _: {"ok": True, "data": empty})
+        with mock.patch.object(bridge.time, "sleep") as pause:
+            self.assertEqual(call("open_page", url=origin)["controls"], [])
+            self.assertEqual(call("find_controls", query="Missing")["items"], [])
+        pause.assert_not_called()
+        self.assertEqual([m["method"] for m in host.messages],
+                         ["hello", "open_page", "page_preview", "find_controls"])
+
+    def test_open_find_stops_at_pairing_change_or_denial(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        for failure in (b"", {"ok": False, "error": "Revoked"},
+                        {"ok": True, "data": {**empty, "origin": "https://elsewhere.invalid"}},
+                        {"ok": True, "data": {"items": []}}):
+            replies = iter([{"ok": True, "data": empty}, failure])
+            host, call = self.workflow(lambda _: next(replies))
+            with mock.patch.object(bridge.time, "sleep"):
+                result = call("open_page", url=origin, find="Menu")
+            self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
+            self.assertEqual(len(host.messages), 4)
+        client, pair = self.install_fixture()
+        host, call = self.workflow(lambda _: {"ok": True, "data": empty}, (client, pair))
+        def rebind(_):
+            bridge.atomic_write(client / "binding", str(pair.parent / "other").encode())
+        with mock.patch.object(bridge.time, "sleep", side_effect=rebind):
+            self.assertEqual(call("open_page", url=origin, find="Menu")["preview"], "unavailable")
+        self.assertEqual(len(host.messages), 3)
+
+    def test_workflow_rejects_unsafe_arguments(self):
+        for method, args in [
+                ("read_section", {"ref": "x" * 36, "wait_ms": 100}),
+                ("read_section", {"query": "ok", "wait_ms": True}),
+                ("read_section", {"query": "ok", "wait_ms": 8001}),
+                ("activate_control", {"ref": "x" * 36, "wait_ms": 10}),
+                ("activate_control", {"ref": "x" * 36, "read_after": " "}),
+                ("open_page", {"url": "https://x", "find": " "}),
+                ("open_page", {"url": "https://x", "find": "a", "preview": False}),
+                ("open_page", {"url": "https://x", "plan": ["a", {}], "task": "a"}),
+                ("open_page", {"url": "https://x", "plan": ["a", "a"], "task": "a"}),
+                ("open_page", {"url": "https://x", "plan": ["a", "b"]})]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                bridge.validate_arguments(method, args)
+
+    def test_open_preview_stays_on_one_connection_and_can_be_disabled(self):
+        client, pair = self.install_fixture()
+        ready = {"origin": "https://example.org", "status": "ready"}
+        preview = {"origin": ready["origin"], "items": [{"ref": "example"}],
+                   "excerpt": ["Today"], "scan_limited": False}
+        def reply(message):
+            return {"ok": True, "data": preview if message["method"] == "page_preview" else ready}
+        host = self.fixture(reply)
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        self.addCleanup(connection.close)
+        self.publish(pair, host.path)
+        self.assertEqual(connection.call("open_page", {"url": ready["origin"]})["controls"], preview["items"])
+        self.assertEqual(connection.call("open_page", {"url": ready["origin"], "preview": False}), ready)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "page_preview", "open_page"])
+        self.assertEqual(host.messages[-1]["params"], {"url": ready["origin"]})
+        with self.assertRaises(ValueError):
+            bridge.validate_arguments("open_page", {"url": ready["origin"], "preview": "false"})
+
+    def test_preview_failure_never_replays_navigation_or_returns_another_origin(self):
+        ready = {"origin": "https://example.org", "status": "ready"}
+        for result in (bridge.Disconnected("lost"), {"origin": "https://elsewhere.invalid"},
+                       None, {"origin": ready["origin"]}, {"origin": ready["origin"],
+                       "excerpt": [], "items": "invalid", "scan_limited": False}):
+            client, pair = self.install_fixture()
+            connection = bridge.BrowserConnection(None, "codex", client / "binding")
+            connection.paired_directory = pair
+            with mock.patch.object(connection, "connect"), mock.patch.object(
+                    connection, "_request", side_effect=[ready, result]) as calls:
+                self.assertEqual(connection.call("open_page", {"url": ready["origin"]}),
+                                 {**ready, "preview": "unavailable"})
+                self.assertEqual(calls.call_count, 2)
+
+    def test_rebinding_after_open_skips_preview(self):
+        client, pair = self.install_fixture()
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        connection.paired_directory = pair
+        ready = {"origin": "https://example.org", "status": "ready"}
+        with mock.patch.object(connection, "connect"), mock.patch.object(
+                connection, "_request", return_value=ready) as request, mock.patch.object(
+                bridge, "private_read", return_value=str(pair.parent / "other")):
+            self.assertEqual(connection.call("open_page", {"url": ready["origin"]}),
+                             {**ready, "preview": "unavailable"})
+            request.assert_called_once_with("open_page", {"url": ready["origin"]})
+
+    def test_installed_host_stdio_and_expiry(self):
+        def reply(message):
+            if message["method"] == "hello":
+                return {"ok": message["params"]["pairing_token"] == "fixture-approval", "data": {}}
+            return {"ok": True, "data": {"region": "Depot schedule", "time": "4:30 PM"}}
+
+        for host in ("codex", "claude"):
+            with self.subTest(host=host):
+                client, pair = self.install_fixture(host)
+                for path in (client, pair, client / "binding", client / "browser_mcp.py"):
+                    self.assertFalse(path.stat().st_mode & 0o077)
+                endpoint = self.fixture(reply)
+                self.publish(pair, endpoint.path)
+                messages = setup_messages() + [request(2, "tools/list"), request(3, "tools/call", {
+                    "name": "read_section", "arguments": {"query": "Standard"}})]
+                result = subprocess.run([sys.executable, str(client / "browser_mcp.py"), "--installed", host],
+                                        input="".join(json.dumps(m) + "\n" for m in messages),
+                                        text=True, capture_output=True, check=True, timeout=10)
+                _, discovery, read = [json.loads(line)["result"] for line in result.stdout.splitlines()]
+                self.assertEqual({d["name"] for d in discovery["tools"]}, set(bridge.PAGE_METHODS) | set(bridge.TASK_METHODS))
+                self.assertEqual(read["structuredContent"]["result"]["time"], "4:30 PM")
+                self.assertEqual(endpoint.messages[0]["params"]["client_name"], host)
+                connection = bridge.BrowserConnection(None, host, client / "binding")
+                self.addCleanup(connection.close)
+                self.publish(pair, endpoint.path, lifetime=-1)
+                with self.assertRaisesRegex(bridge.BridgeError, "expired"):
+                    connection.call("read_section", {"query": "Standard"})
+
+    def test_installed_client_picks_up_replacement_socket(self):
+        client, pair = self.install_fixture()
+        first = self.fixture(lambda m: {"ok": True, "data": "first"})
+        second = self.fixture(lambda m: {"ok": True, "data": "second"})
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        self.addCleanup(connection.close)
+        self.publish(pair, first.path)
+        self.assertEqual(connection.call("read_section", {"query": "Standard"}), "first")
+        connection.socket.shutdown(socket.SHUT_RDWR)
+        self.publish(pair, second.path)
+        self.assertEqual(connection.call("read_section", {"query": "Standard"}), "second")
+        self.assertEqual([m["method"] for m in second.messages], ["hello", "read_section"])
+
+    def test_repairing_to_another_profile_updates_an_open_chat(self):
+        client, first_profile = self.install_fixture()
+        binding = client / "binding"
+        old = self.fixture(lambda _: {"ok": True, "data": "old space"})
+        new = self.fixture(lambda _: {"ok": True, "data": "new space"})
+        other = first_profile.parent / "Other profile"
+        other.mkdir(mode=0o700)
+        self.publish(first_profile, old.path)
+        self.publish(other, new.path)
+        connection = bridge.BrowserConnection(None, "codex", binding)
+        self.addCleanup(connection.close)
+        self.assertEqual(connection.call("read_section", {"query": "Standard"}), "old space")
+        bridge.atomic_write(binding, os.fsencode(other))
+        self.assertEqual(connection.call("read_section", {"query": "Standard"}), "new space")
+        self.assertEqual([m["method"] for m in old.messages], ["hello", "read_section"])
+
+    def test_uncertain_activation_is_never_replayed(self):
+        connection = bridge.BrowserConnection(None, "codex", Path("/unused/binding"))
+        with mock.patch.object(connection, "connect"), mock.patch.object(
+                connection, "_request", side_effect=bridge.Disconnected("closed")) as send:
+            with self.assertRaises(bridge.Disconnected):
+                connection.call("activate_control", {"ref": "a" * 36})
+            send.assert_called_once()
+
+    def test_registration_preserves_other_configuration_on_error(self):
+        client, pair = self.install_fixture()
+        existing = subprocess.CompletedProcess([], 0, '{"transport": {"type": "stdio", "args":["a different adapter"]}}', "")
+        unreadable = subprocess.CompletedProcess([], 1, "", "Invalid config")
+        for result in (existing, unreadable):
+            with mock.patch.object(bridge.subprocess, "run", return_value=result) as run:
+                with self.assertRaises(bridge.BridgeError):
+                    bridge.install_host("codex", pair.parent / "other", client.parent, executable="/fixture/host")
+                run.assert_called_once()
+                self.assertEqual((client / "binding").read_text(), str(pair))
+
+    def test_finder_can_launch_a_host_and_its_sibling_dependency(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        bins = home / ".local/bin"
+        bins.mkdir(parents=True)
+        host = bins / "claude"
+        host.write_text(
+            "#!/bin/sh\n"
+            "case \"$2\" in\n"
+            "  get) echo 'No MCP server named personal_chromium' >&2; exit 1;;\n"
+            "  add) exec test-host-runtime;;\n"
+            "esac\nexit 2\n"
+        )
+        helper = bins / "test-host-runtime"
+        helper.write_text("#!/bin/sh\nexit 0\n")
+        host.chmod(0o755)
+        helper.chmod(0o755)
+        with mock.patch.dict(os.environ, {"HOME": str(home), "PATH": "/usr/bin:/bin"}):
+            bridge.install_host("claude", home / "profile", home / "connectors")
+        self.assertEqual((home / "connectors/claude/binding").read_text(), str(home / "profile"))
+
+    def test_codex_app_can_be_installed_for_one_mac_user(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        host = home / "Applications/Codex.app/Contents/Resources/codex"
+        host.parent.mkdir(parents=True)
+        host.write_text("#!/bin/sh\nexit 0\n")
+        host.chmod(0o755)
+        missing = subprocess.CompletedProcess([], 1, "", "No MCP server named personal_chromium")
+        added = subprocess.CompletedProcess([], 0, "", "")
+        with mock.patch.object(bridge.shutil, "which", return_value=None), \
+                mock.patch.object(Path, "home", return_value=home), \
+                mock.patch.object(bridge.subprocess, "run", side_effect=[missing, missing, added]) as run:
+            bridge.install_host("codex", home / "profile", home / "connectors")
+        self.assertEqual([call.args[0][0] for call in run.call_args_list], [str(host)] * 3)
+
+    def test_renewal_uses_matching_legacy_registration_without_duplicate(self):
+        for host in ("codex", "claude"):
+            with self.subTest(host=host):
+                client, pair = self.install_fixture(host)
+                spec = [str(client / "browser_mcp.py"), "--installed", host]
+                record = {"transport": {"type": "stdio", "command": sys.executable, "args": spec}}
+                details = (json.dumps(record) if host == "codex" else
+                           f"Type: stdio\nCommand: {sys.executable}\nArgs: {' '.join(spec)}")
+                missing = subprocess.CompletedProcess([], 1, "", "No MCP server named dandy")
+                found = subprocess.CompletedProcess([], 0, details, "")
+                with mock.patch.object(bridge.subprocess, "run", side_effect=[missing, found]) as run:
+                    bridge.install_host(host, pair, client.parent, executable="/fixture/host")
+                self.assertEqual([c.args[0][1:4] for c in run.call_args_list],
+                                 [["mcp", "get", "dandy"], ["mcp", "get", "personal_chromium"]])
+                self.assertEqual((client / "binding").read_text(), str(pair))
+
+    def test_renewal_recognizes_python_alias_for_current_and_legacy_hosts(self):
+        for host in ("codex", "claude"):
+            for legacy in (False, True):
+                with self.subTest(host=host, legacy=legacy):
+                    client, pair = self.install_fixture(host)
+                    alias = client / "python alias"
+                    alias.symlink_to(sys.executable)
+                    args = [str(client / "browser_mcp.py"), "--installed", host]
+                    # A user-customized legacy name must retain its tool restrictions.
+                    record = {"disabled_tools": ["open_page"], "transport": {
+                        "type": "stdio", "command": str(alias), "args": args}}
+                    details = (json.dumps(record) if host == "codex" else
+                               f"Type: stdio\nCommand: {alias}\nArgs: {' '.join(args)}")
+                    results = [subprocess.CompletedProcess([], 0, details, "")]
+                    if legacy:
+                        results.insert(0, subprocess.CompletedProcess([], 1, "", "No MCP server named dandy"))
+                    with mock.patch.object(bridge.subprocess, "run", side_effect=results):
+                        bridge.install_host(host, pair.parent / "current", client.parent, executable="/fixture/host")
+                    self.assertEqual((client / "binding").read_text(), str(pair.parent / "current"))
+
+    def test_renewal_rejects_different_command_even_with_matching_arguments(self):
+        client, pair = self.install_fixture()
+        record = {"transport": {"type": "stdio", "command": "/bin/sh",
+                               "args": [str(client / "browser_mcp.py"), "--installed", "codex"]}}
+        with mock.patch.object(bridge.subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, json.dumps(record), "")):
+            with self.assertRaisesRegex(bridge.BridgeError, "points elsewhere"):
+                bridge.install_host("codex", pair.parent / "current", client.parent, executable="/fixture/host")
+        self.assertEqual((client / "binding").read_text(), str(pair))
+
+    def test_disabled_codex_server_is_reported_without_rebinding(self):
+        client, pair = self.install_fixture()
+        record = {"enabled": False, "transport": {
+            "type": "stdio", "command": sys.executable,
+            "args": [str(client / "browser_mcp.py"), "--installed", "codex"],
+        }}
+        existing = subprocess.CompletedProcess([], 0, json.dumps(record), "")
+        with mock.patch.object(bridge.subprocess, "run", return_value=existing) as run:
+            with self.assertRaisesRegex(bridge.BridgeError, "Enable dandy"):
+                bridge.install_host("codex", pair.parent / "other", client.parent, executable="/fixture/host")
+            run.assert_called_once()
+        self.assertEqual((client / "binding").read_text(), str(pair))
+
+    def test_discovery_marks_activation_and_does_not_connect(self):
+        replies = self.run_adapter("/private/tmp/does-not-exist/bridge.sock", setup_messages() + [request(2, "tools/list")])
+        self.assertEqual(replies[0]["result"]["protocolVersion"], "2025-11-25")
+        tools = replies[1]["result"]["tools"]
+        self.assertEqual({t["name"] for t in tools}, set(bridge.METHODS))
+        self.assertEqual([t["name"] for t in tools if not t["annotations"]["readOnlyHint"]], ["activate_tab", "activate_control"])
+        self.assertEqual(len(tools), 10)
+
+    def test_task_tools_validate_and_mark_mutations(self):
+        adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+        tools = adapter.handle(request(2, "tools/list"))["result"]["tools"]
+        for tool in tools:
+            if tool["name"] in bridge.TASK_METHODS:
+                self.assertFalse(tool["annotations"]["readOnlyHint"])
+                self.assertFalse(tool["annotations"]["idempotentHint"])
+        bridge.validate_arguments("open_page", {"url": "https://example.org"})
+        bridge.validate_arguments("fill_field", {"ref": "a" * 36, "text": "SEA"})
+        for method, args in (("open_page", {}), ("open_page", {"url": 5}),
+                             ("fill_field", {"text": "SEA"}),
+                             ("fill_field", {"ref": "a" * 36, "text": "x" * 513})):
+            with self.subTest(method=method), self.assertRaises(ValueError):
+                bridge.validate_arguments(method, args)
+
+    def test_real_stdio_and_unix_roundtrip_retains_client_scope(self):
+        def handler(message):
+            method = message["method"]
+            if method == "hello":
+                return {"ok": True, "data": {"protocol": 1, "capabilities": {"space_metadata": True}}}
+            if method == "search_bookmarks":
+                return {"ok": False, "error": "Bookmarks were not approved."}
+            return {"ok": True, "data": [{"id": "fixture-tab", "title": "Synthetic Notes", "url": "https://fixture.invalid/notes", "open": True}]}
+        fixture = self.fixture(handler)
+        calls = [request(2, "tools/call", {"name": "search_bookmarks", "arguments": {"query": "fictional"}}),
+                 request(3, "tools/call", {"name": "list_tabs"})]
+        replies = self.run_adapter(fixture.path, setup_messages() + calls)
+        self.assertTrue(replies[1]["result"]["isError"])
+        self.assertFalse(replies[2]["result"]["isError"])
+        self.assertEqual(replies[2]["result"]["structuredContent"]["result"][0]["id"], "fixture-tab")
+        fixture.thread.join(2)
+        self.assertEqual([m["method"] for m in fixture.messages], ["hello", "search_bookmarks", "list_tabs"])
+        self.assertEqual(fixture.messages[0]["params"]["client_name"], "Fictional MCP client")
+        self.assertEqual(fixture.errors, [])
+
+    def test_refused_hello_sends_no_browsing_query(self):
+        fixture = self.fixture(lambda _: {"ok": False, "error": "Not approved"})
+        replies = self.run_adapter(fixture.path, setup_messages() + [request(2, "tools/call", {"name": "get_space"})])
+        self.assertTrue(replies[-1]["result"]["isError"])
+        fixture.thread.join(2)
+        self.assertEqual([m["method"] for m in fixture.messages], ["hello"])
+        self.assertEqual(fixture.errors, [])
+
+    def test_invalid_tool_arguments_do_not_connect(self):
+        messages = setup_messages() + [
+            request(2, "tools/call", {"name": "list_tabs", "arguments": {"profile": "someone-else"}}),
+            request(3, "tools/call", {"name": "search_bookmarks", "arguments": {"query": "x", "max_count": True}}),
+            request(4, "tools/call", {"name": "search_bookmarks", "arguments": {"query": " "}}),
+            request(5, "tools/call", {"name": "navigate", "arguments": {"url": "https://fixture.invalid"}})]
+        replies = self.run_adapter("/private/tmp/does-not-exist/bridge.sock", messages)
+        self.assertEqual([r["error"]["code"] for r in replies[1:]], [-32602] * 4)
+
+    def test_missing_section_selector_gives_safe_guidance_before_connecting(self):
+        adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+        for args in ({}, {"offset": 1}):
+            reply = adapter.handle(request(2, "tools/call", {"name": "read_section", "arguments": args}))
+            self.assertEqual(reply["error"]["code"], -32602)
+            self.assertIn("query", reply["error"]["message"])
+            self.assertIn("ref from outline_page", reply["error"]["message"])
+
+    def test_website_and_tab_arguments(self):
+        for method, args in [
+            ("find_controls", {"query": "Anmelden", "offset": 24}),
+            ("read_section", {"ref": "a" * 36, "query": "pickup"}),
+            ("read_section", {"query": "Standard"}),
+            ("activate_tab", {"ref": "b" * 36}),
+        ]:
+            bridge.validate_arguments(method, args)
+        for method, args in [
+            ("activate_control", {}),
+            ("activate_tab", {"ref": "https://example.org"}),
+            ("activate_control", {"ref": "a" * 36, "offset": 0}),
+            ("read_section", {"offset": 99}),
+            ("outline_page", {"offset": True}),
+            ("find_controls", {"query": "é" * 257}),
+            ("find_controls", {"offset": 12001}),
+        ]:
+            with self.subTest(method=method, args=args), self.assertRaises(ValueError):
+                bridge.validate_arguments(method, args)
+
+    def test_nonprivate_endpoint_is_refused_before_hello(self):
+        fixture = self.fixture(lambda _: {"ok": True, "data": {}})
+        os.chmod(fixture.directory.name, 0o755)
+        connection = bridge.BrowserConnection(fixture.path, "Fixture")
+        self.addCleanup(connection.close)
+        with self.assertRaises(bridge.BridgeError):
+            connection.call("get_space", {})
+        self.assertEqual(fixture.messages, [])
+
+    def test_malformed_browser_reply_drops_connection(self):
+        fixture = self.fixture(lambda m: {"ok": True, "data": {}} if m["method"] == "hello" else b"[]\n")
+        connection = bridge.BrowserConnection(fixture.path, "Fixture")
+        self.addCleanup(connection.close)
+        with self.assertRaisesRegex(bridge.BridgeError, "invalid reply"):
+            connection.call("list_tabs", {})
+        self.assertIsNone(connection.socket)
+        fixture.thread.join(2)
+        self.assertEqual(fixture.errors, [])
+
+    def test_modern_probe_can_fall_back_to_explicit_legacy_initialize(self):
+        messages = [request(0, "server/discover")] + setup_messages() + [request(2, "ping")]
+        replies = self.run_adapter("/private/tmp/does-not-exist/bridge.sock", messages)
+        self.assertEqual(replies[0]["error"]["code"], -32601)
+        self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-11-25")
+        self.assertEqual(replies[2]["result"], {})
+
+    def test_surrogate_request_id_does_not_terminate_stdio(self):
+        ids = ["\ud800", "résumé 🌻", 7]
+        replies = self.run_adapter(
+            "/private/tmp/does-not-exist/bridge.sock",
+            [request(ident, "ping") for ident in ids])
+        self.assertEqual([reply["id"] for reply in replies], ids)
+        self.assertTrue(all(reply["result"] == {} for reply in replies))
+
+    def test_tool_call_before_initialization_reads_nothing(self):
+        replies = self.run_adapter("/private/tmp/does-not-exist/bridge.sock", [request(1, "tools/call", {"name": "get_space"})])
+        self.assertEqual(replies[0]["error"]["code"], -32000)
+
+
+if __name__ == "__main__":
+    unittest.main()

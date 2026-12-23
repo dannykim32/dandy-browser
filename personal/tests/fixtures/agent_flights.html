@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Flight search fixture</title>
+<main>
+  <h1>Flight search</h1>
+  <form id="flights">
+    <label>Departure airport <input name="departure" type="text"></label>
+    <label>Arrival airport <input name="arrival" type="search"></label>
+    <label>Travel date <input name="day" type="text"></label>
+    <button>Find flights</button>
+  </form>
+  <label>Account password <input type="password"></label>
+  <p id="result"></p>
+</main>
+<script>
+document.querySelector('#flights').addEventListener('submit', event => {
+  event.preventDefault();
+  const data = new FormData(event.currentTarget);
+  document.querySelector('#result').textContent =
+      `Flight quote: ${data.get('departure')} to ${data.get('arrival')} on ${data.get('day')}`;
+});
+</script>
+</html>

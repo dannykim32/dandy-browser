@@ -1,0 +1,41 @@
+# Base URL | relative path=recognition cue (one or more alternatives separated by /)
+https://docs.python.org/3/library/|pathlib.html=pathlib|sqlite3.html=sqlite|asyncio.html=asyncio|datetime.html=datetime|logging.html=logging
+https://developer.mozilla.org/en-US/docs/Web/|API/Fetch_API=fetch|API/Intersection_Observer_API=intersection|CSS/Reference/Properties/grid=grid|HTTP/Reference/Status/429=429|JavaScript/Reference/Global_Objects/Promise=promise
+https://en.wikipedia.org/wiki/|Bicycle=bicycle|Seoul=seoul|Mount_Rainier=rainier|Ada_Lovelace=lovelace|Dandelion=dandelion/taraxacum
+https://www.postgresql.org/docs/current/|sql-select.html=select|sql-update.html=update|backup.html=backup|datatype-json.html=json|tutorial-transactions.html=transaction
+https://support.apple.com/guide/mac-help/|take-a-screenshot-mh26782/mac=screenshot|use-airdrop-to-send-items-to-nearby-devices-mh35868/mac=airdrop|change-your-wallpaper-mchlp3013/mac=wallpaper|uninstall-apps-mh35835/mac=uninstall/delete
+https://github.com/|rust-lang/rust=rust|microsoft/vscode/issues=vscode/visual studio code|torvalds/linux/pulls=linux|facebook/react/issues=react|golang/go/releases=go
+https://www.rfc-editor.org/rfc/|rfc9110.html=semantics/9110|rfc9111.html=caching/9111|rfc9112.html=9112/http/1.1|rfc8446.html=8446/tls|rfc6455.html=6455/websocket
+https://www.gov.uk/|renew-adult-passport=passport|apply-first-provisional-driving-licence=driving/licence|register-to-vote=vote|check-mot-status=mot|student-finance=student
+https://www.nps.gov/|yose/index.htm=yosemite|grca/index.htm=grand canyon|zion/index.htm=zion|romo/index.htm=rocky mountain|yell/index.htm=yellowstone
+https://science.nasa.gov/|mars/=mars|jupiter/=jupiter|moon/=moon|mercury/=mercury|solar-system/asteroids/=asteroid
+https://www.nhs.uk/conditions/|asthma/=asthma|migraine/=migraine|insomnia/=insomnia|flu/=flu/influenza|hay-fever/=hay fever
+https://www.who.int/news-room/fact-sheets/detail/|physical-activity=physical activity|healthy-diet=diet|diabetes=diabetes|depression=depress|blindness-and-visual-impairment=blind/vision
+https://www.irs.gov/|refunds=refund|filing=filing/file|payments=pay|individuals/get-transcript=transcript
+https://www.usa.gov/|passport=passport|unemployment-benefits=unemployment|register-to-vote=vote|change-address=address
+https://www.consumerfinance.gov/consumer-tools/|mortgages/=mortgage|credit-cards/=credit card|student-loans/=student|auto-loans/=auto/car|debt-collection/=debt
+https://www.bls.gov/ooh/|computer-and-information-technology/software-developers.htm=software|healthcare/registered-nurses.htm=nurse|business-and-financial/accountants-and-auditors.htm=accountant|education-training-and-library/high-school-teachers.htm=teacher
+https://www.ikea.com/us/en/cat/|sofas-fu003/=sofa|beds-bm003/=bed|desks-computer-desks-20649/=desk|bookcases-10382/=bookcase
+https://books.toscrape.com/catalogue/|a-light-in-the-attic_1000/index.html=attic|tipping-the-velvet_999/index.html=velvet|soumission_998/index.html=soumission|sharp-objects_997/index.html=sharp|sapiens-a-brief-history-of-humankind_996/index.html=sapiens
+https://www.rei.com/c/|hiking-boots=hiking|backpacks=backpack|sleeping-bags=sleeping|tents=tent
+https://www.lonelyplanet.com/|italy/rome=rome|japan/tokyo=tokyo|france/paris=paris|south-korea/seoul=seoul
+https://en.wikivoyage.org/wiki/|Denver=denver|Taipei=taipei|Berlin=berlin|Kyoto=kyoto|Lisbon=lisbon
+https://www.gutenberg.org/ebooks/|1342=pride|11=alice|84=frankenstein|1661=holmes|2701=moby
+https://www.un.org/en/|about-us/un-charter=charter|about-us/universal-declaration-of-human-rights=human rights|observances/world-water-day=water|climatechange=climate
+https://www.w3.org/WAI/tutorials/|images/=image|tables/=table|forms/=form|menus/=menu|carousels/=carousel
+https://developer.mozilla.org/fr/docs/Web/|HTML=html|CSS=css|JavaScript=javascript|API/Fetch_API=fetch
+https://es.wikipedia.org/wiki/|Granada=granada|Madrid=madrid|Sevilla=sevilla|Valencia=valencia
+https://de.wikipedia.org/wiki/|Berlin=berlin|München=münchen|Köln=köln|Hamburg=hamburg
+https://ko.wikipedia.org/wiki/|서울특별시=서울|부산광역시=부산|한글=한글|제주도=제주
+https://ja.wikipedia.org/wiki/|東京都=東京|北海道=北海道|大阪府=大阪|京都市=京都
+https://docs.github.com/en/|issues=issues|actions=actions|copilot=copilot|codespaces=codespaces|pull-requests=pull request
+https://kubernetes.io/docs/concepts/|workloads/pods/=pod|services-networking/service/=service|configuration/secret/=secret|storage/volumes/=volume|overview/what-is-kubernetes/=kubernetes
+https://react.dev/reference/react/|useState=usestate|useEffect=useeffect|useMemo=usememo|useRef=useref|useContext=usecontext
+https://doc.rust-lang.org/book/|ch01-01-installation.html=installation|ch04-01-what-is-ownership.html=ownership|ch03-05-control-flow.html=control flow|ch09-00-error-handling.html=error
+https://pypi.org/project/|pandas/=pandas|numpy/=numpy|requests/=requests|fastapi/=fastapi|django/=django
+https://www.sqlite.org/|lang_select.html=select|lang_insert.html=insert|lang_delete.html=delete|lang_update.html=update|lang_altertable.html=alter
+https://git-scm.com/docs/|git-rebase=rebase|git-merge=merge|git-stash=stash|git-push=push|git-commit=commit
+https://support.mozilla.org/en-US/kb/|keyboard-shortcuts-perform-firefox-tasks-quickly=shortcut|bookmarks-firefox=bookmark|how-clear-firefox-cache=cache|private-browsing-use-firefox-without-history=private
+https://www.allrecipes.com/recipe/|20144/banana-banana-bread/=banana|10813/best-chocolate-chip-cookies/=cookie|23600/worlds-best-lasagna/=lasagna|21014/good-old-fashioned-pancakes/=pancake
+https://www.mayoclinic.org/diseases-conditions/|migraine-headache/symptoms-causes/syc-20360201=migraine|asthma/symptoms-causes/syc-20369653=asthma|insomnia/symptoms-causes/syc-20355167=insomnia
+https://www.britannica.com/|place/Canada=canada|place/France=france|animal/blue-whale=whale|science/photosynthesis=photosynthesis

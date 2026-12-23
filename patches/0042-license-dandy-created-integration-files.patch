@@ -1,0 +1,19 @@
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_host.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_host.cc
+@@ -1,4 +1,5 @@
+-// Copyright 2026 Personal Chromium Authors. BSD-3-Clause.
++// Copyright 2026 Personal Chromium Authors.
++// SPDX-License-Identifier: MPL-2.0
+ 
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
+ 
+--- a/third_party/blink/renderer/controller/tests/size_container_style_test.cc
++++ b/third_party/blink/renderer/controller/tests/size_container_style_test.cc
+@@ -1,6 +1,5 @@
+ // Copyright 2026 The Personal Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
++// SPDX-License-Identifier: MPL-2.0
+ 
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
