@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/ui/tabs/tab_creation_metrics_controller.cc b/chrome/browser/ui/tabs/tab_creation_metrics_controller.cc
+index 2339b1ec15..6884bdc22a 100644
+--- a/chrome/browser/ui/tabs/tab_creation_metrics_controller.cc
++++ b/chrome/browser/ui/tabs/tab_creation_metrics_controller.cc
+@@ -74,9 +74,18 @@ void TabCreationMetricsController::RecordTabGroupingTransition(
+     return;
+   }
+ 
+-  TabStripModel* tab_strip_model =
+-      tab_->GetBrowserWindowInterface()->GetTabStripModel();
++  // A detached tab has no owning window. It can remain alive temporarily for
++  // reversible close, so its delayed creation metric may run in that state.
++  auto* browser_window = tab_->GetBrowserWindowInterface();
++  if (!browser_window) {
++    return;
++  }
++  TabStripModel* tab_strip_model = browser_window->GetTabStripModel();
+   int tab_index = tab_strip_model->GetIndexOfTab(tab_);
++  // The tab can also be absent while moving between tab strips.
++  if (tab_index == TabStripModel::kNoTab) {
++    return;
++  }
+   std::optional<tab_groups::TabGroupId> group_id =
+       tab_->GetBrowserWindowInterface()->GetTabStripModel()->GetTabGroupForTab(
+           tab_index);

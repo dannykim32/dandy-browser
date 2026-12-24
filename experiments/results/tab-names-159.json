@@ -1,0 +1,177 @@
+{
+  "development": {
+    "pages": 137,
+    "hosts": 31,
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "batches": 5,
+    "estimated_usd": 0.006624,
+    "capture_digest": "12a7182511f02dfb5da702ca56c42a2dc3eb2f7be72af3ccf15cc24114cf4cda",
+    "original": {
+      "fit": 44,
+      "visible_cue": 123,
+      "visible_cue_24_chars": 125,
+      "shared_prefix": 5,
+      "changed": 0
+    },
+    "local": {
+      "fit": 83,
+      "visible_cue": 131,
+      "visible_cue_24_chars": 132,
+      "shared_prefix": 0,
+      "changed": 70
+    },
+    "ai": {
+      "fit": 124,
+      "visible_cue": 134,
+      "visible_cue_24_chars": 136,
+      "shared_prefix": 0,
+      "changed": 130
+    },
+    "local_over_original": {
+      "gained": 8,
+      "lost": 0
+    },
+    "ai_over_original": {
+      "gained": 12,
+      "lost": 1
+    },
+    "ai_over_local": {
+      "gained": 5,
+      "lost": 2
+    },
+    "attempted": 181,
+    "retrieved": 143
+  },
+  "validation": {
+    "pages": 65,
+    "hosts": 17,
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "batches": 3,
+    "estimated_usd": 0.001331,
+    "capture_digest": "af050267c1ef4ac1cbfac00f60e2e5d99b4fba90cc0571597622118e3ac8e2cb",
+    "original": {
+      "fit": 23,
+      "visible_cue": 57,
+      "visible_cue_24_chars": 58,
+      "shared_prefix": 4,
+      "changed": 0
+    },
+    "local": {
+      "fit": 48,
+      "visible_cue": 61,
+      "visible_cue_24_chars": 62,
+      "shared_prefix": 0,
+      "changed": 40
+    },
+    "ai": {
+      "fit": 55,
+      "visible_cue": 60,
+      "visible_cue_24_chars": 63,
+      "shared_prefix": 0,
+      "changed": 63
+    },
+    "local_over_original": {
+      "gained": 4,
+      "lost": 0
+    },
+    "ai_over_original": {
+      "gained": 5,
+      "lost": 2
+    },
+    "ai_over_local": {
+      "gained": 1,
+      "lost": 2
+    },
+    "attempted": 81,
+    "retrieved": 65
+  },
+  "public": {
+    "pages": 202,
+    "hosts": 48,
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "batches": 8,
+    "estimated_usd": 0.007955,
+    "capture_digest": "716c14dd37ea694d31b51385efbbb176ff0ab6977436d8796d4789b9a704ce71",
+    "original": {
+      "fit": 67,
+      "visible_cue": 180,
+      "visible_cue_24_chars": 183,
+      "shared_prefix": 9,
+      "changed": 0
+    },
+    "local": {
+      "fit": 131,
+      "visible_cue": 192,
+      "visible_cue_24_chars": 194,
+      "shared_prefix": 0,
+      "changed": 110
+    },
+    "ai": {
+      "fit": 179,
+      "visible_cue": 194,
+      "visible_cue_24_chars": 199,
+      "shared_prefix": 0,
+      "changed": 193
+    },
+    "local_over_original": {
+      "gained": 12,
+      "lost": 0
+    },
+    "ai_over_original": {
+      "gained": 17,
+      "lost": 3
+    },
+    "ai_over_local": {
+      "gained": 6,
+      "lost": 4
+    }
+  },
+  "synthetic": {
+    "pages": 900,
+    "hosts": 9,
+    "models": [
+      "claude-haiku-5-5"
+    ],
+    "batches": 30,
+    "estimated_usd": 0.028882,
+    "original": {
+      "fit": 560,
+      "visible_cue": 175,
+      "visible_cue_24_chars": 180,
+      "shared_prefix": 725,
+      "changed": 0
+    },
+    "local": {
+      "fit": 755,
+      "visible_cue": 900,
+      "visible_cue_24_chars": 900,
+      "shared_prefix": 0,
+      "changed": 735
+    },
+    "ai": {
+      "fit": 806,
+      "visible_cue": 891,
+      "visible_cue_24_chars": 900,
+      "shared_prefix": 9,
+      "changed": 750
+    },
+    "local_over_original": {
+      "gained": 725,
+      "lost": 0
+    },
+    "ai_over_original": {
+      "gained": 716,
+      "lost": 0
+    },
+    "ai_over_local": {
+      "gained": 0,
+      "lost": 9
+    }
+  }
+}

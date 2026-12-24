@@ -1,0 +1,253 @@
+// Copyright 2026 Personal Chromium Authors.
+// SPDX-License-Identifier: MPL-2.0
+#import <AppKit/AppKit.h>
+
+#include "base/strings/utf_string_conversions.h"
+#include "base/test/run_until.h"
+#include "base/test/test_future.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/test/base/in_process_browser_test.h"
+#include "components/prefs/pref_service.h"
+#include "content/public/test/browser_test.h"
+#include "content/public/test/browser_test_utils.h"
+#include "personal/command_bar.h"
+#include "personal/external_link_preview.h"
+#include "personal/identity.h"
+#include "personal/shell_style.h"
+#include "personal/workspace.h"
+#include "ui/base/accelerators/accelerator.h"
+#include "ui/base/base_window.h"
+#include "ui/base/clipboard/test/test_clipboard.h"
+#include "ui/base/ime/text_edit_commands.h"
+#include "ui/gfx/render_text.h"
+#include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/controls/textfield/textfield.h"
+#include "ui/views/controls/textfield/textfield_test_api.h"
+#include "ui/views/focus/focus_manager.h"
+#include "ui/views/view_utils.h"
+#include "ui/views/widget/widget.h"
+
+namespace personal {
+namespace {
+views::Textfield* FindEditor(views::View* root) {
+  if (auto* field = views::AsViewClass<views::Textfield>(root);
+      field && field->GetViewAccessibility().GetCachedName() == u"Edit address") {
+    return field;
+  }
+  for (auto child : root->children()) {
+    if (auto* result = FindEditor(child)) {
+      return result;
+    }
+  }
+  return nullptr;
+}
+
+// Dispatch locally in this test process, without typing on the desktop.
+void SendCommand(NSWindow* window, NSString* key, unsigned short code) {
+  [NSApp sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown
+                                    location:NSZeroPoint
+                               modifierFlags:NSEventModifierFlagCommand
+                                   timestamp:0
+                                windowNumber:window.windowNumber
+                                     context:nil
+                                  characters:key
+                 charactersIgnoringModifiers:key
+                                   isARepeat:NO
+                                     keyCode:code]];
+}
+
+class ExternalLinkAddressBrowserTest : public InProcessBrowserTest {
+ public:
+  ExternalLinkAddressBrowserTest() { UseSoftwareCompositing(); }
+
+  views::Textfield* Editor(BrowserWindowInterface* preview) {
+    auto* view = BrowserView::GetBrowserViewForBrowser(preview);
+    for (auto widget : views::Widget::GetAllOwnedWidgets(
+             view->GetWidget()->GetNativeView())) {
+      if (!widget->IsClosed() && widget->IsVisible()) {
+        if (auto* field = FindEditor(widget->GetContentsView())) {
+          return field;
+        }
+      }
+    }
+    return nullptr;
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
+                       BlankWindowShortcutLeavesSpaceIntact) {
+  auto& workspace = WorkspaceController::Get();
+  const auto count = workspace.Spaces().size();
+  auto* original = browser()->GetTabStripModel()->GetActiveWebContents();
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  ASSERT_TRUE(view->GetFocusManager()->ProcessAccelerator(
+      ui::Accelerator(ui::VKEY_N, ui::EF_PLATFORM_ACCELERATOR |
+                                      ui::EF_CONTROL_DOWN)));
+  BrowserWindowInterface* blank = nullptr;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* candidate) {
+        if (candidate != browser() &&
+            candidate->GetType() == BrowserWindowInterface::TYPE_NORMAL)
+          blank = candidate;
+        return true;
+      });
+  ASSERT_TRUE(blank);
+  EXPECT_EQ(browser()->GetProfile(), blank->GetProfile());
+  EXPECT_TRUE(SpaceIdentity::IsStandalone(blank));
+  EXPECT_FALSE(UseShell(blank));
+  EXPECT_EQ(1, blank->GetTabStripModel()->count());
+  EXPECT_EQ(count, workspace.Spaces().size());
+  EXPECT_EQ(browser(), workspace.presented_browser());
+  EXPECT_EQ(original, browser()->GetTabStripModel()->GetActiveWebContents());
+  CloseBrowserSynchronously(blank);
+  EXPECT_EQ(count, workspace.Spaces().size());
+}
+
+IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
+                       QuickWindowShortcutEditsThenPromotes) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const auto url = embedded_test_server()->GetURL("/title2.html?q=quick");
+  auto& workspace = WorkspaceController::Get();
+  const auto original = SpaceIdentity::GetId(browser());
+  workspace.Create(browser(), "Lookup", false);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* active = workspace.presented_browser();
+    return active && active != browser() && active->GetWindow()->IsVisible();
+  }));
+  auto* active = workspace.presented_browser();
+  ASSERT_EQ(browser()->GetProfile(), active->GetProfile());
+  // Use the source Space even when the profile's previous choice is stale.
+  active->GetProfile()->GetPrefs()->SetString("personal.last_active_space",
+                                              original);
+  const auto count = workspace.Spaces().size();
+  auto* tabs = active->GetTabStripModel();
+  const int before = tabs->count();
+  auto* view = BrowserView::GetBrowserViewForBrowser(active);
+  ASSERT_TRUE(view->GetFocusManager()->ProcessAccelerator(
+      ui::Accelerator(ui::VKEY_N, ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN)));
+  BrowserWindowInterface* preview = nullptr;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* candidate) {
+        if (candidate->GetType() == BrowserWindowInterface::TYPE_POPUP)
+          preview = candidate;
+        return true;
+      });
+  ASSERT_TRUE(preview);
+  auto weak = preview->GetWeakPtr();
+  EXPECT_EQ(preview->GetProfile(), browser()->GetProfile());
+  ASSERT_TRUE(base::test::RunUntil([&] { return Editor(preview); }));
+  auto* field = Editor(preview);
+  EXPECT_TRUE(field->GetText().empty());
+  auto* contents = preview->GetTabStripModel()->GetActiveWebContents();
+  EXPECT_TRUE(contents->GetVisibleURL().IsAboutBlank());
+  NSWindow* window =
+      preview->GetWindow()->GetNativeWindow().GetNativeNSWindow();
+  NSWindow* editor = field->GetWidget()->GetNativeWindow().GetNativeNSWindow();
+  ASSERT_NE(editor, window);
+  SendCommand(editor, @"o", 31);
+  EXPECT_EQ(nil, editor.attachedSheet);
+  SendCommand(window, @"o", 31);
+  ASSERT_TRUE(weak);
+  EXPECT_EQ(tabs->count(), before);
+  EXPECT_EQ(nil, window.attachedSheet);
+  ASSERT_EQ(field, Editor(preview));
+  field->InsertOrReplaceText(base::UTF8ToUTF16(url.spec()));
+  static_cast<views::View*>(field)->OnKeyPressed(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_RETURN, ui::EF_NONE));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return contents->GetLastCommittedURL() == url; }));
+  EXPECT_EQ(tabs->count(), before);
+  EXPECT_EQ(count, workspace.Spaces().size());
+  SendCommand(window, @"o", 31);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !weak; }));
+  ASSERT_EQ(tabs->count(), before + 1);
+  ASSERT_TRUE(content::WaitForLoadStop(tabs->GetActiveWebContents()));
+  EXPECT_EQ(tabs->GetActiveWebContents()->GetLastCommittedURL(), url);
+  EXPECT_EQ(count, workspace.Spaces().size());
+}
+
+IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
+                       CopyCancelAndEditWithoutLeavingPreview) {
+  auto* clipboard = ui::TestClipboard::CreateForCurrentThread();
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL start = embedded_test_server()->GetURL("/title1.html");
+  const GURL current = embedded_test_server()->GetURL(
+      "/title2.html?escaped=a%2Fb&q=" + std::string(160, 'a') + "#section");
+  const GURL next = embedded_test_server()->GetURL("/title1.html?edit=1#new");
+  const int before = browser()->GetTabStripModel()->count();
+  StartupTabs tabs;
+  tabs.emplace_back(start, /*is_untrusted_launch=*/false);
+  ASSERT_TRUE(MaybeOpenExternalLinkPreview(tabs, browser()->GetProfile()));
+  BrowserWindowInterface* preview = nullptr;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* candidate) {
+        if (candidate->GetType() == BrowserWindowInterface::TYPE_POPUP) {
+          preview = candidate;
+        }
+        return true;
+      });
+  ASSERT_TRUE(preview);
+  EXPECT_FALSE(CommandBar::Show(preview, {}));
+  auto* contents = preview->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::NavigateToURL(contents, current));
+  NSWindow* window =
+      preview->GetWindow()->GetNativeWindow().GetNativeNSWindow();
+  NSView* frame = window.contentView.superview;
+  [frame layoutSubtreeIfNeeded];
+  NSButton* address = nil;
+  for (NSView* child in frame.subviews) {
+    if ([child isKindOfClass:[NSButton class]] &&
+        [child.accessibilityLabel isEqualToString:@"Edit address"]) {
+      address = static_cast<NSButton*>(child);
+    }
+  }
+  ASSERT_TRUE(address);
+  ASSERT_FALSE(address.hidden);
+  EXPECT_GT(NSWidth(address.frame), 40);
+  NSPoint point = NSMakePoint(NSMidX(address.frame), NSMidY(address.frame));
+  ASSERT_EQ([frame hitTest:[frame convertPoint:point toView:frame.superview]],
+            address);
+  [address performClick:nil];
+  ASSERT_TRUE(Editor(preview));
+  auto* field = Editor(preview);
+  EXPECT_EQ(field->GetSelectedText(), base::UTF8ToUTF16(current.spec()));
+  EXPECT_FALSE(views::TextfieldTestApi(field).GetRenderText()->multiline());
+  views::TextfieldTestApi(field).ExecuteTextEditCommand(
+      ui::TextEditCommand::COPY);
+  base::test::TestFuture<std::u16string> copied;
+  clipboard->ReadText(ui::ClipboardBuffer::kCopyPaste, std::nullopt,
+                      copied.GetCallback());
+  EXPECT_EQ(copied.Get(), base::UTF8ToUTF16(current.spec()));
+  field->InsertOrReplaceText(u"discard me");
+  static_cast<views::View*>(field)->OnKeyPressed(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_ESCAPE, ui::EF_NONE));
+  ASSERT_TRUE(base::test::RunUntil([&] { return !Editor(preview); }));
+  EXPECT_EQ(current, contents->GetLastCommittedURL());
+
+  SendCommand(window, @"l", 37);
+  ASSERT_TRUE(Editor(preview));
+  field = Editor(preview);
+  EXPECT_EQ(field->GetSelectedText(), base::UTF8ToUTF16(current.spec()));
+  field->InsertOrReplaceText(base::UTF8ToUTF16(next.spec()));
+  static_cast<views::View*>(field)->OnKeyPressed(
+      ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_RETURN, ui::EF_NONE));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return contents->GetLastCommittedURL() == next; }));
+  EXPECT_EQ(contents, preview->GetTabStripModel()->GetActiveWebContents());
+  EXPECT_EQ(1, preview->GetTabStripModel()->count());
+  EXPECT_EQ(before, browser()->GetTabStripModel()->count());
+  ASSERT_TRUE(content::WaitForLoadStop(contents));
+  auto weak = preview->GetWeakPtr();
+  SendCommand(window, @"o", 31);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !weak; }));
+  ASSERT_EQ(before + 1, browser()->GetTabStripModel()->count());
+  auto* opened = browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::WaitForLoadStop(opened));
+  EXPECT_EQ(next, opened->GetLastCommittedURL());
+}
+}  // namespace
+}  // namespace personal

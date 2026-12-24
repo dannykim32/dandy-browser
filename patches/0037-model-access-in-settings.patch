@@ -1,0 +1,147 @@
+diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
+index 5bbc68b04701220ca7e0b6041648f7ee67e6619a..ca3e674a7c6c53f590283eabbccedcf3db2a730a 100644
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -9,7 +9,18 @@ import("//ui/webui/resources/tools/build_webui.gni")
+ 
+ assert(!is_android, "Android does not use these settings")
+ 
++if (is_mac) {
++  copy("personal_model_access_page") {
++    sources = [ "//personal/model_access_page.ts" ]
++    outputs = [ "$target_gen_dir/preprocessed/{{source_file_part}}" ]
++  }
++}
++
+ build_webui("build") {
++  if (is_mac) {
++    additional_preprocessed_ts = [ "model_access_page.ts" ]
++    ts_extra_deps = [ ":personal_model_access_page" ]
++  }
+   grd_prefix = "settings"
+ 
+   static_files = [
+diff --git a/chrome/browser/resources/settings/route.ts b/chrome/browser/resources/settings/route.ts
+index ebc2df151c46c21e85226e7fd6519d33cb778d73..ce2db3b20f7518d18a4ec15125ce5c8ea33a1e62 100644
+--- a/chrome/browser/resources/settings/route.ts
++++ b/chrome/browser/resources/settings/route.ts
+@@ -290,6 +290,9 @@ function createRoutes(): SettingsRoutes {
+   }
+   // </if>
+ 
++  // <if expr="is_macosx">
++  r.MODEL_ACCESS = r.BASIC.createSection('/modelAccess', 'modelAccess', 'Model access');
++  // </if>
+   if (!isSettingsRefresh2026Enabled && visibility.onStartup !== false) {
+     r.ON_STARTUP = r.BASIC.createSection(
+         '/onStartup', 'onStartup', loadTimeData.getString('onStartup'));
+diff --git a/chrome/browser/resources/settings/router.ts b/chrome/browser/resources/settings/router.ts
+index 69edaad2ff86b1c95fcc401a3be752ec4d591df5..f29eff4502c9910ad87bfab69d8db97a10da1977 100644
+--- a/chrome/browser/resources/settings/router.ts
++++ b/chrome/browser/resources/settings/router.ts
+@@ -43,6 +43,7 @@ export interface SettingsRoutes {
+   INLINE_CUE_MENU: Route;
+   LANGUAGES: Route;
+   MANAGE_PROFILE: Route;
++  MODEL_ACCESS: Route;
+   OFFER_WRITING_HELP: Route;
+   // <if expr="_google_chrome">
+   ON_DEVICE_AI: Route;
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.html.ts b/chrome/browser/resources/settings/settings_main/settings_main.html.ts
+index 790d5b23e8a0193bebc454298614c7403a962c58..369f6bb2eb2392656dbb9c0f99393022c6320862 100644
+--- a/chrome/browser/resources/settings/settings_main/settings_main.html.ts
++++ b/chrome/browser/resources/settings/settings_main/settings_main.html.ts
+@@ -108,6 +108,14 @@ ${this.showResetProfileBanner_ ? html`
+   ` : ''}
+ </if>
+ 
++<if expr="is_macosx">
++  <div slot="view" id="modelAccess">
++    ${this.renderPlugin_(this.routes_.MODEL_ACCESS) ? html`
++      <personal-model-access-page></personal-model-access-page>
++    ` : ''}
++  </div>
++</if>
++
+   ${!this.settingsRefresh2026Enabled_ &&
+           this.showPage_(this.pageVisibility_?.onStartup) ?
+       html`
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.ts b/chrome/browser/resources/settings/settings_main/settings_main.ts
+index 5aabe7982d844bc9051e5a5ea56b643e5e993061..dc60b5db4c3d6da06af36937c33f6945098ffa85 100644
+--- a/chrome/browser/resources/settings/settings_main/settings_main.ts
++++ b/chrome/browser/resources/settings/settings_main/settings_main.ts
+@@ -13,6 +13,9 @@ import '../about_page/about_page.js';
+ import '../ai_page/ai_page_index.js';
+ import '../appearance_page/appearance_page_index.js';
+ import '../autofill_page/autofill_page_index.js';
++// <if expr="is_macosx">
++import '../model_access_page.js';
++// </if>
+ import '../on_startup_page/on_startup_page.js';
+ import '../people_page/people_page_index.js';
+ import '../performance_page/performance_page_index.js';
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+index a2dd519d2309dc1ba97ecc58304abdde0e6d5508..b8ff4c14422ce4e2b8b14e3825a13dfa87079529 100644
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+@@ -93,6 +93,14 @@ export function getHtml(this: SettingsMenuElement) {
+       </a>
+       <div class="menu-separator"></div>
+     ` : ''}
++<if expr="is_macosx">
++    <a role="menuitem" id="modelAccess" href="/modelAccess"
++        class="cr-nav-menu-item">
++      <cr-icon icon="cr:chrome-extension-filled"></cr-icon>
++      <span class="menu-label">Model access</span>
++      <cr-ripple></cr-ripple>
++    </a>
++</if>
+     <a role="menuitem" id="languages" href="/languages" class="cr-nav-menu-item"
+         ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.languages)}">
+       <cr-icon icon="settings:translate"></cr-icon>
+diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
+index 9b02231934cfaa23ec19db021c334e4ae6dbc89b..031c66bbbf8feeda20834a0431848d9f1443073a 100644
+--- a/chrome/browser/ui/webui/settings/BUILD.gn
++++ b/chrome/browser/ui/webui/settings/BUILD.gn
+@@ -390,6 +390,7 @@ source_set("impl") {
+   }
+ 
+   if (is_mac) {
++    deps += [ "//personal:model_access_settings" ]
+     sources += [
+       "mac_system_settings_handler.cc",
+       "settings_utils_mac.mm",
+diff --git a/chrome/browser/ui/webui/settings/settings_ui.cc b/chrome/browser/ui/webui/settings/settings_ui.cc
+index 8b71e2d226ad15ef150497b3b90981f65b3177fd..aec9cf40d2277a5c45f955589748565ff8d0b1db 100644
+--- a/chrome/browser/ui/webui/settings/settings_ui.cc
++++ b/chrome/browser/ui/webui/settings/settings_ui.cc
+@@ -216,6 +216,7 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/browser/ui/webui/settings/mac_system_settings_handler.h"
++#include "personal/model_access_settings.h"
+ #endif
+ 
+ #if BUILDFLAG(IS_WIN)
+@@ -338,6 +339,7 @@ SettingsUI::SettingsUI(content::WebUI* web_ui)
+ 
+ #if BUILDFLAG(IS_MAC)
+   AddSettingsPageUIHandler(std::make_unique<MacSystemSettingsHandler>());
++  web_ui->AddMessageHandler(std::make_unique<personal::ModelAccessSettings>());
+ #endif
+ 
+   if (features::IsSettingsSearch2026Enabled()) {
+diff --git a/ui/webui/resources/tools/build_webui.gni b/ui/webui/resources/tools/build_webui.gni
+index aad117608f7d6ad1648f9ee9dca1714c8334888b..27eca0e180e0c1478ee6a4e0cc5e5f5efe83dee7 100644
+--- a/ui/webui/resources/tools/build_webui.gni
++++ b/ui/webui/resources/tools/build_webui.gni
+@@ -504,6 +504,9 @@ template("build_webui") {
+     }
+ 
+     in_files = all_ts_files
++    if (defined(invoker.additional_preprocessed_ts)) {
++      in_files += invoker.additional_preprocessed_ts
++    }
+     if (defined(invoker.ts_deps)) {
+       path_mappings_file = "$target_gen_dir/path_mappings_build_path_map.json"
+       extra_deps = [ ":build_path_map" ]
