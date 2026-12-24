@@ -210,6 +210,19 @@ class CheckoutTests(unittest.TestCase):
         with self.assertRaisesRegex(chromium.SetupError, "Run configure"):
             self.checkout.build(4)
 
+    def test_parallel_distribution_output_preserves_build_isolation(self):
+        standard = chromium.Checkout(self.root, self.checkout.workspace, "distribution")
+        with patch.dict(chromium.os.environ, DANDY_DISTRIBUTION_OUT="Release2"):
+            other = chromium.Checkout(self.root, self.checkout.workspace, "distribution")
+            self.assertEqual(other.out, "out/Release2")
+            self.assertEqual(other.config_file, standard.config_file)
+            self.assertNotEqual(other.configuration_stamp(), standard.configuration_stamp())
+            self.assertEqual(chromium.Checkout(self.root, self.checkout.workspace).out, chromium.OUT)
+        for invalid in ("", "..", "personal", "/tmp", "foo/bar", "a b"):
+            with patch.dict(chromium.os.environ, DANDY_DISTRIBUTION_OUT=invalid):
+                with self.assertRaises(chromium.SetupError):
+                    chromium.Checkout(self.root, self.checkout.workspace, "distribution")
+
     def test_distribution_build_requests_the_signing_helpers(self):
         (self.root / "config/mac-arm64-distribution.gn").write_text("is_component_build = false\n")
         checkout = chromium.Checkout(self.root, self.checkout.workspace, "distribution")

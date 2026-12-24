@@ -114,12 +114,14 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         record = {"expires": time.time() + lifetime, "endpoint": str(endpoint), "token": "fixture-approval"}
         bridge.atomic_write(pair_dir / "connection.json", json.dumps(record).encode())
 
-    def workflow(self, handler, fixture=None):
+    def workflow(self, handler, fixture=None, navigate=None, capabilities=None):
         client, pair = fixture or self.install_fixture()
         def respond(message):
             if message["method"] == "hello":
-                return {"ok": True, "data": {"protocol": 1}}
+                return {"ok": True, "data": {"protocol": 1, **(capabilities or {})}}
             if message["method"] == "open_page":
+                if navigate:
+                    return navigate(message)
                 return {"ok": True, "data": {"origin": "https://example.org", "status": "ready"}}
             return handler(message)
         host = self.fixture(respond)
@@ -138,6 +140,175 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                 raise bridge.BridgeError(result["content"][0]["text"])
             return result["structuredContent"]["result"]
         return host, call
+
+    def test_progress_is_opt_in_and_scoped_to_one_navigation(self):
+        client, pair = self.install_fixture()
+        def respond(message):
+            if message["method"] == "hello":
+                return {"ok": True, "data": {"protocol": 1, "max_navigation_wait_ms": 300000}}
+            time.sleep(0.08)
+            return {"ok": True, "data": {"origin": "https://example.org", "status": "ready"}}
+        host = self.fixture(respond)
+        self.publish(pair, host.path)
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        self.addCleanup(connection.close)
+        adapter = bridge.Adapter(connection, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+        params = {"name": "open_page", "arguments": {"url": "https://example.org/private", "preview": False}}
+        with mock.patch.object(bridge, "PROGRESS_INTERVAL", 0.01):
+            for token in (0, None):
+                events = []
+                meta = {"progressToken": token} if token is not None else {}
+                reply = adapter.handle(request(2, "tools/call", {**params, "_meta": meta}), notify=events.append)
+                self.assertIn("structuredContent", reply["result"])
+                self.assertEqual(connection.socket.gettimeout(), 95)
+                self.assertEqual(bool(events), token is not None)
+                self.assertNotIn("private", json.dumps(events))
+                for event in events:
+                    self.assertEqual(event["method"], "notifications/progress")
+                    self.assertEqual(event["params"]["progressToken"], token)
+                    self.assertGreater(event["params"]["progress"], 0)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "open_page"])
+
+    def test_negotiated_navigation_wait(self):
+        url = "https://example.org"
+        host, call = self.workflow(self.fail, capabilities={"max_navigation_wait_ms": 300000})
+        for options, expected in (({}, 300000), ({"timeout_ms": 1500}, 1500), ({}, 300000)):
+            call("open_page", url=url, preview=False, **options)
+            self.assertEqual(host.messages[-1]["params"], {"url": url, "timeout_ms": expected})
+        limit = bridge.schema("open_page")["properties"]["timeout_ms"]
+        self.assertEqual(limit["default"], 300000)
+        self.assertEqual(limit["maximum"], 300000)
+
+    def test_pending_navigation_retains_task_for_waiting_read(self):
+        origin = "https://example.org"
+        host, call = self.workflow(
+            lambda _: {"ok": True, "data": {"origin": origin, "items": [{"text": "found"}]}},
+            navigate=lambda _: {"ok": True, "data": {"status": "loading", "origin": origin}})
+        pending = call("open_page", url=origin, timeout_ms=32000, read_after="found",
+                       plan=["one", "two"], task="one")
+        self.assertEqual(pending["progress"]["needs_read"], ["one"])
+        self.assertEqual(host.messages[-1]["params"], {"url": origin, "timeout_ms": 32000})
+        self.assertEqual(call("read_section", query="found", wait_ms=8000)["progress"]["needs_read"], [])
+        for args in ({"plan": ["again", "two"], "task": "two"}, {}):
+            with self.assertRaisesRegex(bridge.BridgeError, "plan"):
+                call("open_page", url=origin, **args)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "read_section"])
+        self.assertNotIn("progress", call("open_page", url=origin, discard_plan=True))
+        self.assertEqual(host.messages[-1]["params"], {"url": origin})
+        for bad in (True, 999, 300001, 1234.5):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", {"url": origin, "timeout_ms": bad})
+
+    def test_refusal_keeps_prior_target_and_plan(self):
+        origin = "https://example.org"
+        def navigate(message):
+            if "link_ref" in message["params"]:
+                return {"ok": False, "navigation_started": False, "error": "stale link"}
+            return {"ok": True, "data": {"origin": origin, "status": "ready"}}
+        host, call = self.workflow(lambda _: {"ok": True, "data": {
+            "origin": origin, "items": ["found"]}}, navigate=navigate)
+        call("open_page", url=origin, preview=False, plan=["a", "b"], task="a")
+        with self.assertRaises(bridge.BridgeError):
+            call("open_page", link_ref="x"*36, task="b")
+        result = call("read_section", query="found", wait_ms=80)
+        self.assertEqual(result["progress"], {"unopened": ["b"], "needs_read": []})
+
+    def test_lookup_releases_only_on_match_and_never_exposes_ticket(self):
+        origin = "https://example.org"
+        def navigate(message):
+            return {"ok": True, "data": {"origin": origin, "status": "ready",
+                                         "read_ticket": "opaque"}}
+        def respond(m):
+            if m["method"] == "finish_read":
+                return {"ok": True, "data": {"closed": True}}
+            hits = [{"text": "Found"}] if m["params"]["query"] == "found" else []
+            return {"ok": True, "data": {"origin": origin, "items": hits}}
+        host, call = self.workflow(respond, navigate=navigate)
+        lookup = dict(url=origin, wait_ms=0, close_after_read=True)
+        miss = call("open_page", **lookup, read_after="missing")
+        self.assertFalse(miss["closed"])
+        self.assertNotIn("read_ticket", miss)
+        hit = call("open_page", **lookup, read_after="found", plan=["a", "b"], task="a")
+        self.assertTrue(hit["closed"])
+        self.assertNotIn("read_ticket", hit)
+        self.assertEqual(hit["progress"], {"unopened": ["b"], "needs_read": []})
+        self.assertEqual([m["method"] for m in host.messages],
+                         ["hello", "open_page", "read_section", "open_page", "read_section", "finish_read"])
+        with self.assertRaises(bridge.BridgeError):
+            call("read_section", query="found", wait_ms=1)
+        for invalid in ({"close_after_read": True}, {"close_after_read": 1, "read_after": "a"},
+                        {"read_after": "a", "find": "b"}, {"read_after": "a", "preview": False}):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", {"url": origin, **invalid}, installed=True)
+        self.assertEqual(len(host.messages), 6)
+
+    def test_delayed_lookup_retries_only_reads_and_preserves_answer_on_lost_close(self):
+        origin = "https://example.org"
+        reads = iter([[], [{"text": "Shipment sent"}]])
+        def navigate(message):
+            return {"ok": True, "data": {"origin": origin, "status": "ready",
+                                         "read_ticket": "opaque"}}
+        def respond(message):
+            if message["method"] == "finish_read":
+                return b""
+            return {"ok": True, "data": {"origin": origin, "items": next(reads)}}
+        host, call = self.workflow(respond, navigate=navigate)
+        with mock.patch.object(bridge.time, "sleep") as sleep:
+            result = call("open_page", url=origin, read_after="shipment", close_after_read=True)
+        sleep.assert_called_once()
+        self.assertIsNone(result["closed"])
+        self.assertEqual(result["observation"]["items"], [{"text": "Shipment sent"}])
+        self.assertEqual([m["method"] for m in host.messages],
+                         ["hello", "open_page", "read_section", "read_section", "finish_read"])
+
+    def test_keep_lookup_on_redirect_or_clipped_evidence(self):
+        origin = "https://example.org"
+        def navigate(message):
+            return {"ok": True, "data": {"origin": origin, "status": "ready",
+                                         "read_ticket": "opaque"}}
+        replies = iter([{"origin": "https://example.net", "items": [{"text": "Shipment"}]},
+                        {"origin": origin, "items": [{"cells": [{"text": "Shipment", "truncated": True}]}]}])
+        host, call = self.workflow(lambda _: {"ok": True, "data": next(replies)}, navigate=navigate)
+        for _ in range(2):
+            result = call("open_page", url=origin, read_after="Shipment", close_after_read=True)
+            self.assertFalse(result["closed"])
+        self.assertNotIn("finish_read", [m["method"] for m in host.messages])
+
+    def test_keep_lookup_for_partial_or_omitted_evidence(self):
+        row = {"cells": [{"text": "Dispatch"}]}
+        self.assertTrue(bridge.complete_match({"items": [row]}, "dispatch"))
+        for response in ({"items": [row], "next_offset": 24},
+                         {"items": [row], "scan_limited": True},
+                         {"items": [{"cells": [{"text": "Dispatch", "truncated": True}]}]},
+                         {"items": [{"region": "Dispatch", "text": "No result"}]}):
+            self.assertFalse(bridge.complete_match(response, "dispatch"))
+
+    def test_open_page_separate_tab_is_explicit(self):
+        url = "https://example.org"
+        host, call = self.workflow(lambda m: {"ok": True, "data": {"origin": url}})
+        for flag in (False, True):
+            call("open_page", url=url, preview=False, new_tab=flag)
+            self.assertEqual(host.messages[-1]["params"],
+                             {"url": url, **({"new_tab": True} if flag else {})})
+        for args in ({"url": url, "new_tab": 1}, {"link_ref": "x"*36, "new_tab": True},
+                     {"url": url, "new_tab": True, "read_after": "x", "close_after_read": True}):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", args)
+
+    def test_open_link_ref_keeps_destination_in_browser(self):
+        def handler(m):
+            return {"ok": True, "data": {"origin": "https://example.org", "items": []}}
+        host, call = self.workflow(handler)
+        call("open_page", url="https://example.org", preview=False)
+        ref = "x" * 36
+        call("open_page", link_ref=ref, preview=False)
+        self.assertEqual(host.messages[-1]["method"], "open_page")
+        self.assertEqual(host.messages[-1]["params"], {"link_ref": ref})
+        for args in ({}, {"link_ref": ref, "url": "https://example.org"}, {"link_ref": "bad"}):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", args)
 
     def test_checklist_distinguishes_unopened_and_missing_evidence(self):
         def handler(m):
@@ -281,7 +452,9 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         empty = {"origin": origin, "excerpt": [], "items": [], "scan_limited": False}
         host, call = self.workflow(lambda _: {"ok": True, "data": empty})
         with mock.patch.object(bridge.time, "sleep") as pause:
-            self.assertEqual(call("open_page", url=origin)["controls"], [])
+            opened = call("open_page", url=origin)
+            self.assertEqual(opened["controls"], [])
+            self.assertEqual(opened["preview_state"], "no_visible_text")
             self.assertEqual(call("find_controls", query="Missing")["items"], [])
         pause.assert_not_called()
         self.assertEqual([m["method"] for m in host.messages],

@@ -2,7 +2,7 @@
 
 [View releases for Apple Silicon Macs](https://github.com/dannykim32/dandy-browser/releases)
 
-Choose a release marked **Pre-release** and expand **Assets**. If there is no DMG, there is no installer available yet. GitHub's **Source code** downloads contain files for developers.
+Choose the newest Dandy beta and expand **Assets**. Download the **mac-arm64.dmg** file. The app ZIP is for the updater. GitHub's **Source code** downloads contain files for developers.
 
 Use Dandy as a second browser for testing. Production Safe Browsing is not configured. Keep using your usual browser for sensitive tasks. [Known limits](RELEASE_STATUS.md) · [Browser data and permissions](PRIVACY_AND_DATA.md)
 
@@ -18,7 +18,7 @@ If you see **Google API keys are missing**, the message comes from Chromium. Dan
 
 ## First launch
 
-Choose **From Arc** or **From Chrome** in the sidebar, or **Start fresh** to browse immediately. You can review what transfers before confirming. If you are upgrading from Beta 1, your existing Spaces stay in place. Open **Space options (…) → Import from Chrome or Arc…** for the same choices. [Transfer guide and limitations](BROWSER_IMPORT.md)
+Choose **From Arc** or **From Chrome** in the sidebar, or **Start fresh** to browse immediately. You can review what transfers before confirming. If you already use Dandy, your existing Spaces stay in place. Open **Space options (…) → Import from Chrome or Arc…** for the same choices. [Transfer guide and limitations](BROWSER_IMPORT.md)
 
 ## Update or remove
 

@@ -8,8 +8,13 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/ui_features.h"
+#include "content/public/browser/favicon_status.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/web_contents.h"
 #include "personal/identity.h"
 #include "personal/workspace.h"
+#include "ui/base/models/image_model.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/view.h"
 
@@ -28,6 +33,15 @@ int ShellOverlayCenterX(const gfx::Rect& window, int sidebar, int overlay_width)
   sidebar = std::clamp(sidebar, 0, window.width());
   const int center = window.x() + sidebar + (window.width() - sidebar) / 2;
   return std::clamp(center, window.x() + inset, window.right() - inset);
+}
+
+ui::ImageModel CommittedSiteIcon(content::WebContents* contents) {
+  auto* entry = contents->GetController().GetLastCommittedEntry();
+  if (!entry || entry->GetVirtualURL() != contents->GetVisibleURL() ||
+      !entry->GetFavicon().valid || entry->GetFavicon().image.IsEmpty()) {
+    return {};
+  }
+  return ui::ImageModel::FromImage(entry->GetFavicon().image);
 }
 
 bool UseShell(BrowserWindowInterface* browser) {

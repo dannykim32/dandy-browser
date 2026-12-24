@@ -5,7 +5,7 @@ After [fetching the pinned checkout](BUILD.md), start with a clean source commit
 ```sh
 python3 scripts/chromium.py configure --configuration distribution
 python3 scripts/chromium.py build --configuration distribution --jobs 4 --record-provenance
-app=".chromium/src/out/Distribution/Dandy.app"
+app=".chromium/src/out/${DANDY_DISTRIBUTION_OUT:-Distribution}/Dandy.app"
 python3 scripts/release.py inspect --bundle "$app"
 python3 scripts/release.py stage --bundle "$app" --stage .build/releases/candidate
 python3 scripts/release.py kit --stage .build/releases/candidate
@@ -34,3 +34,5 @@ The stage and signing tools check a pinned archive digest before extracting the 
 2. Sealing produces the signed app ZIP and **beta.xml**. Check the ZIP with the independent verifier. Test a signed older build against the candidate in an isolated Mac account before enabling delivery. Confirm restart, data retention, canceled quit, failed download, wrong signing key, stale build and manual recovery. Never downgrade a migrated profile.
 3. Publish the exact ZIP at the GitHub release tag used by the feed alongside the initial-install DMG, source and checksums. Download it anonymously and verify the checksum. Publish the unmodified **beta.xml** last at the root of the dedicated **updates** branch. Do not reformat it. Confirm the public feed matches byte for byte and the update installs from the public URL. The scripts do not publish either artifact.
 4. For a bad rollout, stop advertising the build and issue a higher fixed build. Removing a feed item cannot recall downloads. A working updater does not fetch or rebuild new Chromium revisions for maintainers.
+
+To keep a second build cache, export `DANDY_DISTRIBUTION_OUT=Release2` before configuring. Use the same name for building, testing and staging. This selects a separate subdirectory of `src/out` and configuration stamp. Both builds use the checked-in distribution arguments and the same source checks.

@@ -110,8 +110,8 @@ IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_WelcomeAppearsOnce) {
     if (width != Region()->width())
       Widen(width - Region()->width(), true);
     ASSERT_EQ(width, Region()->width());
-    for (auto name :
-         {u"Import from Arc", u"Import from Chrome", u"Start fresh"}) {
+    for (auto name : {u"Import from Arc", u"Import from Chrome",
+                      u"Set up Codex or Claude Code", u"Start fresh"}) {
       SCOPED_TRACE(testing::Message() << name << " at " << width);
       auto* button = FindSidebarButton(Region(), name);
       ASSERT_TRUE(button);

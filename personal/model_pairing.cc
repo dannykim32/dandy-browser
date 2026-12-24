@@ -26,18 +26,24 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/performance_manager/public/graph/page_node.h"
+#include "components/performance_manager/public/performance_manager.h"
 #include "components/prefs/pref_service.h"
 #include "components/prefs/scoped_user_pref_update.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "net/http/http_response_headers.h"
 #include "personal/identity.h"
 #include "personal/model_bridge_transport.h"
 #include "personal/model_frame_snapshot.h"
 #include "personal/model_query_grant.h"
+#include "personal/organization_prefs.h"
 #include "personal/workspace.h"
 #include "url/origin.h"
 
@@ -72,32 +78,54 @@ bool Publish(const base::FilePath& dir, const std::string& record) {
 
 // A new connection gets no implicit access to existing tabs in this mode.
 constexpr char kTaskTabs[] = "assistant-tabs";
+enum class TabUse { kReusable, kSeparate, kLookup };
+
 class TaskTab final : public content::WebContentsObserver {
  public:
   TaskTab(content::WebContents* tab,
           const GURL& requested,
+          TabUse use,
+          base::TimeDelta timeout,
+          base::OnceClosure on_detach,
           ModelBridgeTransport::Reply reply)
       : WebContentsObserver(tab),
         origin_(url::Origin::Create(requested)),
-        ready_(std::move(reply)) {
+        ready_(std::move(reply)),
+        on_detach_(std::move(on_detach)),
+        use_(tab->GetVisibility() == content::Visibility::HIDDEN
+                 ? use
+                 : TabUse::kSeparate) {
+    auto* handle = tabs::TabInterface::GetFromContents(tab);
+    activation_ = handle->RegisterDidActivate(base::BindRepeating(
+        [](TaskTab* self, tabs::TabInterface*) { self->Keep(); },
+        base::Unretained(this)));
+    detach_ = handle->RegisterWillDetach(
+        base::BindRepeating(&TaskTab::Detached, base::Unretained(this)));
     SetModelTaskTab(tab, true);
-    timeout_.Start(FROM_HERE, base::Seconds(20), this, &TaskTab::TimedOut);
+    timeout_.Start(FROM_HERE, timeout, this, &TaskTab::TimedOut);
   }
   ~TaskTab() override {
     if (web_contents()) {
       SetModelTaskTab(web_contents(), false);
     }
   }
+  const std::string& failure() const { return failure_; }
+  bool AwaitingResponse() const {
+    return awaiting_document_ && !left_site_ && web_contents() &&
+           !web_contents()->IsCrashed();
+  }
   bool LoadingIn(TabStripModel* strip) const {
     auto* tab = web_contents();
-    return tab && !left_site_ && !tab->IsBeingDestroyed() && !tab->IsCrashed() &&
+    return tab && !left_site_ && !tab->IsBeingDestroyed() &&
+           !tab->IsCrashed() &&
            strip->GetIndexOfWebContents(tab) != TabStripModel::kNoTab &&
-           (tab->GetController().GetPendingEntry() ||
+           (awaiting_document_ || tab->GetController().GetPendingEntry() ||
             !tab->GetPrimaryMainFrame()->IsDOMContentLoaded());
   }
   content::WebContents* Target() const {
     auto* tab = web_contents();
-    if (!tab || left_site_ || tab->IsBeingDestroyed() || tab->IsCrashed()) {
+    if (!tab || awaiting_document_ || left_site_ || tab->IsBeingDestroyed() ||
+        tab->IsCrashed()) {
       return nullptr;
     }
     auto* frame = tab->GetPrimaryMainFrame();
@@ -107,44 +135,196 @@ class TaskTab final : public content::WebContentsObserver {
                : nullptr;
   }
 
+  // Retire the previous document's grant before reusing its WebContents.
+  // A failed or superseded load must never expose the old document as a hit.
+  void Navigate(const GURL& url) {
+    replacing_ = true;
+    content::NavigationController::LoadURLParams params(url);
+    params.transition_type = ui::PAGE_TRANSITION_LINK;
+    params.has_user_gesture = false;
+    auto nav = web_contents()->GetController().LoadURLWithParams(params);
+    if (nav) {
+      navigation_id_ = nav->GetNavigationId();
+    } else {
+      Reject("Could not start the assistant navigation.");
+    }
+  }
+  void Keep() { use_ = TabUse::kSeparate; }
+  bool CanReuse(BrowserWindowInterface* browser) const {
+    return use_ == TabUse::kReusable && Untouched(browser);
+  }
+  bool CanRelease(BrowserWindowInterface* browser,
+                  const std::string& ticket) const {
+    return use_ == TabUse::kLookup && !ticket.empty() && ticket == ticket_ &&
+           Untouched(browser);
+  }
+
  private:
+  bool Untouched(BrowserWindowInterface* browser) const {
+    auto* strip = browser->GetTabStripModel();
+    auto* tab = Target();
+    if (!tab || ready_ || tab->GetVisibility() != content::Visibility::HIDDEN ||
+        tab->GetController().GetPendingEntry() || tab->IsBeingCaptured() ||
+        tab->IsCurrentlyAudible() || tab->HasRecentInteraction() ||
+        tab->HasPictureInPictureVideo() || tab->HasPictureInPictureDocument() ||
+        tab->NeedToFireBeforeUnload()) {
+      return false;
+    }
+    const int i = strip->GetIndexOfWebContents(tab);
+    if (i == TabStripModel::kNoTab || i == strip->active_index() ||
+        strip->IsTabPinned(i) || strip->IsTabBlocked(i) ||
+        strip->GetTabGroupForTab(i) || strip->GetSplitForTab(i))
+      return false;
+    // A sidebar pin, rename or folder move need not activate a tab.
+    OrganizationModel model;
+    if (!ReadOrganization(browser->GetProfile()->GetPrefs(),
+                          SpaceIdentity::GetId(browser), &model, nullptr))
+      return false;
+    const auto* node = model.Find(TabIdentity::ExistingId(tab));
+    if (node && (node->saved || node->favorite || !node->parent.empty() ||
+                 !node->title.empty()))
+      return false;
+    auto page = performance_manager::PerformanceManager::
+        GetPrimaryPageNodeForWebContents(tab);
+    return page && !page->HadUserEdits();
+  }
+
+  void Detached(tabs::TabInterface*, tabs::TabInterface::DetachReason) {
+    detach_ = {};
+    left_site_ = true;
+    if (web_contents())
+      SetModelTaskTab(web_contents(), false);
+    Observe(nullptr);
+    std::move(on_detach_).Run();
+    Finish(Fail("The assistant tab was moved or closed."));
+  }
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    if (visibility != content::Visibility::HIDDEN)
+      Keep();
+  }
   void Finish(base::DictValue result) {
     if (ready_) {
       timeout_.Stop();
       std::move(ready_).Run(std::move(result));
     }
   }
+  void Reject(std::string error) {
+    // A late failure may arrive after the opening call returned "loading".
+    // Retain its bounded diagnostic only for this connection's next reads.
+    failure_ = error;
+    left_site_ = true;
+    SetModelTaskTab(web_contents(), false);
+    Finish(Fail(std::move(error)));
+  }
   void DidFinishNavigation(content::NavigationHandle* nav) override {
-    if (!nav->IsInPrimaryMainFrame() || !nav->HasCommitted()) {
+    if (!nav->IsInPrimaryMainFrame() || left_site_) {
       return;
     }
-    if (nav->IsErrorPage() || !origin_.IsSameOriginWith(nav->GetURL())) {
-      left_site_ = true;
-      SetModelTaskTab(web_contents(), false);
-      Finish(
-          Fail("The tab reached a different origin or an error page. Open the "
-               "intended destination explicitly."));
+    if (replacing_ && nav->GetNavigationId() != navigation_id_) {
+      if (nav->HasCommitted() && !nav->IsSameDocument()) {
+        Reject("Another document replaced the requested page.");
+      }
+      return;
+    }
+    if (!nav->HasCommitted()) {
+      if (!awaiting_document_ || committed_) {
+        return;
+      }
+      auto* headers = nav->GetResponseHeaders();
+      if (nav->IsDownload()) {
+        Reject("The server returned a download instead of a readable page.");
+      } else if (headers && headers->response_code() == 204) {
+        Reject("HTTP 204. The server returned no document.");
+      } else {
+        Reject("Navigation stopped before a document loaded. Network code " +
+               std::to_string(nav->GetNetErrorCode()) + ".");
+      }
+      return;
+    }
+    if (awaiting_document_ && committed_ && !nav->IsSameDocument()) {
+      Reject("Another document replaced the page before it finished loading.");
+      return;
+    }
+    replacing_ = false;
+    committed_ = true;
+    if (!awaiting_document_) {
+      Keep();
+    }
+    if (nav->IsErrorPage()) {
+      Reject("The browser loaded an error page. Network code " +
+             std::to_string(nav->GetNetErrorCode()) + ".");
+    } else if (!origin_.IsSameOriginWith(nav->GetURL())) {
+      // Only expose the destination origin, never an SSO path or query.
+      std::string destination =
+          awaiting_document_ && nav->WasServerRedirect() &&
+                  nav->GetURL().SchemeIsHTTPOrHTTPS()
+              ? " to " + url::Origin::Create(nav->GetURL()).Serialize()
+              : "";
+      Reject("The page navigated" + destination +
+             " outside the requested origin. Check sign-in in Dandy.");
+    } else if (nav->IsSameDocument()) {
+      // Fragment navigations don't emit another DOMContentLoaded.
+      DOMContentLoaded(web_contents()->GetPrimaryMainFrame());
     }
   }
   void DOMContentLoaded(content::RenderFrameHost* frame) override {
-    if (frame == web_contents()->GetPrimaryMainFrame() && Target()) {
-      Finish(OK(base::DictValue()
-                    .Set("status", "ready")
-                    .Set("origin", origin_.Serialize())));
+    if (!committed_ || !awaiting_document_ || left_site_ ||
+        frame != web_contents()->GetPrimaryMainFrame() ||
+        !frame->IsDOMContentLoaded()) {
+      return;
+    }
+    awaiting_document_ = false;
+    if (Target() && ready_) {
+      auto data = base::DictValue()
+                      .Set("status", "ready")
+                      .Set("origin", origin_.Serialize());
+      auto* entry = web_contents()->GetController().GetLastCommittedEntry();
+      if (entry && entry->GetHttpStatusCode() > 0) {
+        data.Set("http_status", entry->GetHttpStatusCode());
+      }
+      const auto mime = web_contents()->GetContentsMimeType();
+      if (mime == "application/json" || mime.ends_with("+json")) {
+        data.Set("format", "json");
+      } else if (mime == "text/plain") {
+        data.Set("format", "text");
+      }
+      if (use_ == TabUse::kLookup) {
+        ticket_ = base::Uuid::GenerateRandomV4().AsLowercaseString();
+        data.Set("read_ticket", ticket_);
+      }
+      Finish(OK(std::move(data)));
     }
   }
   void WebContentsDestroyed() override {
     Finish(Fail("The assistant tab was closed."));
   }
   void TimedOut() {
-    Finish(
-        Fail("The tab has not finished loading. Try a page read before opening "
-             "it again."));
+    // Keep the task bound to this peer. A waiting read may observe only
+    // the requested document, even when it commits after the deadline.
+    Finish(OK(
+        base::DictValue()
+            .Set("status", "loading")
+            .Set("origin", origin_.Serialize())
+            .Set("phase", committed_ ? "document" : "navigation")
+            .Set("next",
+                 "Use read_section with query. Include wait_ms if supported. "
+                 "If waiting is unavailable, retry the read without wait_ms. "
+                 "Do not reopen the page.")));
   }
+  std::string failure_;
+  bool awaiting_document_ = true;
+  bool committed_ = false;
   const url::Origin origin_;
   bool left_site_ = false;
   ModelBridgeTransport::Reply ready_;
   base::OneShotTimer timeout_;
+  base::OnceClosure on_detach_;
+  TabUse use_;
+  bool replacing_ = false;
+  int64_t navigation_id_ = 0;
+  base::CallbackListSubscription activation_;
+  std::string ticket_;
+  base::CallbackListSubscription detach_;
 };
 
 struct Peer {
@@ -208,7 +388,10 @@ class Lease {
         base::BindRepeating(&Lease::Request, weak_.GetWeakPtr(), id),
         base::BindOnce(&Lease::Closed, weak_.GetWeakPtr(), id),
         base::BindOnce(&Lease::Ready, weak_.GetWeakPtr(), id),
-        expires_ - base::Time::Now());
+        expires_ - base::Time::Now(),
+        action_origin_ == kTaskTabs
+            ? ModelBridgeTransport::Budget::kAssistantTabs
+            : ModelBridgeTransport::Budget::kStandard);
   }
   void Ready(int id, base::FilePath endpoint, std::string) {
     if (id != pending_ || !Active()) {
@@ -272,6 +455,71 @@ class Lease {
     }
     return browser;
   }
+  void OpenTask(int id,
+                TabUse use,
+                base::TimeDelta timeout,
+                const std::string& address,
+                ModelBridgeTransport::Reply reply) {
+    const GURL url(address.size() <= 8192 ? address : "");
+    if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || url.has_username() ||
+        url.has_password()) {
+      std::move(reply).Run(
+          Fail("Enter an absolute HTTP or HTTPS URL without credentials.")
+              .Set("navigation_started", false));
+      return;
+    }
+    auto it = peers_.find(id);
+    auto* browser = Current();
+    if (action_origin_ != kTaskTabs || it == peers_.end() || !browser ||
+        !CanChangeTabLayout(browser)) {
+      std::move(reply).Run(Fail("Select the paired Space and retry.")
+                               .Set("navigation_started", false));
+      return;
+    }
+    auto& peer = it->second;
+    if (use != TabUse::kSeparate && peer.task &&
+        peer.task->AwaitingResponse()) {
+      std::move(reply).Run(
+          Fail("The previous page is still loading. Use "
+               "read_section with wait_ms or new_tab for a separate page.")
+              .Set("navigation_started", false));
+      return;
+    }
+    if (use == TabUse::kReusable && peer.task && peer.task->CanReuse(browser)) {
+      auto* tab = peer.task->Target();
+      peer.grant.reset();
+      peer.task.reset();
+      peer.task = std::make_unique<TaskTab>(
+          tab, url, use, timeout,
+          base::BindOnce(&Lease::Detached, weak_.GetWeakPtr(), id),
+          std::move(reply));
+      peer.task->Navigate(url);
+      return;
+    }
+    content::OpenURLParams params(url, content::Referrer(),
+                                  WindowOpenDisposition::kNewBackgroundTab,
+                                  ui::PAGE_TRANSITION_LINK, false);
+    // Browser-initiated opens default to a user gesture, which asks the
+    // navigator to show the entire window even for a background tab.
+    params.user_gesture = false;
+    auto* opened = browser->OpenURL(params, {});
+    if (!opened || browser->GetTabStripModel()->GetIndexOfWebContents(opened) ==
+                       TabStripModel::kNoTab) {
+      std::move(reply).Run(
+          Fail("Could not open an assistant tab in this Space."));
+      return;
+    }
+    peer.grant.reset();
+    peer.task = std::make_unique<TaskTab>(
+        opened, url, use, timeout,
+        base::BindOnce(&Lease::Detached, weak_.GetWeakPtr(), id),
+        std::move(reply));
+  }
+  void Detached(int id) {
+    auto it = peers_.find(id);
+    if (it != peers_.end())
+      it->second.grant.reset();
+  }
   void Request(int id,
                base::DictValue request,
                ModelBridgeTransport::Reply reply) {
@@ -294,16 +542,42 @@ class Lease {
       failure_delay_ = base::TimeDelta();
       pending_ = 0;
       Listen();
-      std::move(reply).Run(OK(base::DictValue().Set("protocol", 1)));
+      auto hello = base::DictValue().Set("protocol", 1);
+      if (action_origin_ == kTaskTabs)
+        hello.Set("max_navigation_wait_ms",
+                  ModelBridgeTransport::kMaxNavigationWaitMs);
+      std::move(reply).Run(OK(std::move(hello)));
       return;
     }
     auto* browser = Current();
     if (!browser) {
-      std::move(reply).Run(
-          Fail("Select the paired space in a regular window."));
+      std::move(reply).Run(Fail("Select the paired space in a regular window.")
+                               .Set("navigation_started", false));
       return;
     }
     const bool task_mode = action_origin_ == kTaskTabs;
+    if (*method == "finish_read" && task_mode) {
+      auto* strip = browser->GetTabStripModel();
+      auto* ticket = args->FindString("ticket");
+      const bool close = args->size() == 1 && ticket && peer.task &&
+                         CanChangeTabLayout(browser) &&
+                         peer.task->CanRelease(browser, *ticket);
+      bool closed = false;
+      if (close) {
+        auto* tab = peer.task->Target();
+        peer.task->Keep();
+        strip->CloseWebContentsAt(strip->GetIndexOfWebContents(tab),
+                                  TabCloseTypes::CLOSE_NONE);
+        closed = !peer.task->web_contents();
+      }
+      std::move(reply).Run(OK(base::DictValue().Set("closed", closed)));
+      return;
+    }
+    const bool lookup = args->FindBool("lookup").value_or(false);
+    const auto timeout_ms = args->FindInt("timeout_ms");
+    // Updated connectors negotiate five minutes. Older adapters have a
+    // 95-second socket deadline, so keep their shorter handoff to reads.
+    const auto wait = base::Milliseconds(timeout_ms.value_or(20000));
     if (*method == "open_page") {
       if (!task_mode) {
         std::move(reply).Run(
@@ -311,38 +585,34 @@ class Lease {
                  "update access for this host."));
         return;
       }
-      const auto* address = args->FindString("url");
-      const GURL url(address && address->size() <= 8192 ? *address : "");
-      if (args->size() != 1 || !url.is_valid() || !url.SchemeIsHTTPOrHTTPS() ||
-          url.has_username() || url.has_password()) {
+      const bool separate = args->FindBool("new_tab").value_or(false);
+      if (args->size() !=
+              (lookup || separate ? 2u : 1u) + (timeout_ms ? 1u : 0u) ||
+          (timeout_ms && (*timeout_ms < 1000 ||
+                          *timeout_ms > ModelBridgeTransport::kMaxNavigationWaitMs)) ||
+          (separate && !args->FindString("url"))) {
         std::move(reply).Run(
-            Fail("Enter an absolute HTTP or HTTPS URL without credentials."));
+            Fail("Provide exactly one URL or link reference."));
         return;
       }
-      if (!CanChangeTabLayout(browser)) {
-        std::move(reply).Run(
-            Fail("Finish the tab change in the paired window and try again."));
+      if (const auto* address = args->FindString("url")) {
+        const auto use =
+            lookup ? TabUse::kLookup
+                   : (separate ? TabUse::kSeparate : TabUse::kReusable);
+        OpenTask(id, use, wait, *address, std::move(reply));
         return;
       }
-      content::OpenURLParams params(url, content::Referrer(),
-                                    WindowOpenDisposition::kNewBackgroundTab,
-                                    ui::PAGE_TRANSITION_LINK, false);
-      auto* opened = browser->OpenURL(params, {});
-      if (!opened || browser->GetTabStripModel()->GetIndexOfWebContents(
-                         opened) == TabStripModel::kNoTab) {
-        std::move(reply).Run(
-            Fail("The browser could not open an assistant tab in the paired "
-                 "space."));
+      if (!args->FindString("link_ref")) {
+        std::move(reply).Run(Fail("Expected a URL or link reference."));
         return;
       }
-      peer.grant.reset();
-      peer.task = std::make_unique<TaskTab>(opened, url, std::move(reply));
+    } else if (!ModelPageTools::Supports(*method)) {
+      std::move(reply).Run(Fail("Unsupported page tool."));
       return;
     }
-    if (!ModelPageTools::Supports(*method)) {
-      std::move(reply).Run(
-          Fail("Select a regular web tab in the paired space, "
-               "then try a page tool."));
+    if (task_mode && peer.task && *method == "read_section" &&
+        !peer.task->failure().empty()) {
+      std::move(reply).Run(Fail(peer.task->failure()));
       return;
     }
     // Only advertise a transient state for a fresh read. An old ref must
@@ -390,6 +660,34 @@ class Lease {
           },
           weak_.GetWeakPtr(), browser->GetWeakPtr()));
     }
+    if (*method == "open_page") {
+      // Resolve the opaque handle against a fresh snapshot of this peer's
+      // document. Do not send a full URL (potentially a signed link) to the
+      // host.
+      peer.grant->RunPageTool(
+          browser, *method,
+          base::DictValue().Set("ref", *args->FindString("link_ref")),
+          base::BindOnce(
+              [](base::WeakPtr<Lease> lease, int id, bool lookup,
+                 base::TimeDelta timeout, ModelBridgeTransport::Reply reply,
+                 std::optional<base::DictValue> data, std::string error) {
+                const auto* url =
+                    data ? data->FindString("destination") : nullptr;
+                if (!lease || !url) {
+                  std::move(reply).Run(
+                      Fail(error.empty() ? "Link expired." : std::move(error))
+                          .Set("navigation_started", false));
+                  return;
+                }
+                lease->OpenTask(id,
+                                lookup ? TabUse::kLookup : TabUse::kSeparate,
+                                timeout, *url, std::move(reply));
+              },
+              weak_.GetWeakPtr(), id, lookup, wait, std::move(reply)));
+      return;
+    }
+    if (peer.task && (*method == "activate_control" || *method == "fill_field"))
+      peer.task->Keep();
     peer.grant->RunPageTool(
         browser, *method, args->Clone(),
         base::BindOnce(

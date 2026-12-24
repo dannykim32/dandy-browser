@@ -33,7 +33,6 @@ namespace personal {
 namespace {
 constexpr size_t kMaxRequestBytes = 64 * 1024;
 constexpr size_t kMaxReplyBytes = 2 * 1024 * 1024;
-constexpr size_t kMaxRequests = 128;
 using Cancellation = scoped_refptr<base::RefCountedData<base::AtomicFlag>>;
 constexpr net::NetworkTrafficAnnotationTag kLocalRead =
     net::DefineNetworkTrafficAnnotation("personal_local_model_readonly", R"(
@@ -57,10 +56,12 @@ class SocketConnection {
  public:
   SocketConnection(ModelBridgeTransport::Request request,
                    ModelBridgeTransport::Closed closed,
-                   Cancellation cancelled)
+                   Cancellation cancelled,
+                   ModelBridgeTransport::Budget budget)
       : request_(std::move(request)),
         closed_(std::move(closed)),
-        cancelled_(std::move(cancelled)) {}
+        cancelled_(std::move(cancelled)),
+        budget_(budget) {}
   ~SocketConnection() { Close("The local connection closed."); }
 
   void Start(ModelBridgeTransport::Ready ready,
@@ -138,7 +139,8 @@ class SocketConnection {
       return;
     const auto end = input_.find('\n');
     if (!waiting_for_reply_ && !write_ && end != std::string::npos) {
-      if (++request_count_ > kMaxRequests || end > kMaxRequestBytes) {
+      if (++request_count_ > static_cast<size_t>(budget_) ||
+          end > kMaxRequestBytes) {
         Close("The local request limit was reached.");
         return;
       }
@@ -150,7 +152,16 @@ class SocketConnection {
       }
       input_.erase(0, end + 1);
       waiting_for_reply_ = true;
-      ArmTimeout(base::Seconds(90));
+      // Only an assistant navigation may outlive the standard reply timer.
+      // Allow room for the browser to return a recoverable loading result.
+      const auto* method = message->FindString("method");
+      const bool navigation =
+          budget_ == ModelBridgeTransport::Budget::kAssistantTabs && method &&
+          *method == "open_page";
+      constexpr auto kNavigationTimeout =
+          base::Milliseconds(ModelBridgeTransport::kMaxNavigationWaitMs) +
+          base::Seconds(15);
+      ArmTimeout(navigation ? kNavigationTimeout : base::Seconds(90));
       request_.Run(std::move(*message),
                    base::BindPostTaskToCurrentDefault(base::BindOnce(
                        &SocketConnection::Reply, weak_factory_.GetWeakPtr())));
@@ -249,6 +260,7 @@ class SocketConnection {
   ModelBridgeTransport::Request request_;
   ModelBridgeTransport::Closed closed_;
   const Cancellation cancelled_;
+  const ModelBridgeTransport::Budget budget_;
   base::ScopedTempDir directory_;
   base::FilePath endpoint_;
   std::unique_ptr<net::UnixDomainServerSocket> listener_;
@@ -269,7 +281,8 @@ class ConnectionWorker {
                    ModelBridgeTransport::Closed closed,
                    ModelBridgeTransport::Ready ready,
                    Cancellation cancelled,
-                   base::TimeDelta invitation_lifetime) {
+                   base::TimeDelta invitation_lifetime,
+                   ModelBridgeTransport::Budget budget) {
     base::Thread::Options options;
     options.message_pump_type = base::MessagePumpType::IO;
     if (!thread_.StartWithOptions(std::move(options))) {
@@ -277,7 +290,7 @@ class ConnectionWorker {
       return;
     }
     socket_.emplace(thread_.task_runner(), std::move(request),
-                    std::move(closed), std::move(cancelled));
+                    std::move(closed), std::move(cancelled), budget);
     socket_.AsyncCall(&SocketConnection::Start)
         .WithArgs(std::move(ready), invitation_lifetime);
   }
@@ -298,7 +311,8 @@ class ModelBridgeTransport::State {
   State(Request request,
         Closed closed,
         Ready ready,
-        base::TimeDelta invitation_lifetime)
+        base::TimeDelta invitation_lifetime,
+        Budget budget)
       : worker_(base::ThreadPool::CreateSequencedTaskRunner(
                     {base::MayBlock(), base::WithBaseSyncPrimitives(),
                      base::TaskShutdownBehavior::BLOCK_SHUTDOWN}),
@@ -306,7 +320,8 @@ class ModelBridgeTransport::State {
                 base::BindPostTaskToCurrentDefault(std::move(closed)),
                 base::BindPostTaskToCurrentDefault(std::move(ready)),
                 cancelled_,
-                invitation_lifetime) {}
+                invitation_lifetime,
+                budget) {}
   ~State() {
     // Revoke queued IO work before asynchronous worker disposal can run.
     // Bytes already handed to the OS by an in-progress write cannot be
@@ -323,10 +338,12 @@ class ModelBridgeTransport::State {
 ModelBridgeTransport::ModelBridgeTransport(Request request,
                                            Closed closed,
                                            Ready ready,
-                                           base::TimeDelta invitation_lifetime)
+                                           base::TimeDelta invitation_lifetime,
+                                           Budget budget)
     : state_(std::make_unique<State>(std::move(request),
                                      std::move(closed),
                                      std::move(ready),
-                                     invitation_lifetime)) {}
+                                     invitation_lifetime,
+                                     budget)) {}
 ModelBridgeTransport::~ModelBridgeTransport() = default;
 }  // namespace personal

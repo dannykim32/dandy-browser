@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <variant>
@@ -25,30 +26,35 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/timer/timer.h"
 #include "base/uuid.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/first_run/first_run.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/chrome_pages.h"
+#include "chrome/browser/ui/tabs/tab_change_type.h"
 #include "chrome/browser/ui/tabs/tab_data.h"
+#include "chrome/browser/ui/tabs/tab_enums.h"
+#include "chrome/browser/ui/tabs/tab_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "components/favicon/core/favicon_service.h"
 #include "components/favicon_base/favicon_types.h"
 #include "components/vector_icons/vector_icons.h"
-#include "content/public/browser/favicon_status.h"
 #include "content/public/browser/navigation_controller.h"
-#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
 #include "personal/browser_import.h"
 #include "personal/command_bar.h"
+#include "personal/external_link_preview.h"
 #include "personal/github_folder.h"
 #include "personal/github_folder_view.h"
 #include "personal/identity.h"
 #include "personal/model_bridge.h"
+#include "personal/model_frame_snapshot.h"
 #include "personal/model_pairing.h"
 #include "personal/organization_drop.h"
 #include "personal/organization_model.h"
@@ -58,6 +64,7 @@
 #include "personal/saved_pages.h"
 #include "personal/shell_style.h"
 #include "personal/sidebar_editor.h"
+#include "personal/sidebar_move_menu.h"
 #include "personal/site_icons.h"
 #include "personal/smart_tab_names.h"
 #include "personal/space_icon.h"
@@ -78,7 +85,6 @@
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/compositor/layer_tree_owner.h"
 #include "ui/events/event.h"
-#include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/image/image.h"
 #include "ui/menus/simple_menu_model.h"
@@ -117,6 +123,11 @@ constexpr int kSmartTabNames = 42;
 constexpr int kFetchSiteIcons = 43;
 constexpr int kUseOriginalTitle = 44;
 constexpr int kUseSmartName = 45;
+constexpr int kDuplicateTab = 46;
+constexpr int kMoveTo = 47;
+constexpr int kAccessMenu = 48;
+constexpr int kAssistantSettings = 49;
+constexpr int kOneTimeConnection = 50;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -129,6 +140,13 @@ ui::Accelerator ArcSpaceAccelerator(size_t index) {
 ui::Accelerator AdjacentSpaceAccelerator(bool next) {
   return ui::Accelerator(next ? ui::VKEY_RIGHT : ui::VKEY_LEFT,
                          kSpaceModifiers);
+}
+ui::Accelerator BlankWindowAccelerator() {
+  return ui::Accelerator(ui::VKEY_N,
+                         ui::EF_PLATFORM_ACCELERATOR | ui::EF_CONTROL_DOWN);
+}
+ui::Accelerator QuickWindowAccelerator() {
+  return ui::Accelerator(ui::VKEY_N, ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN);
 }
 ui::Accelerator ArcSidebarAccelerator() {
   return ui::Accelerator(ui::VKEY_S, ui::EF_PLATFORM_ACCELERATOR);
@@ -173,9 +191,6 @@ ui::Accelerator ClearTemporaryAccelerator() {
   return ui::Accelerator(ui::VKEY_K,
                          ui::EF_PLATFORM_ACCELERATOR | ui::EF_SHIFT_DOWN);
 }
-// Folder destination commands are disjoint from fixed menu commands (up to
-// 3105), even for the organization model's 100,000-item limit.
-constexpr int kMoveToFolderCommand = 4000;
 constexpr std::array<std::string_view, 6> kThemeKeys = {
     "", "lavender", "mint", "sky", "rose", "sand"};
 constexpr std::array<std::u16string_view, 6> kThemeNames = {
@@ -228,7 +243,11 @@ class Sidebar final : public views::View,
                       public ui::SimpleMenuModel::Delegate,
                       public TabStripModelObserver {
  public:
-  explicit Sidebar(BrowserWindowInterface* browser) : browser_(browser) {
+  DECLARE_USER_DATA(Sidebar);
+
+  explicit Sidebar(BrowserWindowInterface* browser)
+      : browser_(browser),
+        scoped_data_(browser->GetUnownedUserDataHost(), *this) {
     palette_ = Palette(browser_, false);
     SetBackground(views::CreateSolidBackground(palette_.surface));
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
@@ -460,6 +479,8 @@ class Sidebar final : public views::View,
     AddAccelerator(ui::Accelerator(ui::VKEY_L, ui::EF_CONTROL_DOWN));
     AddAccelerator(SidebarAccelerator());
     AddAccelerator(ArcSidebarAccelerator());
+    AddAccelerator(BlankWindowAccelerator());
+    AddAccelerator(QuickWindowAccelerator());
     AddAccelerator(AddSplitAccelerator());
     AddAccelerator(CloseSplitAccelerator());
     for (size_t i = 0; i < 2; ++i)
@@ -515,6 +536,13 @@ class Sidebar final : public views::View,
       return false;
     if (accelerator == ui::Accelerator(ui::VKEY_L, ui::EF_CONTROL_DOWN)) {
       ShowCommandBar(CommandBar::Mode::kEditAddress);
+      return true;
+    }
+    if (accelerator == BlankWindowAccelerator() ||
+        accelerator == QuickWindowAccelerator()) {
+      RunCommandBarAction(accelerator == BlankWindowAccelerator()
+                              ? CommandBarAction::kBlankWindow
+                              : CommandBarAction::kQuickWindow);
       return true;
     }
     if (accelerator == SidebarAccelerator() ||
@@ -604,11 +632,18 @@ class Sidebar final : public views::View,
   void OnTabStripModelChanged(TabStripModel*,
                               const TabStripModelChange&,
                               const TabStripSelectionChange&) override {
+    tab_indices_.clear();
     ClearMissingFavicons();
     recent_tabs_->RecordActiveTab();
     QueueRefresh();
   }
-  void OnTabChangedAt(tabs::TabInterface*, TabChangeType) override {
+  void OnTabChangedAt(tabs::TabInterface*, TabChangeType change) override {
+    // No attention badge or resource counter is displayed. Keep the existing
+    // buttons and focus. Loading signals still reconcile saved destinations
+    // and titles even when no favicon or title notification follows.
+    if (change == TabChangeType::kResourceUsageOnly ||
+        change == TabChangeType::kAttentionOnly)
+      return;
     ClearMissingFavicons();
     QueueRefresh();
   }
@@ -689,6 +724,24 @@ class Sidebar final : public views::View,
       updates::SetAutomatic(!updates::Automatic());
       return;
     }
+    if (command == kAssistantSettings || command == kOneTimeConnection) {
+      // Finish the Cocoa menu loop before moving focus or opening a panel.
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE,
+          base::BindOnce(
+              [](base::WeakPtr<Sidebar> self, int command) {
+                if (!self || !self->CanHandleAccelerators()) {
+                  return;
+                }
+                if (command == kAssistantSettings) {
+                  self->RunCommandBarAction(CommandBarAction::kModelAccess);
+                } else {
+                  ShowOneTimeModelBridge(self->browser_);
+                }
+              },
+              weak_factory_.GetWeakPtr(), command));
+      return;
+    }
     if (command == kImportBrowser) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
           FROM_HERE, base::BindOnce([](base::WeakPtr<BrowserWindowInterface> owner) {
@@ -734,6 +787,13 @@ class Sidebar final : public views::View,
     }
     if (!writable_)
       return;
+    if (command == kDuplicateTab) {
+      const int index = ResolveTab(context_id_);
+      if (index >= 0 && CanChangeTabLayout(browser_) &&
+          chrome::CanDuplicateTabAt(browser_, index))
+        chrome::DuplicateTabAt(browser_, index);
+      return;
+    }
     const auto before = BeginOrganizationEdit();
     const auto id = context_id_;
     const auto* node = organization_.Find(id);
@@ -828,24 +888,32 @@ class Sidebar final : public views::View,
     if (command == 31 && node->kind == Node::Kind::kTab &&
         node->parent.empty())
       organization_.SetSaved(id, !node->saved, &error);
-    if (command == 25)
-      organization_.Move(id, "", "", &error);
-    if (command == 26 || command == 27) {
+    if (command >= SidebarMoveMenu::kFirstCommand) {
+      auto* target = move_menu_ ? move_menu_->Lookup(command) : nullptr;
+      if (!target || space_id_ != SpaceIdentity::GetId(browser_) ||
+          !CanChangeTabLayout(browser_))
+        return;
+      if (target->space != space_id_) {
+        // Tear down Cocoa's tracking loop before changing window ownership.
+        base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+            FROM_HERE,
+            base::BindOnce(&Sidebar::StartTransfer, weak_factory_.GetWeakPtr(),
+                           space_id_, id, *target));
+        return;
+      }
+      organization_.Move(id, target->folder, "", &error);
+    }
+    if (command == SidebarMoveMenu::kUp || command == SidebarMoveMenu::kDown) {
       auto siblings = organization_.Children(node->parent);
       auto at = std::ranges::find(siblings, id);
       if (at != siblings.end()) {
-        if (command == 26 && at != siblings.begin())
+        if (command == SidebarMoveMenu::kUp && at != siblings.begin())
           organization_.Move(id, node->parent, *(at - 1), &error);
-        if (command == 27 && at + 1 != siblings.end())
+        if (command == SidebarMoveMenu::kDown && at + 1 != siblings.end())
           organization_.Move(id, node->parent,
                              at + 2 == siblings.end() ? "" : *(at + 2), &error);
       }
     }
-    if (command >= kMoveToFolderCommand &&
-        static_cast<size_t>(command - kMoveToFolderCommand) <
-            menu_folders_.size())
-      organization_.Move(id, menu_folders_[command - kMoveToFolderCommand],
-                         "", &error);
     CommitOrganizationEdit(before);
     SetStatus(error);
     QueueRefresh();
@@ -910,7 +978,7 @@ class Sidebar final : public views::View,
         gfx::FontList().DeriveWithSizeDelta(4).DeriveWithWeight(
             gfx::Font::Weight::SEMIBOLD));
     welcome_detail_ = welcome_->AddChildView(std::make_unique<views::Label>(
-        u"Review tabs and bookmarks first."));
+        u"Preview tabs and bookmarks before importing."));
     welcome_detail_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
     welcome_detail_->SetMultiLine(true);
     welcome_detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
@@ -940,6 +1008,13 @@ class Sidebar final : public views::View,
       source_size.SetToMax(button->GetPreferredSize());
     for (auto& button : welcome_sources_)
       button->SetPreferredSize(source_size);
+    welcome_assistant_ = welcome_->AddChildView(
+        MakeButton(u"Set up Codex or Claude Code",
+                   base::BindRepeating(&Sidebar::RunCommandBarAction,
+                                       weak_factory_.GetWeakPtr(),
+                                       CommandBarAction::kModelAccess)));
+    welcome_assistant_->SetTooltipText(
+        u"Open Model access. You choose what to share.");
     welcome_skip_ = welcome_->AddChildView(MakeButton(
         u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
                                             weak_factory_.GetWeakPtr())));
@@ -968,6 +1043,9 @@ class Sidebar final : public views::View,
           views::CreateRoundedRectBackground(palette_.selected, 9));
       button->SetEnabledTextColors(palette_.ink);
     }
+    welcome_assistant_->SetEnabledTextColors(palette_.ink);
+    welcome_assistant_->SetBackground(
+        views::CreateRoundedRectBackground(palette_.selected, 9));
     welcome_skip_->SetEnabledTextColors(palette_.muted);
   }
 
@@ -1010,6 +1088,12 @@ class Sidebar final : public views::View,
   }
   int ResolveTab(const std::string& id) const {
     auto* tabs = browser_->GetTabStripModel();
+    // Refresh already visits every tab. Reuse that pass for repeated lookups
+    // but never treat a cached position as authority to target a tab.
+    if (auto hit = tab_indices_.find(id);
+        hit != tab_indices_.end() && hit->second < tabs->count() &&
+        TabIdentity::ExistingId(tabs->GetWebContentsAt(hit->second)) == id)
+      return hit->second;
     for (int i = 0; i < tabs->count(); ++i)
       if (TabIdentity::GetId(tabs->GetWebContentsAt(i)) == id)
         return i;
@@ -1652,10 +1736,10 @@ class Sidebar final : public views::View,
     if (url.SchemeIs("chrome") &&
         (url.host() == "newtab" || url.host() == "new-tab-page"))
       return {};
-    auto* entry = contents->GetController().GetLastCommittedEntry();
-    if (entry && entry->GetVirtualURL() == url && entry->GetFavicon().valid &&
-        !entry->GetFavicon().image.IsEmpty())
-      return ui::ImageModel::FromImage(entry->GetFavicon().image);
+    auto icon = CommittedSiteIcon(contents);
+    if (!icon.IsEmpty()) {
+      return icon;
+    }
     return CachedFavicon(url);
   }
   std::unique_ptr<OrganizationRow> MakeNodeRow(const std::string& id,
@@ -1813,21 +1897,6 @@ class Sidebar final : public views::View,
     restart_->SetBackground(
         views::CreateRoundedRectBackground(palette_.selected, 8));
   }
-  SkColor SpaceInk(const Space& space) const {
-    // The same restrained accent appears in the dock and heading, including
-    // when several Spaces share the same account and background.
-    const auto& icon = space.icon.empty() ? space.automatic_icon : space.icon;
-    const bool dark = color_utils::IsDark(palette_.surface);
-    if (icon == "home")
-      return dark ? 0xffffb8bc : 0xff914052;
-    if (icon == "work")
-      return dark ? 0xfff5cd89 : 0xff825219;
-    if (icon == "code")
-      return dark ? 0xffc7beff : 0xff544794;
-    if (icon == "book")
-      return dark ? 0xffabd9ff : 0xff275f89;
-    return dark ? 0xff92e4c4 : 0xff17644f;
-  }
   void RefreshDock(const Space& current) {
     auto spaces = WorkspaceController::Get().Spaces();
     // The current provisional window is displayed without writing its catalog.
@@ -1871,9 +1940,10 @@ class Sidebar final : public views::View,
       const size_t index = dock_ids_[i] == current.id ? current_index : i;
       const auto& space = spaces[index];
       auto* button = static_cast<views::LabelButton*>(dock_->children()[i]);
-      button->SetImageModel(views::Button::STATE_NORMAL,
-                            ui::ImageModel::FromVectorIcon(
-                                SpaceVectorIcon(space), SpaceInk(space), 18));
+      button->SetImageModel(
+          views::Button::STATE_NORMAL,
+          ui::ImageModel::FromVectorIcon(
+              SpaceVectorIcon(space), SpaceInk(space, palette_.surface), 18));
       auto tooltip = base::UTF8ToUTF16(space.DisplayName());
       if (index < 9)
         tooltip += u" · " + ArcSpaceAccelerator(index).GetShortcutText();
@@ -1913,14 +1983,18 @@ class Sidebar final : public views::View,
     auto space = WorkspaceController::Get().SpaceForBrowser(browser_);
     heading_->SetText(base::UTF8ToUTF16(space.DisplayName()));
     heading_icon_->SetImage(ui::ImageModel::FromVectorIcon(
-        SpaceVectorIcon(space), SpaceInk(space), 20));
+        SpaceVectorIcon(space), SpaceInk(space, palette_.surface), 20));
     heading_->SetEnabledColor(palette_.ink);
     heading_->SetBackgroundColor(palette_.surface);
     const auto accounts = WorkspaceController::Get().AccountName(browser_);
     const auto account_note = base::UTF8ToUTF16(
         space.name == accounts ? accounts + " profile"
                                : "Uses " + accounts + " accounts");
-    heading_->SetTooltipText(account_note);
+    heading_->SetElideBehavior(gfx::ELIDE_MIDDLE);
+    heading_->SetTooltipText(std::u16string(heading_->GetText()) + u"\n" +
+                             account_note);
+    account_label_->SetTooltipText(account_note);
+    account_label_->SetElideBehavior(gfx::ELIDE_MIDDLE);
     account_label_->SetText(account_note);
     account_label_->SetVisible(true);
     account_label_->SetEnabledColor(palette_.muted);
@@ -1997,9 +2071,12 @@ class Sidebar final : public views::View,
                      ? TabIdentity::GetId(tabs->GetActiveWebContents())
                      : "";
     std::string error;
+    tab_indices_.clear();
+    tab_indices_.reserve(tabs->count());
     for (int i = 0; i < tabs->count(); ++i) {
       auto* tab = tabs->GetTabAtIndex(i);
       const auto tab_id = TabIdentity::GetId(tabs->GetWebContentsAt(i));
+      tab_indices_.emplace(tab_id, i);
       organization_.AdoptTab(tab_id, &error);
       if (tab->IsPinned() && organization_.Find(tab_id) &&
           !organization_.Find(tab_id)->favorite)
@@ -2130,10 +2207,77 @@ class Sidebar final : public views::View,
                        },
                        weak_factory_.GetWeakPtr(), std::move(id), command));
   }
+  // Reuse the row menu's destinations and validation. Open the native menu
+  // after the palette has closed, including when the sidebar is collapsed.
+  void ShowCommandMenu(CommandBarAction action,
+                       std::string id,
+                       gfx::Rect anchor) {
+    if (!CanHandleAccelerators() || !CanRunCommandBarAction(browser_, action)) {
+      return;
+    }
+    BeginMenu();
+    ui::SimpleMenuModel* model = menu_.get();
+    if (action == CommandBarAction::kSwitchSpace) {
+      AddSpaceChoices();
+    } else {
+      const auto* node = organization_.Find(id);
+      if (!node || !writable_ ||
+          ResolveTab(id) != browser_->GetTabStripModel()->active_index()) {
+        return;
+      }
+      context_id_ = id;
+      move_menu_ = std::make_unique<SidebarMoveMenu>(
+          this, browser_, organization_, *node, CanTransfer(id));
+      model = move_menu_->root();
+    }
+    RunMenu(anchor, ui::mojom::MenuSourceType::kKeyboard, model);
+  }
+
   void RunCommandBarAction(CommandBarAction action) {
     if (!CanHandleAccelerators() || !CanRunCommandBarAction(browser_, action))
       return;
+    auto* tabs = browser_->GetTabStripModel();
+    auto* active = tabs->GetActiveWebContents();
     switch (action) {
+      case CommandBarAction::kSwitchSpace:
+      case CommandBarAction::kMoveTab: {
+        if (!active || !command_bar_ || !command_bar_->GetWidget()) {
+          return;
+        }
+        const auto bounds = command_bar_->GetBoundsInScreen();
+        base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+            FROM_HERE,
+            base::BindOnce(&Sidebar::ShowCommandMenu,
+                           weak_factory_.GetWeakPtr(), action,
+                           TabIdentity::ExistingId(active),
+                           gfx::Rect(bounds.x() + 12, bounds.y() + 58, 1, 1)));
+        return;
+      }
+      case CommandBarAction::kDuplicateTab:
+        chrome::DuplicateTabAt(browser_, tabs->active_index());
+        return;
+      case CommandBarAction::kRestoreTab:
+        chrome::ExecuteCommand(browser_, IDC_RESTORE_TAB);
+        return;
+      case CommandBarAction::kCopyURL:
+        chrome::CopyURL(browser_, active);
+        return;
+      case CommandBarAction::kFavorite:
+        tabs->SetTabPinned(tabs->active_index(), true);
+        return;
+      case CommandBarAction::kIncognito:
+        chrome::ExecuteCommand(browser_, IDC_NEW_INCOGNITO_WINDOW);
+        return;
+      case CommandBarAction::kBlankWindow:
+        // Chromium enforces private-window policy. Skip session restore and
+        // use the existing standalone role for a second regular window.
+        chrome::NewEmptyWindow(browser_->GetProfile(),
+                               /*should_trigger_session_restore=*/false);
+        return;
+      case CommandBarAction::kQuickWindow:
+        if (!OpenQuickWindow(browser_))
+          SetStatus("Couldn’t open a quick window", base::Seconds(4));
+        return;
       case CommandBarAction::kNewTab:
         NewTab();
         return;
@@ -2144,28 +2288,19 @@ class Sidebar final : public views::View,
         PinActiveTab(true);
         return;
       case CommandBarAction::kResetPin:
-      case CommandBarAction::kReplacePin:
-        if (auto* contents =
-                browser_->GetTabStripModel()->GetActiveWebContents())
-          RunSavedPageCommand(TabIdentity::ExistingId(contents),
-                              action == CommandBarAction::kResetPin
-                                  ? kResetSavedPage
-                                  : kReplaceSavedPage);
+        RunSavedPageCommand(TabIdentity::ExistingId(active), kResetSavedPage);
         return;
       case CommandBarAction::kNewFolder:
         NewFolder(false);
         return;
-      case CommandBarAction::kImportBrowser:
-        ExecuteCommand(kImportBrowser, 0);
-        return;
       case CommandBarAction::kNewSpace:
         OpenSpaceEditor(true);
         return;
+      case CommandBarAction::kSettings:
+        chrome::ShowSettings(browser_);
+        return;
       case CommandBarAction::kModelAccess:
         chrome::ShowSettingsSubPage(browser_, "modelAccess");
-        return;
-      case CommandBarAction::kOneTimeModelConnection:
-        ShowOneTimeModelBridge(browser_);
         return;
       case CommandBarAction::kAddSplit:
       case CommandBarAction::kRemoveSplit:
@@ -2347,18 +2482,28 @@ class Sidebar final : public views::View,
     CloseEditor();
     return true;
   }
+  void AddSpaceChoices() {
+    const auto current = WorkspaceController::Get().SpaceForBrowser(browser_);
+    menu_spaces_ = WorkspaceController::Get().Spaces();
+    for (size_t i = 0; i < menu_spaces_.size() && i < 1000; ++i) {
+      menu_->AddItem(1000 + i,
+                     (menu_spaces_[i].id == current.id ? u"✓ " : u"") +
+                         base::UTF8ToUTF16(menu_spaces_[i].DisplayName()));
+    }
+  }
   void SpaceMenu(views::View* anchor, bool include_catalog) {
+    BuildSpaceMenu(include_catalog, anchor == all_spaces_);
+    RunMenu(anchor->GetBoundsInScreen(), ui::mojom::MenuSourceType::kMouse);
+  }
+
+ public:
+  ui::MenuModel* BuildSpaceMenu(bool include_catalog, bool catalog_only) {
     const auto current = WorkspaceController::Get().SpaceForBrowser(browser_);
     BeginMenu();
     if (include_catalog) {
-      menu_spaces_ = WorkspaceController::Get().Spaces();
-      for (size_t i = 0; i < menu_spaces_.size() && i < 1000; ++i)
-        menu_->AddItem(1000 + i,
-                       (menu_spaces_[i].id == current.id ? u"✓ " : u"") +
-                           base::UTF8ToUTF16(menu_spaces_[i].DisplayName()));
-      if (anchor == all_spaces_) {
-        RunMenu(anchor->GetBoundsInScreen(), ui::mojom::MenuSourceType::kMouse);
-        return;
+      AddSpaceChoices();
+      if (catalog_only) {
+        return menu_.get();
       }
       menu_->AddSeparator(ui::NORMAL_SEPARATOR);
       menu_->AddItem(10, u"New space…");
@@ -2390,6 +2535,10 @@ class Sidebar final : public views::View,
                             ? u"Hide GitHub PR folder"
                             : u"Add GitHub PR folder…");
     menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+    access_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
+    access_menu_->AddItem(kAssistantSettings, u"Set up Codex or Claude Code…");
+    access_menu_->AddItem(kOneTimeConnection, u"One-time connection…");
+    menu_->AddSubMenu(kAccessMenu, u"Model access", access_menu_.get());
     menu_->AddItem(kImportBrowser, u"Import from Chrome or Arc…");
     menu_->AddItem(13, u"Toggle sidebar");
     if (updates::Available()) {
@@ -2400,8 +2549,10 @@ class Sidebar final : public views::View,
                                             ? u"Turn off automatic updates"
                                             : u"Turn on automatic updates");
     }
-    RunMenu(anchor->GetBoundsInScreen(), ui::mojom::MenuSourceType::kMouse);
+    return menu_.get();
   }
+
+ private:
   void ShowContextMenuForViewImpl(views::View* view,
                                   const gfx::Point& point,
                                   ui::mojom::MenuSourceType source) override {
@@ -2412,10 +2563,16 @@ class Sidebar final : public views::View,
     auto found = context_views_.find(view);
     if (found == context_views_.end())
       return;
-    context_id_ = found->second;
+    if (BuildRowMenu(found->second))
+      RunMenu(gfx::Rect(point, gfx::Size()), source);
+  }
+
+ public:
+  ui::MenuModel* BuildRowMenu(const std::string& id) {
+    context_id_ = id;
     const auto* node = organization_.Find(context_id_);
     if (!node)
-      return;
+      return nullptr;
     BeginMenu();
     menu_->AddItem(20, u"New folder");
     menu_->AddItem(21, u"Rename");
@@ -2430,9 +2587,10 @@ class Sidebar final : public views::View,
           menu_->AddItem(kUseOriginalTitle, u"Use original title");
       }
     }
-    menu_->AddItem(26, u"Move up");
-    menu_->AddItem(27, u"Move down");
-    menu_->AddItem(25, u"Move to top level");
+    move_menu_ = std::make_unique<SidebarMoveMenu>(
+        this, browser_, organization_, *node, CanTransfer(id));
+    if (move_menu_->root()->GetItemCount())
+      menu_->AddSubMenu(kMoveTo, u"Move to", move_menu_->root());
     if (node->kind == Node::Kind::kFolder) {
       if (auto* folder = GitHubFolder::ForProfile(browser_->GetProfile());
           folder && !folder->Enabled(space_id_) &&
@@ -2455,6 +2613,8 @@ class Sidebar final : public views::View,
                          u"Replace pinned URL with current page");
       }
       const int index = ResolveTab(context_id_);
+      if (index >= 0 && chrome::CanDuplicateTabAt(browser_, index))
+        menu_->AddItem(kDuplicateTab, u"Duplicate tab");
       if (index >= 0 || node->favorite)
         menu_->AddItem(
             24,
@@ -2475,31 +2635,130 @@ class Sidebar final : public views::View,
       if (live)
         menu_->AddItem(23, u"Close tab");
     }
-    menu_folders_.clear();
-    for (const auto& folder : organization_.snapshot()) {
-      if (folder.kind != Node::Kind::kFolder || folder.id == context_id_)
-        continue;
-      menu_->AddItem(kMoveToFolderCommand + menu_folders_.size(),
-                     base::UTF8ToUTF16("Move into: " + folder.title));
-      menu_folders_.push_back(folder.id);
-    }
-    RunMenu(gfx::Rect(point, gfx::Size()), source);
+    return menu_.get();
   }
+
+ private:
+  bool CanTransfer(const std::string& id) const {
+    auto* tabs = browser_->GetTabStripModel();
+    const int index = ResolveTab(id);
+    const auto* node = organization_.Find(id);
+    return writable_ && !drag_hold_ && editing_node_.empty() &&
+           !editor_->GetVisible() && !browser_->IsDeleteScheduled() &&
+           !tabs->closing_all() && node && !node->favorite && index >= 0 &&
+           !tabs->IsTabPinned(index) && !tabs->IsTabBlocked(index) &&
+           !tabs->GetTabGroupForTab(index) && !tabs->GetSplitForTab(index) &&
+           !IsModelTaskTab(tabs->GetWebContentsAt(index));
+  }
+
+  void StartTransfer(std::string source,
+                     std::string id,
+                     MoveDestination target) {
+    if (!CanTransfer(id) || source != SpaceIdentity::GetId(browser_) ||
+        !CanChangeTabLayout(browser_))
+      return;
+    const auto spaces = WorkspaceController::Get().Spaces();
+    const auto at = std::ranges::find(spaces, target.space, &Space::id);
+    if (at == spaces.end() ||
+        at->profile_directory !=
+            browser_->GetProfile()->GetPath().BaseName().value())
+      return;
+    WorkspaceController::Get().SelectForMove(
+        at->id, base::BindOnce(&Sidebar::FinishTransfer,
+                               weak_factory_.GetWeakPtr(), source, id, target));
+  }
+
+  void FinishTransfer(std::string source,
+                      std::string id,
+                      MoveDestination target,
+                      bool shown) {
+    auto* window = WorkspaceController::Get().presented_browser();
+    if (!shown || !window || window == browser_ ||
+        window->GetProfile() != browser_->GetProfile() ||
+        SpaceIdentity::GetId(window) != target.space ||
+        !CanChangeTabLayout(window)) {
+      SetStatus("Couldn't switch Spaces. Your tab stayed here.");
+      return;
+    }
+    auto* dest = Sidebar::Get(window->GetUnownedUserDataHost());
+    if (!dest)
+      return;
+    auto fail = [dest] {
+      dest->SetStatus(
+          "Couldn't move this tab. It stayed in its original Space.",
+          base::Seconds(5));
+    };
+    if (source != space_id_ || source != SpaceIdentity::GetId(browser_) ||
+        !CanTransfer(id) || target.space != dest->space_id_ ||
+        !dest->writable_ || dest->editor_->GetVisible() ||
+        !dest->editing_node_.empty() || dest->drag_hold_ ||
+        window->GetTabStripModel()->closing_all() ||
+        dest->organization_.Find(id))
+      return fail();
+
+    auto* from = browser_->GetTabStripModel();
+    auto* to = window->GetTabStripModel();
+    const int index = ResolveTab(id);
+    auto* page = from->GetWebContentsAt(index);
+    // Never discard one live document to merge it with another.
+    if (ActivateMatchingWebTab(window, page->GetLastCommittedURL())) {
+      dest->SetStatus("Already open here. The original tab stayed in place.",
+                      base::Seconds(5));
+      return;
+    }
+    if (from->count() == 1) {
+      // Closing a strip's final tab would close the source Space window.
+      content::OpenURLParams blank(GURL("chrome://newtab/"),
+                                   content::Referrer(),
+                                   WindowOpenDisposition::kNewBackgroundTab,
+                                   ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
+      if (!browser_->OpenURL(blank, {}) || from->count() < 2 ||
+          ResolveTab(id) != index || !CanTransfer(id))
+        return fail();
+    }
+    OrganizationModel left = organization_;
+    auto nodes = dest->organization_.snapshot();
+    Node moved = *left.Find(id);
+    moved.parent = target.folder;
+    moved.saved |= !target.folder.empty();
+    nodes.push_back(std::move(moved));
+    OrganizationModel right;
+    if (!left.ForgetTab(id, nullptr) ||
+        !right.Restore(4, std::move(nodes), nullptr) ||
+        !WriteTabTransfer(browser_->GetProfile()->GetPrefs(), source,
+                          organization_, left, target.space,
+                          dest->organization_, right))
+      return fail();
+    // Both models have been validated. Keep the WebContents, identity,
+    // navigation history and unsaved page state across the native move.
+    organization_ = std::move(left);
+    dest->organization_ = std::move(right);
+    organization_undo_.Clear();
+    dest->organization_undo_.Clear();
+    to->InsertDetachedTabAt(to->count(), from->DetachTabAtForInsertion(index),
+                            ADD_ACTIVE);
+  }
+
   void BeginMenu() {
     // Cocoa keeps a non-owning model reference after closing. Order matters.
     menu_runner_.reset();
     menu_.reset();
+    move_menu_.reset();
     theme_menu_.reset();
     icon_menu_.reset();
+    access_menu_.reset();
     menu_ = std::make_unique<ui::SimpleMenuModel>(this);
   }
-  void RunMenu(const gfx::Rect& anchor, ui::mojom::MenuSourceType source) {
+  void RunMenu(const gfx::Rect& anchor,
+               ui::mojom::MenuSourceType source,
+               ui::SimpleMenuModel* model = nullptr) {
     menu_runner_ = std::make_unique<views::MenuRunner>(
-        menu_.get(), views::MenuRunner::CONTEXT_MENU);
+        model ? model : menu_.get(), views::MenuRunner::CONTEXT_MENU);
     menu_runner_->RunMenuAt(GetWidget(), nullptr, anchor,
                             views::MenuAnchorPosition::kTopLeft, source);
   }
   const raw_ptr<BrowserWindowInterface> browser_;
+  ui::ScopedUnownedUserData<Sidebar> scoped_data_;
   std::unique_ptr<SmartTabNames> smart_names_;
   std::unique_ptr<TabShortcutDispatch> recent_tab_dispatch_;
   std::unique_ptr<RecentTabNavigation> recent_tabs_;
@@ -2527,6 +2786,7 @@ class Sidebar final : public views::View,
   raw_ptr<views::Label> welcome_title_ = nullptr;
   raw_ptr<views::Label> welcome_detail_ = nullptr;
   std::vector<raw_ptr<views::LabelButton>> welcome_sources_;
+  raw_ptr<views::LabelButton> welcome_assistant_ = nullptr;
   raw_ptr<views::LabelButton> welcome_skip_ = nullptr;
   raw_ptr<views::Label> saved_heading_ = nullptr;
   raw_ptr<views::Label> empty_saved_ = nullptr;
@@ -2547,6 +2807,7 @@ class Sidebar final : public views::View,
   std::set<std::string> requested_favicons_;
   base::CancelableTaskTracker favicon_tracker_;
   std::map<raw_ptr<views::View, CtnExperimental>, std::string> context_views_;
+  std::unordered_map<std::string, int> tab_indices_;
   std::vector<std::string> visible_ids_;
   std::vector<std::string> pin_ids_;
   std::optional<OrganizationModel> deletion_snapshot_;
@@ -2561,14 +2822,25 @@ class Sidebar final : public views::View,
   base::CallbackListSubscription deletion_changed_;
   base::CallbackListSubscription github_changed_;
   std::vector<Space> menu_spaces_;
-  std::vector<std::string> menu_folders_;
+  std::unique_ptr<SidebarMoveMenu> move_menu_;
   std::unique_ptr<ui::SimpleMenuModel> menu_;
   std::unique_ptr<ui::SimpleMenuModel> theme_menu_;
   std::unique_ptr<ui::SimpleMenuModel> icon_menu_;
+  std::unique_ptr<ui::SimpleMenuModel> access_menu_;
   std::unique_ptr<views::MenuRunner> menu_runner_;
   base::WeakPtrFactory<Sidebar> weak_factory_{this};
 };
+DEFINE_USER_DATA(Sidebar);
 }  // namespace
+ui::MenuModel* SpaceOptionsForTesting(BrowserWindowInterface* browser) {
+  auto* sidebar = Sidebar::Get(browser->GetUnownedUserDataHost());
+  return sidebar ? sidebar->BuildSpaceMenu(false, false) : nullptr;
+}
+ui::MenuModel* SidebarMenuForTesting(BrowserWindowInterface* browser,
+                                     const std::string& id) {
+  auto* sidebar = Sidebar::Get(browser->GetUnownedUserDataHost());
+  return sidebar ? sidebar->BuildRowMenu(id) : nullptr;
+}
 std::unique_ptr<views::View> CreateSidebar(BrowserWindowInterface* browser) {
   return std::make_unique<Sidebar>(browser);
 }

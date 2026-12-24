@@ -1,5 +1,6 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
+#include "base/functional/callback_helpers.h"
 #include "base/run_loop.h"
 #include "base/test/run_until.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -10,6 +11,7 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_view_views.h"
+#include "chrome/grit/theme_resources.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/test/browser_test.h"
@@ -21,6 +23,7 @@
 #include "personal/tab_shortcut_dispatch.h"
 #include "personal/workspace.h"
 #include "ui/base/accelerators/accelerator.h"
+#include "ui/base/models/image_model.h"
 #include "ui/views/focus/focus_manager.h"
 
 namespace personal {
@@ -46,6 +49,25 @@ class ArcShortcutBrowserTest : public InProcessBrowserTest {
         ui::Accelerator(key, flags));
   }
 };
+
+IN_PROC_BROWSER_TEST_F(ArcShortcutBrowserTest, InternalPagesShowProductBadge) {
+  auto* location = View()->GetLocationBarView();
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  const auto icon = [&] { return location->GetLocationIcon(base::DoNothing()); };
+  const auto product = ui::ImageModel::FromResourceId(IDR_PRODUCT_LOGO_16);
+  ASSERT_TRUE(product.IsImage());
+  ASSERT_EQ(product.Size(), gfx::Size(16, 16));
+  const auto site = icon();
+  ASSERT_FALSE(site.IsEmpty());
+  EXPECT_NE(site, product);
+  for (const char* url : {"chrome://settings/", "chrome://version/"}) {
+    ASSERT_TRUE(content::NavigateToURL(contents, GURL(url)));
+    EXPECT_EQ(icon(), product);
+  }
+  ASSERT_TRUE(content::NavigateToURL(
+      contents, embedded_test_server()->GetURL("/title2.html")));
+  EXPECT_EQ(icon(), site);
+}
 
 IN_PROC_BROWSER_TEST_F(ArcShortcutBrowserTest,
                        SplitFocusCloseAndHiddenSidebar) {

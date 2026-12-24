@@ -22,10 +22,16 @@ class ModelBridgeTransport {
   using Closed = base::OnceCallback<void(std::string)>;
   using Ready = base::OnceCallback<void(base::FilePath, std::string)>;
 
+  static constexpr int kMaxNavigationWaitMs = 300000;
+
+  // A single paired lookup may include multiple bounded observation polls.
+  enum class Budget { kStandard = 128, kAssistantTabs = 1024 };
+
   ModelBridgeTransport(Request request,
                        Closed closed,
                        Ready ready,
-                       base::TimeDelta invitation_lifetime = base::Minutes(5));
+                       base::TimeDelta invitation_lifetime = base::Minutes(5),
+                       Budget budget = Budget::kStandard);
   ModelBridgeTransport(const ModelBridgeTransport&) = delete;
   ModelBridgeTransport& operator=(const ModelBridgeTransport&) = delete;
   ~ModelBridgeTransport();

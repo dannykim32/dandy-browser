@@ -26,10 +26,11 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <img src="dandy.svg" alt="">
 <span>Dandy</span></div>
 <ul>
-  <li><span>Open the command bar</span><kbd>⌘ T</kbd></li>
-  <li><span>Search or enter an address</span><kbd>⌘ L</kbd></li>
-  <li><span>Find an open tab</span><kbd>⇧ ⌘ A</kbd></li>
+  <li><span>Open a tab or find a page</span><kbd>⌘ T</kbd></li>
+  <li><span>Edit the current address</span><kbd>⌘ L</kbd></li>
+  <li><span>Find a command</span><kbd>⌘ T &nbsp;then&nbsp; &gt;</kbd></li>
 </ul>
+<a href="chrome://settings/modelAccess">Use Dandy with Codex or Claude Code <span aria-hidden="true">→</span></a>
 </main></body></html>)HTML";
 
 constexpr std::string_view kCss = R"CSS(:root {
@@ -40,7 +41,7 @@ constexpr std::string_view kCss = R"CSS(:root {
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center;
   background: var(--paper); color: var(--ink); }
-main { width: min(330px, 100%); padding: 20px 16px max(20px, 10vh); }
+main { width: min(380px, 100%); padding: 20px 16px max(20px, 10vh); }
 .visually-hidden { position: absolute; width: 1px; height: 1px;
   overflow: hidden; clip-path: inset(50%); }
 .mark { margin: 0 0 32px; display: flex; align-items: center; justify-content: center;
@@ -51,6 +52,10 @@ ul { list-style: none; margin: 0; padding: 0; }
 li { display: flex; align-items: center; justify-content: space-between;
   gap: 12px; padding: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
 li + li { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+a { display: block; margin-top: 22px; font-size: 14px; line-height: 1.5;
+  color: var(--ink); text-underline-offset: 4px; text-decoration-color: #78b6a6; }
+a:hover, a:focus-visible { text-decoration-color: currentColor; }
+a:focus-visible { outline: 2px solid var(--muted); outline-offset: 5px; }
 kbd { color: var(--ink); font: 500 13px/1.4 system-ui, sans-serif; white-space: nowrap; }
 )CSS";
 

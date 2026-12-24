@@ -120,8 +120,8 @@ struct Walk {
       return n && (n->GetRole() == Role::kLayoutTableCell ||
                    ui::IsCellOrTableHeader(n->GetRole()));
     };
-    const Node* row = button && cell(parent) ? parent->GetUnignoredParent()
-                                             : nullptr;
+    const Node* row =
+        button && cell(parent) ? parent->GetUnignoredParent() : nullptr;
     if (row && row->GetRole() != Role::kLayoutTableRow &&
         !ui::IsTableRow(row->GetRole())) {
       row = nullptr;
@@ -133,7 +133,8 @@ struct Walk {
         return true;
       }
       return (container == parent ||
-              (row && cell(container) && container->GetUnignoredParent() == row)) &&
+              (row && cell(container) &&
+               container->GetUnignoredParent() == row)) &&
              (node.GetRole() == Role::kStaticText || CanFill(node));
     };
     size_t first = index;
@@ -280,6 +281,9 @@ std::optional<base::DictValue> ModelPageTools::Run(
   if (!CanInspect(active)) {
     return fail("Page changed or access expired.");
   }
+  // Only the installed assistant-tab lease can request this internal
+  // operation. Its result stays inside the browser, never in the MCP reply.
+  const bool resolve_link = method == "open_page" && allow_fill_ && interact_;
   const bool preview = method == "page_preview";
   if (preview && (!allow_fill_ || !interact_ || !args.empty())) {
     return fail("Preview requires an approved assistant tab and no arguments.");
@@ -287,8 +291,8 @@ std::optional<base::DictValue> ModelPageTools::Run(
   const bool find = method == "find_controls" || preview,
              outline = method == "outline_page",
              read = method == "read_section", fill = method == "fill_field",
-             act = method == "activate_control" || fill;
-  if (!Supports(method)) {
+             act = method == "activate_control" || fill || resolve_link;
+  if (!resolve_link && !Supports(method)) {
     return fail("Unknown page tool.");
   }
   if ((act && !interact_) || (fill && !allow_fill_)) {
@@ -371,6 +375,13 @@ std::optional<base::DictValue> ModelPageTools::Run(
       if (fill ? !CanFill(*e.node) : !CanActivate(*e.node)) {
         return fail("This control does not support the requested action.");
       }
+      if (resolve_link) {
+        if (!ui::IsLink(e.node->GetRole()) ||
+            saved->second.destination.empty()) {
+          return fail("This is not a direct link. Inspect the control again.");
+        }
+        return base::DictValue().Set("destination", saved->second.destination);
+      }
       ui::AXActionData action;
       action.action =
           fill ? ax::mojom::Action::kSetValue : ax::mojom::Action::kDoDefault;
@@ -434,6 +445,10 @@ std::optional<base::DictValue> ModelPageTools::Run(
     }
   }
   base::ListValue preview_text;
+  const auto mime = active->GetContentsMimeType();
+  const bool plain = mime == "application/json" || mime.ends_with("+json") ||
+                     mime == "text/plain";
+  const size_t preview_bytes = plain ? 4096 : 1024;
   size_t text_bytes = 0;
   base::ListValue items;
   int matched = 0;
@@ -467,13 +482,12 @@ std::optional<base::DictValue> ModelPageTools::Run(
         if (text.empty()) {
           continue;
         }
-        constexpr size_t kPreviewBytes = 1024;
-        if (preview_text.size() >= 20 || text_bytes >= kPreviewBytes) {
+        if (preview_text.size() >= 20 || text_bytes >= preview_bytes) {
           walk.limited = true;
           continue;
         }
-        auto chunk =
-            Clip(text, std::min<size_t>(256, kPreviewBytes - text_bytes));
+        auto chunk = Clip(text, std::min<size_t>(plain ? preview_bytes : 256,
+                                                 preview_bytes - text_bytes));
         walk.limited |= chunk.size() < text.size();
         text_bytes += chunk.size();
         if (!chunk.empty()) {

@@ -22,6 +22,10 @@
 class BrowserWindowInterface;
 class PrefService;
 class Profile;
+namespace content {
+struct OpenURLParams;
+class WebContents;
+}  // namespace content
 
 namespace personal {
 inline constexpr char kSpacesPref[] = "personal.spaces";
@@ -65,6 +69,10 @@ class WorkspaceController : public BrowserCollectionObserver {
       bool activate);
   std::string AccountName(BrowserWindowInterface* browser);
   void Select(const std::string& id);
+  // Complete only after native presentation settles. The caller rechecks
+  // the actual selection and both tab strips before committing a move.
+  void SelectForMove(const std::string& id,
+                     base::OnceCallback<void(bool)> done);
   // Open an external HTTP(S) URL in the chosen space's own profile. The
   // preview remains the request owner: closing it cancels a pending profile
   // load instead of opening a tab after the user dismissed the preview.
@@ -136,6 +144,13 @@ class WorkspaceController : public BrowserCollectionObserver {
 bool IsValidSpaceName(std::string_view name);
 // Shared by local tab-layout actions and the workspace presentation guard.
 bool CanChangeTabLayout(BrowserWindowInterface* browser);
+
+// Only for an explicit request to open a web address in a new Space tab.
+// Never intercept current-tab edits, page-created windows or session restore.
+bool ActivateMatchingWebTab(BrowserWindowInterface* browser, const GURL& url);
+bool ReuseUserLink(BrowserWindowInterface* browser,
+                   content::WebContents* source,
+                   const content::OpenURLParams& params);
 // Window and accessibility labels name the space, keeping account plumbing
 // out of the everyday navigation model. Tab error/audio labels are retained.
 std::u16string SpaceWindowTitle(BrowserWindowInterface* browser,

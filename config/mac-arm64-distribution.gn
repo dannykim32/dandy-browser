@@ -13,3 +13,6 @@ generate_about_credits = true
 
 # Ship declared feature defaults, not Chromium's synthetic startup experiments.
 disable_fieldtrial_testing_config = true
+
+# Use Chromium release assertions in the distribution build.
+dcheck_always_on = false

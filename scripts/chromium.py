@@ -71,7 +71,15 @@ class Checkout:
         if configuration not in ("development", "distribution"):
             raise SetupError("Unknown build configuration.")
         self.configuration = configuration
-        self.out = "out/Distribution" if configuration == "distribution" else OUT
+        self.out = OUT
+        if configuration == "distribution":
+            # Moving a large GN output tree invalidates its cached commands.
+            # Accept only a distinct leaf under src/out for parallel builds.
+            leaf = os.environ.get("DANDY_DISTRIBUTION_OUT", "Distribution")
+            if (not leaf.isascii() or not leaf.isalnum() or
+                    leaf.lower() == Path(OUT).name.lower()):
+                raise SetupError("Expected a distribution output name such as Distribution2")
+            self.out = f"out/{leaf}"
         self.config_file = self.root / "config" / (
             "mac-arm64-distribution.gn" if configuration == "distribution" else "mac-arm64.gn")
         self.lock = json.loads((self.root / "chromium.lock.json").read_text())
@@ -258,6 +266,8 @@ class Checkout:
 
     def configuration_stamp(self):
         suffix = "-distribution" if self.configuration == "distribution" else ""
+        if suffix and self.out != "out/Distribution":
+            suffix += "-" + Path(self.out).name
         return self.workspace / (".configured-fingerprint" + suffix)
 
     def verify_patches(self):

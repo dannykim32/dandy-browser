@@ -75,6 +75,18 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
             view->GetAccessibleWindowTitle().find(u"Reading"));
 }
 
+IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, SetupLinkOpensModelAccess) {
+  ASSERT_TRUE(
+      ui_test_utils::NavigateToURL(browser(), GURL("chrome://newtab/")));
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  content::TestNavigationObserver observer(contents);
+  ASSERT_TRUE(
+      content::ExecJs(contents, "document.querySelector('main a').click()"));
+  observer.Wait();
+  EXPECT_EQ(contents->GetLastCommittedURL(),
+            GURL("chrome://settings/modelAccess"));
+}
+
 IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, UpstreamNewTabFocusesAddress) {
   auto* tabs = browser()->GetTabStripModel();
   const int before = tabs->count();

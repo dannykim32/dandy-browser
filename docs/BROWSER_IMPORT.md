@@ -1,6 +1,6 @@
 # Move from Chrome or Arc on macOS
 
-The importer is available starting in Beta 2. Both builds use the same app name and Chromium version. Check the release tag when downloading.
+The importer is available starting in Beta 2. Several releases share a Chromium version. Check the Dandy release tag when downloading.
 
 1. Quit Chrome or Arc with **⌘Q** while the tabs you want are still open. Closing windows first can remove them from the saved session.
 2. On a fresh install, click **From Arc** or **From Chrome** under **Welcome to Dandy** in the sidebar. To skip setup, click **Start fresh**. On an upgrade or anytime later, open **Space options (…) → Import from Chrome or Arc…** and choose the browser. You can also press **⌘T**, type **>Import from Chrome or Arc** and press Return.

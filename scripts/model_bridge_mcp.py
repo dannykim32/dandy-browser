@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import queue
 import select
 import shutil
 import socket
@@ -12,9 +13,13 @@ import stat
 import subprocess
 import tempfile
 import time
+import threading
 import sys
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+MAX_NAVIGATION_MS = 300_000
+SOCKET_TIMEOUT = 95
+PROGRESS_INTERVAL = 15
 MAX_INPUT = 512 * 1024
 MAX_BROWSER_REPLY = 2 * 1024 * 1024
 # The document can change during capture, or a menu can render after load.
@@ -38,6 +43,10 @@ class BridgeError(Exception):
     pass
 
 
+class NavigationRefused(BridgeError):
+    """The browser confirmed that no replacement task was started."""
+
+
 class Disconnected(BridgeError):
     """The last operation may already have reached the browser."""
 
@@ -56,7 +65,7 @@ PAGE_METHODS = ("outline_page", "find_controls", "read_section", "activate_contr
 
 
 TASK_METHODS = {
-    "open_page": "Open an HTTP(S) URL in a new assistant tab. Pass find for matching controls instead of a general preview. Use returned refs directly. For multiple tasks supply plan and task on first open, then task on each open. Check progress for missed tasks. Set preview=false to skip reading.",
+    "open_page": "Open in the background. Direct URLs reuse this connection’s untouched assistant tab. Set new_tab=true only to keep a separate page. Give exactly one of url (absolute HTTP/S) or link_ref (a link ref from the current assistant tab). Prefer link_ref for ordinary links, including ones that open new tabs. This loads the link directly without running its click handler. Use find for controls or read_after for literal text instead of a general preview. For one-off research add close_after_read=true to release an untouched tab on a match. Use returned refs directly. For multiple tasks supply plan and task on first open, then task on each open. Check progress for missed tasks. Set preview=false to skip reading.",
     "fill_field": "Set one text or search field with nonsecret text. Does not press Enter. Other unchanged fields and buttons from that search remain usable.",
 }
 
@@ -161,6 +170,27 @@ def private_read(path):
     return path.read_text()
 
 
+def complete_match(observation, query):
+    """Only release a tab if the returned evidence actually contains the phrase."""
+    if (not isinstance(observation, dict) or observation.get("scan_limited")
+            or "next_offset" in observation):
+        return False
+    found = False
+    for item in observation.get("items", []):
+        if not isinstance(item, dict):
+            return False
+        cells = item.get("cells", [item])
+        if not isinstance(cells, list):
+            return False
+        for cell in cells:
+            if not isinstance(cell, dict) or cell.get("truncated"):
+                return False
+            text = cell.get("text")
+            if isinstance(text, str) and query.casefold() in text.casefold():
+                found = True
+    return found
+
+
 class TaskProgress:
     """Per peer, track evidence gaps rather than claiming a task is solved."""
 
@@ -169,20 +199,29 @@ class TaskProgress:
         self.current = None
 
     def opening(self, args):
-        if "plan" in args:
-            self.states = dict.fromkeys(args["plan"], "unopened")
+        current = {} if args.get("discard_plan") else self.states
+        if any(value != "read" for value in current.values()):
+            if "plan" in args:
+                raise BridgeError("A plan is active. Supply its task label or explicitly set discard_plan=true.")
+            if "task" not in args:
+                raise BridgeError("Supply task from the active plan or explicitly set discard_plan=true.")
+        states = dict.fromkeys(args["plan"], "unopened") if "plan" in args else current
         task = args.get("task")
-        if task is not None and task not in self.states:
-            raise BridgeError("Choose a task from this connection's plan or supply a new plan.")
-        self.current = None
+        if task is not None and task not in states:
+            raise BridgeError("Choose a task from the current plan.")
+        return states
 
     def record(self, method, args, data):
         if not self.states or not isinstance(data, dict):
             return data
-        if method == "open_page" and data.get("status") == "ready":
+        if method == "open_page" and data.get("status") in ("ready", "loading"):
             self.current = args.get("task")
             if self.current:
-                self.states[self.current] = "read" if data.get("excerpt") else "needs_read"
+                observation = data.get("observation")
+                observed = isinstance(observation, dict) and observation.get("items")
+                self.states[self.current] = "read" if data.get("excerpt") or observed else "needs_read"
+            if data.get("closed"):
+                self.current = None
         elif self.current and method in ("activate_control", "fill_field"):
             observation = data.get("observation")
             observed = isinstance(observation, dict) and observation.get("items")
@@ -202,6 +241,8 @@ class BrowserConnection:
         self.client_name = client_name
         self.socket = None
         self.reader = None
+        self.navigation_wait_ms = None
+        self.on_wait = None
         self.progress = TaskProgress()
         self.task_origin = None
 
@@ -261,13 +302,34 @@ class BrowserConnection:
                     or entry.st_uid != os.geteuid()):
                 raise BridgeError("Use the private connection created by Dandy.")
             self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self.socket.settimeout(95)
+            self.socket.settimeout(SOCKET_TIMEOUT)
             self.socket.connect(str(self.endpoint))
             self.reader = self.socket.makefile("rb")
-            self._request("hello", hello)
+            capabilities = self._request("hello", hello)
+            # An older browser does not accept navigation options. Negotiate
+            # per connection so a rollback or a re-pair resets the default.
+            self.navigation_wait_ms = None
+            if (isinstance(capabilities, dict) and
+                    capabilities.get("max_navigation_wait_ms") == MAX_NAVIGATION_MS):
+                self.navigation_wait_ms = MAX_NAVIGATION_MS
         except (OSError, ValueError, BridgeError):
             self.close()
             raise
+
+    def _wait_for_navigation(self):
+        # One wire request, no polling the site. Report elapsed seconds only
+        # when the MCP client requested progress. Bound the entire wait even
+        # if the browser stops responding.
+        start = time.monotonic()
+        deadline = start + MAX_NAVIGATION_MS / 1000 + 25
+        while self.on_wait:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError
+            if select.select([self.socket], [], [], min(PROGRESS_INTERVAL, remaining))[0]:
+                break
+            self.on_wait(round(time.monotonic() - start, 3))
+        self.socket.settimeout(max(0.001, deadline - time.monotonic()))
 
     def _request(self, method, params):
         try:
@@ -275,7 +337,15 @@ class BrowserConnection:
             if len(frame) > 64 * 1024:
                 raise BridgeError("The browser request exceeds its limit.")
             self.socket.sendall(frame)
-            frame = self.reader.readline(MAX_BROWSER_REPLY + 2)
+            # Outlast the native navigation watchdog, including its reply
+            # grace period. Ordinary reads and consent keep their own limits.
+            if method == "open_page":
+                self._wait_for_navigation()
+            try:
+                frame = self.reader.readline(MAX_BROWSER_REPLY + 2)
+            finally:
+                if method == "open_page":
+                    self.socket.settimeout(SOCKET_TIMEOUT)
             if not frame:
                 self.close()
                 raise Disconnected("The browser connection closed.")
@@ -288,6 +358,8 @@ class BrowserConnection:
                 raise BridgeError("The browser returned an invalid reply.")
             if not result["ok"]:
                 error = result.get("error")
+                if method == "open_page" and result.get("navigation_started") is False:
+                    raise NavigationRefused(error[:512] if isinstance(error, str) else "Link refused.")
                 raise BridgeError(error[:512] if isinstance(error, str) else "The browser refused this query.")
             if "data" not in result:
                 self.close()
@@ -327,11 +399,50 @@ class BrowserConnection:
         return None
 
     def _open_page(self, arguments):
-        opened = self._request("open_page", {"url": arguments["url"]})
+        selector = "link_ref" if "link_ref" in arguments else "url"
+        states = self.progress.opening(arguments)
+        params = {selector: arguments[selector]}
+        wait = arguments.get("timeout_ms", self.navigation_wait_ms)
+        if wait is not None:
+            params["timeout_ms"] = wait
+        if arguments.get("close_after_read"):
+            params["lookup"] = True
+        elif arguments.get("new_tab"):
+            params["new_tab"] = True
+        try:
+            opened = self._request("open_page", params)
+        except NavigationRefused:
+            raise
+        except BridgeError:
+            self.task_origin = self.progress.current = None
+            raise
+        self.task_origin = self.progress.current = None
+        self.progress.states = states
         if not isinstance(opened, dict):
             raise BridgeError("The browser returned an invalid navigation result.")
-        if opened.get("status") == "ready" and isinstance(opened.get("origin"), str):
+        ticket = opened.pop("read_ticket", None)
+        if opened.get("status") in ("ready", "loading") and isinstance(opened.get("origin"), str):
             self.task_origin = opened["origin"]
+        if opened.get("status") == "loading":
+            return opened
+        if "read_after" in arguments and self.task_origin:
+            try:
+                observation = self._observe(arguments["read_after"], arguments.get("wait_ms", 1500))
+            except (BridgeError, OSError, ValueError):
+                observation = "unavailable"
+            opened["observation"] = observation
+            if arguments.get("close_after_read"):
+                opened["closed"] = False
+                if ticket and complete_match(observation, arguments["read_after"]):
+                    try:
+                        result = self._request("finish_read", {"ticket": ticket})
+                        if isinstance(result, dict) and result.get("closed") is True:
+                            opened["closed"] = True
+                            self.task_origin = None
+                    except BridgeError:
+                        # Never repeat a close or discard the successful observation.
+                        opened["closed"] = None
+            return opened
         if not arguments.get("preview", True) or opened.get("status") != "ready":
             return opened
 
@@ -353,6 +464,10 @@ class BrowserConnection:
             return result
         if not isinstance(preview.get("excerpt"), list):
             return fallback
+        if not preview["excerpt"]:
+            result["preview_state"] = "no_visible_text"
+            result["next"] = ("Text may still be rendering. Try read_section with a query "
+                              "and wait_ms before inferring there are no results.")
         return {**result, "excerpt": preview["excerpt"]}
 
     def _observe(self, query, wait_ms):
@@ -385,8 +500,6 @@ class BrowserConnection:
 
     def _dispatch(self, method, args):
         if method == "open_page":
-            self.progress.opening(args)
-            self.task_origin = None
             return self._open_page(args)
         if "read_after" in args or "wait_ms" in args:
             if not self.task_origin:
@@ -447,22 +560,31 @@ def schema(method, installed=True):
         properties["find"] = {"type": "string", "minLength": 1, "maxLength": 512,
                               "description": "Return controls matching this short literal phrase in place of a preview."}
         properties["preview"] = {"type": "boolean", "default": True}
-        required = ["url"]
+        properties["timeout_ms"] = {"type": "integer", "default": MAX_NAVIGATION_MS, "minimum": 1000, "maximum": MAX_NAVIGATION_MS,
+            "description": "Waits up to five minutes automatically. To return sooner, set a shorter wait. For loading, use read_section with query and wait_ms on the same tab."}
+        properties["new_tab"] = {"type": "boolean", "default": False,
+            "description": "With url only. Keep this page separate for comparison. Omit for repeated queries."}
+        properties["close_after_read"] = {"type": "boolean", "default": False,
+            "description": "With read_after only. Release this new tab on a match. Check closed in the result."}
+        properties["link_ref"] = {"type": "string", "minLength": 36, "maxLength": 36,
+                                  "description": "Use a link's ref instead of url. Never guess a destination."}
     if method == "fill_field":
         properties["ref"] = {"type": "string", "minLength": 36, "maxLength": 36}
         properties["text"] = {"type": "string", "minLength": 1, "maxLength": 512}
         required = ["ref", "text"]
     if method == "open_page":
         label = {"type": "string", "minLength": 1, "maxLength": 32}
+        properties["discard_plan"] = {"type": "boolean", "default": False,
+            "description": "Explicitly abandon the previous checklist when switching tasks. Does not mark tasks read."}
         properties["plan"] = {"type": "array", "items": label, "minItems": 2, "maxItems": 16,
                               "uniqueItems": True, "description": "First open only. Short nonsecret task labels in this batch."}
         properties["task"] = {**label, "description": "The plan label for this tab. Supply on every planned open."}
-    if installed and method in ("activate_control", "fill_field", "read_section"):
+    if installed and method in ("open_page", "activate_control", "fill_field", "read_section"):
         properties["wait_ms"] = {"type": "integer", "minimum": 0, "maximum": 8000,
                                  "description": "Assistant tabs only. Wait for matching text with query alone or read_after."}
         if method != "read_section":
             properties["read_after"] = {"type": "string", "minLength": 1, "maxLength": 512,
-                                        "description": "After dispatch, look for this literal result text in the assistant tab. Default wait 1500 ms."}
+                                        "description": "After navigation or dispatch, look for this literal result text in the assistant tab. Default wait 1500 ms."}
     if method == "search_bookmarks":
         properties = {
             "query": {"type": "string", "minLength": 1, "maxLength": 256},
@@ -488,8 +610,27 @@ def validate_arguments(method, arguments, installed=True):
         spec = schema(method, installed)
         if set(arguments) - spec["properties"].keys() or set(spec["required"]) - arguments.keys():
             raise ValueError("Missing or unknown tool argument.")
+        if method == "open_page" and len({"url", "link_ref"} & arguments.keys()) != 1:
+            raise ValueError("Provide exactly one URL or link reference.")
         if method == "read_section" and not ({"query", "ref"} & arguments.keys()):
             raise MissingSectionSelector("Pass query with a short phrase or ref from outline_page.")
+        if "discard_plan" in arguments and type(arguments["discard_plan"]) is not bool:
+            raise ValueError("Invalid checklist option.")
+        if "timeout_ms" in arguments:
+            timeout = arguments["timeout_ms"]
+            if type(timeout) is not int or not 1000 <= timeout <= MAX_NAVIGATION_MS:
+                raise ValueError("Invalid navigation deadline.")
+        if "new_tab" in arguments:
+            if type(arguments["new_tab"]) is not bool or (
+                    arguments["new_tab"] and ("url" not in arguments or arguments.get("close_after_read"))):
+                raise ValueError("Separate tabs require a URL without close_after_read.")
+        if "close_after_read" in arguments:
+            if type(arguments["close_after_read"]) is not bool or (
+                    arguments["close_after_read"] and "read_after" not in arguments):
+                raise ValueError("Closing a lookup requires read_after.")
+        if method == "open_page" and "read_after" in arguments and (
+                "find" in arguments or arguments.get("preview") is False):
+            raise ValueError("Use read_after alone for a targeted lookup.")
         if "find" in arguments and arguments.get("preview") is False:
             raise ValueError("A control search requires a preview.")
         if "plan" in arguments:
@@ -516,7 +657,7 @@ def validate_arguments(method, arguments, installed=True):
                     raise ValueError("Invalid single-line tool argument.")
             if key in ("query", "read_after", "find") and (not isinstance(value, str) or not value.strip() or len(value.encode()) > 512):
                 raise ValueError("Enter up to 512 UTF-8 bytes of search text.")
-            if key == "ref" and (not isinstance(value, str) or len(value) != 36):
+            if key in ("ref", "link_ref") and (not isinstance(value, str) or len(value) != 36):
                 raise ValueError("Use a reference returned by the browser.")
         return
     if set(arguments) - {"query", "max_count"}:
@@ -535,7 +676,7 @@ class Adapter:
         self.methods = ({k: METHODS[k] for k in PAGE_METHODS} | TASK_METHODS) if installed else METHODS
         if installed:
             self.methods["activate_control"] = (
-                "Click once. Can submit forms or change site data. In assistant tabs use read_after for a result phrase "
+                "In assistant tabs prefer open_page with link_ref for navigation. Click a button or scripted control once. A new tab created by a click is not automatically the task tab. Can submit forms or change site data. In assistant tabs use read_after for a result phrase "
                 "that only appears after the click. Discard old refs after navigation. If observation fails, inspect without repeating the click.")
             self.methods["fill_field"] += " Use read_after for live filter results."
         self.connection = connection
@@ -543,7 +684,7 @@ class Adapter:
         self.initialized = False
         self.ready = False
 
-    def handle(self, message):
+    def handle(self, message, queued_ms=0, notify=None):
         if (not isinstance(message, dict) or message.get("jsonrpc") != "2.0"
                 or not isinstance(message.get("method"), str)):
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid JSON-RPC request."}}
@@ -571,9 +712,9 @@ class Adapter:
                 response["result"] = {
                     "protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "dandy", "version": "0.5.2"},
+                    "serverInfo": {"name": "dandy", "version": "0.6.0"},
                     "instructions": (
-                        ("Use Dandy for website tasks. If the site is not already open, start with open_page when Browse in assistant tabs is enabled. "
+                        ("Use Dandy for website tasks. In Browse in assistant tabs, start with open_page even when the user already has the page open. Follow ordinary links using open_page with link_ref. Do not switch to desktop control without asking. "
                          "Use open_page results first. For missing details use read_section or find_controls. In assistant-tab mode these tools target the last page you opened in this connection. "
                          "For independent tasks track each with plan and task. Before claiming success check evidence for every request. "
                          "Progress reports visits and reads only. Verify the actual answer even when both lists are empty. ")
@@ -599,10 +740,25 @@ class Adapter:
                 arguments = params.get("arguments", {})
                 validate_arguments(name, arguments, self.installed)
                 try:
-                    data = self.connection.call(name, arguments)
+                    started = time.monotonic()
+                    meta = params.get("_meta")
+                    token = meta.get("progressToken") if isinstance(meta, dict) else None
+                    if name == "open_page" and notify and type(token) in (str, int):
+                        self.connection.on_wait = lambda elapsed: notify({
+                            "jsonrpc": "2.0", "method": "notifications/progress",
+                            "params": {"progressToken": token, "progress": elapsed,
+                                       "message": "Waiting for the page to load."}})
+                    try:
+                        data = self.connection.call(name, arguments)
+                    finally:
+                        self.connection.on_wait = None
+                    if queued_ms >= 100 and isinstance(data, dict):
+                        data = {**data, "queue_ms": queued_ms,
+                                "tool_ms": round((time.monotonic() - started) * 1000)}
                     response["result"] = {"content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False, separators=(",", ":"))}], "structuredContent": {"result": data}, "isError": False}
                 except BridgeError as error:
-                    response["result"] = {"content": [{"type": "text", "text": str(error)}], "isError": True}
+                    delay = f"Queued for {queued_ms} ms. " if queued_ms >= 100 else ""
+                    response["result"] = {"content": [{"type": "text", "text": delay + str(error)}], "isError": True}
             else:
                 response["error"] = {"code": -32601, "message": "Method not found."}
         except MissingSectionSelector as exc:
@@ -610,6 +766,33 @@ class Adapter:
         except (ValueError, TypeError, UnicodeError):
             response["error"] = {"code": -32602, "message": "Invalid parameters for this browser request."}
         return response
+
+
+def incoming_frames():
+    # Timestamp a bounded number of incoming lines while the previous tool
+    # waits. Only the main thread can dispatch calls or touch the connection.
+    frames = queue.Queue(maxsize=16)
+
+    def receive():
+        try:
+            with os.fdopen(os.dup(sys.stdin.fileno()), "rb") as source:
+                while line := source.readline(MAX_INPUT + 2):
+                    frames.put((time.monotonic(), line))
+                    if len(line) > MAX_INPUT:
+                        break
+        finally:
+            frames.put(None)
+
+    threading.Thread(target=receive, name="mcp-input", daemon=True).start()
+    while frame := frames.get():
+        received, line = frame
+        yield line, round((time.monotonic() - received) * 1000)
+
+
+def write_frame(message):
+    # Escape lone surrogates in JSON string IDs before writing to UTF-8.
+    sys.stdout.write(json.dumps(message, ensure_ascii=True, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
 
 
 def main():
@@ -636,22 +819,16 @@ def main():
     connection = BrowserConnection(args.endpoint, args.installed or args.client_name or "Local model client", binding)
     adapter = Adapter(connection, bool(args.installed or args.client_name), installed=bool(args.installed))
     try:
-        while True:
-            line = sys.stdin.buffer.readline(MAX_INPUT + 2)
-            if not line:
-                break
+        for line, queued_ms in incoming_frames():
             if not line.endswith(b"\n") or len(line) > MAX_INPUT:
                 print("MCP request exceeded its frame limit.", file=sys.stderr)
                 return 1
             try:
-                reply = adapter.handle(loads(line))
+                reply = adapter.handle(loads(line), queued_ms, write_frame)
             except (ValueError, UnicodeError, RecursionError):
                 reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Invalid JSON."}}
             if reply is not None:
-                # Escaping also preserves JSON string IDs containing lone surrogates
-                # without passing invalid scalar values to UTF-8 stdout.
-                sys.stdout.write(json.dumps(reply, ensure_ascii=True, separators=(",", ":")) + "\n")
-                sys.stdout.flush()
+                write_frame(reply)
     except (KeyboardInterrupt, BrokenPipeError):
         return 0
     finally:

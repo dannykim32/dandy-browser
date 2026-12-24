@@ -32,6 +32,7 @@ source_set("shell_style") {
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui/browser_window",
+    "//content/public/browser",
     "//ui/gfx/geometry",
   ]
 }
@@ -105,6 +106,7 @@ source_set("command_bar_navigation") {
     "command_bar_navigation.h",
   ]
   deps = [
+    ":workspace",
     "//chrome/browser/autocomplete:autocomplete",
     "//chrome/browser/ui/browser_window",
     "//components/omnibox/browser",
@@ -133,6 +135,7 @@ source_set("command_bar") {
     ":identity",
     ":shell_style",
     "//base:i18n",
+    "//chrome/app:command_ids",
     "//chrome/app/vector_icons",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui:browser_commands",
@@ -142,6 +145,7 @@ source_set("command_bar") {
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/views/frame:browser_view_header",
     "//components/omnibox/browser",
+    "//components/prefs",
     "//components/vector_icons",
     "//content/public/browser",
     "//ui/base",
@@ -217,14 +221,18 @@ source_set("model_bridge") {
     ":identity",
     ":model_bridge_transport",
     ":model_query_grant",
+    ":organization_prefs",
     ":shell_style",
     ":workspace",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/views/frame:browser_view_header",
+    "//components/performance_manager",
     "//components/prefs",
+    "//components/tabs:public",
     "//content/public/browser",
+    "//net",
     "//ui/base",
     "//ui/base/clipboard",
     "//ui/gfx",
@@ -276,6 +284,7 @@ test("workspace_browser_tests") {
     "tests/browser_import_browsertest.cc",
     "tests/arc_shortcut_browsertest.cc",
     "tests/command_bar_browsertest.cc",
+    "tests/external_link_address_browsertest.mm",
     "tests/github_folder_browsertest.cc",
     "tests/native_messaging_browsertest.cc",
     "tests/model_bridge_browsertest.cc",
@@ -308,6 +317,7 @@ test("workspace_browser_tests") {
     ":organization_prefs",
     ":saved_pages",
     ":shell_style",
+    ":sidebar",
     ":sidebar_controls",
     ":tab_shortcut_dispatch",
     ":split_view",
@@ -366,6 +376,7 @@ test("workspace_browser_tests") {
   ]
   if (is_mac) {
     ldflags = [ "-Wl,-ObjC" ]
+    frameworks = [ "AppKit.framework" ]
     data_deps = [
       "//chrome:browser_tests_pak",
       "//chrome:chrome_framework",
@@ -443,21 +454,25 @@ source_set("external_link_preview") {
     "external_link_preview_mac.mm",
   ]
   deps = [
+    ":command_bar",
+    ":identity",
     ":space_icon",
     ":shell_style",
     ":workspace",
     "//base",
+    "//chrome/browser/prefs",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/browser_window:create_browser_window",
     "//chrome/browser/ui/startup:startup_tab",
     "//chrome/browser/ui/tabs:tab_strip",
-    "//chrome/browser/ui/views/frame:browser_view",
+    "//chrome/browser/ui/views/frame:browser_view_header",
     "//components/prefs",
     "//content/public/browser",
     "//ui/base",
     "//ui/gfx",
     "//ui/native_theme",
+    "//url",
     "//ui/views",
   ]
   frameworks = [
@@ -468,6 +483,7 @@ source_set("external_link_preview") {
 }
 
 source_set("space_icon") {
+  public_deps = [ "//skia" ]
   sources = [
     "space_icon.cc",
     "space_icon.h",
@@ -475,6 +491,7 @@ source_set("space_icon") {
   deps = [
     ":workspace",
     "//chrome/app/vector_icons",
+    "//ui/gfx:color_utils",
     "//components/vector_icons",
   ]
 }
@@ -596,6 +613,8 @@ source_set("sidebar") {
     "recent_tab_navigation.h",
     "sidebar.cc",
     "sidebar.h",
+    "sidebar_move_menu.cc",
+    "sidebar_move_menu.h",
     "smart_tab_names.cc",
     "smart_tab_names.h",
     "updates.h",
@@ -606,6 +625,7 @@ source_set("sidebar") {
     ":browser_import",
     "//chrome/browser/first_run",
     ":command_bar",
+    ":external_link_preview",
     ":github_folder",
     ":github_folder_view",
     ":identity",
@@ -621,10 +641,13 @@ source_set("sidebar") {
     ":temporary_tab_clear",
     ":workspace",
     "//base",
+    "//chrome/app/theme:theme_resources",
+    "//chrome/app:command_ids",
     "//chrome/app/vector_icons",
     "//chrome/browser/favicon:favicon",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/sessions",
+    "//chrome/browser/ui:browser_commands",
     "//chrome/browser/ui:view_ids",
     "//chrome/browser/ui:chrome_pages",
     "//chrome/browser/ui/browser_window",

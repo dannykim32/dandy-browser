@@ -2,6 +2,22 @@
 
 This describes the project-owned features in the source snapshot. It is not a claim that Chromium, visited websites, Google services or installed extensions make no network requests. Check the exact configuration and release notes of any future signed build before relying on it.
 
+## Privacy and resources in Beta 10 development builds
+
+Open **Settings → Privacy and resources**. The panel reads Chromium preferences. Opening it leaves them alone. Third-party cookie blocking, search suggestions and preloading apply to this profile, including other Spaces sharing it. Memory Saver applies across profiles in this installation. Managed settings still follow browser policy.
+
+For fewer requests before you navigate, turn off **Preload pages** and **Suggest searches as you type**. To reduce cross-site cookie access, enable **Block third-party cookies**. Some embedded sign-ins may need an exception. The [local test](BETA_10.md) covers one unpartitioned cookie. Tracking through other storage, identity, IP addresses or fingerprinting remains possible.
+
+**Memory Saver** can unload inactive tabs that must reload when revisited. In assistant tabs, one-off text lookups can also release a new, untouched tab when the connector requests it. Normal browsing and other agent tabs stay open. A closed lookup can still appear in browsing history. See [one-off lookups](MODEL_CLIENT_SETUP.md#one-off-lookups-in-beta-10-development-builds).
+
+## More controls in Settings
+
+Press **⌘,** or use **⌘T** and `>settings`. Opening a page leaves your preferences unchanged.
+
+- **Third-party cookies** controls cross-site cookies. Blocking them can prevent an embedded service from recognizing you across sites. It can also affect embedded sign-ins. Add a site exception if needed. Blocking cookies alone does not prevent fingerprinting or first-party tracking.
+- **Privacy and security** manages permissions and browsing data.
+- **Performance** controls Memory Saver and page preloading. Preloading can contact sites before you visit them.
+
 ## Spaces and saved pages
 
 The browser stores space names, colors, icons and their profile mapping in Chromium's local browser state. Folder structure, saved URLs and page titles live in the owning profile's preferences. Chromium continues to own website cookies, passwords, history and extension storage. Spaces with separate profiles have separate website sign-ins; spaces you deliberately configure to share a profile also share those sign-ins. Removing a space from the interface is not a verified secure erase of its data on disk.
@@ -34,7 +50,7 @@ Beta 1 and 2 require manual installation. Update-enabled builds check a signed f
 
 ## Optional local model connection
 
-In Model access settings, clicking **Connect** for Codex or Claude Code registers a local MCP server with that host and grants seven days of access to the active web page in the chosen space. A connected host can read text, links, accessible labels and tables visible to the signed-in user. Selecting another page in that space makes it the page the host can read. Selecting a different space pauses access. Page actions defaults to reading. Choosing an open site permits link and button actions on its exact origin. **Browse in assistant tabs** lets the connected chat open background HTTP or HTTPS pages using the paired profile’s sign-ins, read content, fill ordinary text fields and activate controls there. An action can submit a form or change site data. **Update access** applies a new mode to the chosen assistant and keeps its original expiry. **Revoke** in Model access ends a pairing immediately. Closing Settings leaves the pairing active.
+In Model access settings, clicking **Connect** for Codex or Claude Code registers a local MCP server with that host and grants seven days of access in the chosen Space under the selected mode. In current-page mode the active tab is the target. A connected host can read text, links, accessible labels and tables visible to the signed-in user. In current-page mode, selecting another page in that Space changes what the host can read. Selecting a different space pauses access. Page actions defaults to reading. Choosing an open site permits link and button actions on its exact origin. **Browse in assistant tabs** lets the connected chat open background HTTP or HTTPS pages using the paired profile’s sign-ins, read content, fill ordinary text fields and activate controls there. Only the most recent task tab on that connection is targeted. In Beta 10 development builds, direct addresses can reuse an untouched assistant tab. Earlier destinations can remain in history. Page previews send up to 1,024 bytes of text or up to 4,096 bytes for plain text and JSON, plus controls and metadata. A cross-origin server redirect can report the destination origin to help identify sign-in requirements. Ordinary links can be opened directly by reference without sending the full destination URL as a tool argument. An action can submit a form or change site data. **Update access** applies a new mode to the chosen assistant and keeps its original expiry. **Revoke** in Model access ends a pairing immediately. Closing Settings leaves the pairing active.
 
 The installed adapter and its profile binding live under the macOS user’s Application Support directory. The browser stores the grant in the profile and advertises its current local socket and bearer token in an owner-only directory. A process already running with the same macOS user’s file access could use this credential. Code running in a website receives no connector credential. The connector uses local Unix sockets. The chosen model provider may receive and retain the content its host reads according to that host’s settings.
 

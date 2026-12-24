@@ -3,7 +3,7 @@
 import 'chrome://resources/cr_elements/cr_button/cr_button.js';
 import './settings_page/settings_section.js';
 
-import {CrLitElement, css, html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+import {CrLitElement, css, html, type PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {getCss as selectStyle} from 'chrome://resources/cr_elements/md_select_lit.css.js';
 import {sendWithPromise} from 'chrome://resources/js/cr.js';
 import {getCss as sharedStyle} from './settings_shared_lit.css.js';
@@ -32,15 +32,33 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
       settings-section.cr-centered-card-container { min-width: 0; }
       .cr-padded-text { overflow-wrap: anywhere; }
       .flex.cr-padded-text { min-inline-size: 0; padding-inline-end: 20px; }
+      .guide { padding: 14px var(--cr-section-padding); overflow-wrap: anywhere; }
+      .guide p { margin: 4px 0 0; line-height: 1.55; }
+      .step { font-size: 1.08em; font-weight: 500; margin: 0; padding: 0; color: var(--cr-primary-text-color); }
+      .step span { color: var(--cr-link-color); margin-inline-end: 8px; }
+      .example {
+        background: var(--cr-hover-background-color);
+        border-radius: 10px;
+        margin: 12px 0;
+        padding: 12px 16px;
+        line-height: 1.55;
+        user-select: text;
+      }
+      .guide summary { cursor: pointer; color: var(--cr-link-color); }
+      .guide details { margin-top: 16px; }
+      .actions { display: flex; flex-wrap: wrap; gap: 8px; }
       .row-title { font-size: 1.08em; font-weight: 500; }
       #site { max-inline-size: min(50%, 28em); font-size: inherit; }
       @media (max-width: 560px) {
         .cr-row { flex-wrap: wrap; }
+        .actions { width: 100%; }
         .flex.cr-padded-text { flex-basis: 100%; padding-inline-end: 0; }
         #site { max-inline-size: 100%; }
         #site, cr-button { margin-block-end: 12px; }
       }
-      cr-button + cr-button { margin-inline-start: 8px; }
+      select, cr-button { min-inline-size: 0; max-inline-size: 100%; }
+      #site { text-overflow: ellipsis; }
+      .cr-row[hidden] { display: none; }
     `];
   }
   static override get properties() {
@@ -113,25 +131,53 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
     }
   }
 
+  override updated(changed: PropertyValues<this>) {
+    super.updated(changed);
+    // Lit sets properties before it inserts dynamic site options. Apply the
+    // selection afterwards, including when the list changes on window focus.
+    const menu = this.shadowRoot.querySelector<HTMLSelectElement>('#site');
+    if (menu && menu.value !== this.selectedSite_) {
+      menu.value = this.selectedSite_;
+    }
+  }
+
+  private async copyExample_(prompt: string) {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      this.message_ = 'Prompt copied. Paste it into a new assistant chat.';
+    } catch {
+      this.message_ = 'Select the example text and press ⌘C to copy it.';
+    }
+  }
+
   override render() {
+    const browse = this.selectedSite_ === TASK_TABS;
+    const example = browse ?
+        'Use Dandy to open https://docs.python.org/3/tutorial/ in the background. Which chapter covers exceptions? Give me its title and link.' :
+        'Use Dandy to read my current tab. Give me the main heading and a two-sentence summary.';
+    const ready = Object.values(this.state_.clients ?? {}).some(
+        c => c.here && c.actions === this.selectedSite_);
     const description = this.selectedSite_ === TASK_TABS ?
-        'The assistant can use this space’s sign-ins to open background tabs, read pages, fill fields and click controls.' :
-        this.selectedSite_ ? 'The assistant can read the current page and click controls on the selected site.' :
-                             'The assistant can read the active tab, including signed-in content. It cannot click or type.';
+        'Open background tabs using this Space’s sign-ins. Read pages, click and fill fields.' :
+        this.selectedSite_ ? `Read the active tab. Allow clicks only on ${this.selectedSite_}.` :
+                             'Read the active tab only. No clicks or typing.';
     return html`<settings-section page-title="Model access"
         class="cr-centered-card-container">
-      <div class="cr-row first"><div class="cr-padded-text">
-        ${this.state_.name ? `Connect an assistant to use web pages in ${this.state_.name} for seven days.` :
-                              'Open these settings in a regular browser space.'}
-      </div></div>
+      <div class="guide first">
+        <h2 class="step"><span>1</span>Choose what to share</h2>
+        <p>Codex and Claude Code can ask Dandy for a specific link, table row or
+          button without sending a screenshot of the whole page.</p>
+        <p class="secondary">${this.state_.name ?
+            `Access lasts seven days in ${this.state_.name}. Your assistant receives the page data it requests, including signed-in content.` :
+            'Open these settings in a regular browser Space.'}</p>
+      </div>
       <div class="cr-row">
         <div class="flex cr-padded-text">
           <label for="site" class="row-title">Page actions</label>
           <div id="siteDescription" class="secondary">${description}</div>
         </div>
-        <select id="site" class="md-select" aria-describedby="siteDescription"
+        <select id="site" class="md-select" title=${this.selectedSite_ && !browse ? this.selectedSite_ : ''} aria-describedby="siteDescription"
             ?disabled="${this.busy_}"
-            .value="${this.selectedSite_}"
             @change="${(e: Event) => {
               this.selectedSite_ = (e.target as HTMLSelectElement).value;
               this.changed_ = true;
@@ -141,6 +187,10 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
           <option .value="${TASK_TABS}">Browse in assistant tabs</option>
           ${(this.state_.sites ?? []).map(s => html`<option .value="${s}">${s}</option>`)}
         </select>
+      </div>
+      <div class="guide hr">
+        <h2 class="step"><span>2</span>Connect your assistant</h2>
+        <p class="secondary">Use Connect or Update access to apply your choice to one app.</p>
       </div>
       ${(['codex', 'claude'] as const).map(host => {
         const name = host === 'codex' ? 'Codex' : 'Claude Code';
@@ -152,6 +202,7 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
                 `${grant.name ?? 'Paired space'} · ${grant.actions === TASK_TABS ? 'Browse in assistant tabs' : grant.actions ? 'Clicks on ' + grant.actions : 'Read only'} · Until ${new Date(grant.expires * 1000).toLocaleString()}` :
                 'Not connected'}</div>
           </div>
+          <div class="actions">
           ${grant?.here && grant.actions !== this.selectedSite_ ? html`
             <cr-button id="${host}-update" aria-label="${'Update access for ' + name}"
                 ?disabled="${this.busy_}"
@@ -163,10 +214,31 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
               @click="${() => this.change_(host, grant ? 'revoke' : 'connect')}">
             ${grant ? 'Revoke' : 'Connect'}
           </cr-button>
+          </div>
         </div>`;
       })}
       <div role="status" aria-live="polite" class="cr-row" ?hidden="${!this.message_}">
-        ${this.message_}
+        <div class="cr-padded-text">${this.message_}</div>
+      </div>
+      <div class="guide hr">
+        <h2 class="step"><span>3</span>Try a new chat</h2>
+        <p class="secondary">${ready ? '' : 'Connect or update access first. '}
+          ${browse ?
+              'Leave this Space selected and paste the prompt into your assistant.' :
+              'Open a web page in this Space, then paste the prompt into your assistant.'}</p>
+        <div class="example" id="example">${example}</div>
+        <cr-button id="copy-example" ?disabled=${this.busy_} @click=${() => this.copyExample_(example)}>
+          Copy prompt
+        </cr-button>
+        <details>
+          <summary>Connection help and privacy</summary>
+          <p>Dandy sets up a local MCP server. Install Python 3.9 or newer and
+            the Codex or Claude Code command line tool on this Mac. If the tools
+            are missing, restart the assistant and open a new chat.</p>
+          <p>Sign in directly on websites. Your assistant may ask for approval.
+            Use Revoke above to stop access early. Revoking access cannot recall
+            data already sent to your assistant.</p>
+        </details>
       </div>
     </settings-section>`;
   }

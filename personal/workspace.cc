@@ -50,10 +50,12 @@
 #include "components/tabs/public/tab_interface.h"
 #include "components/web_modal/web_modal_utils.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
 #include "personal/github_folder.h"
 #include "personal/identity.h"
+#include "personal/model_frame_snapshot.h"
 #include "ui/base/base_window.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/views/widget/widget.h"
@@ -166,6 +168,8 @@ bool ValidIcon(std::string_view icon) {
 bool OpenExternalTab(BrowserWindowInterface* browser, const GURL& url) {
   if (!browser || !url.is_valid() || !url.SchemeIsHTTPOrHTTPS())
     return false;
+  if (ActivateMatchingWebTab(browser, url))
+    return true;
   content::OpenURLParams params(url, content::Referrer(),
                                 WindowOpenDisposition::kNewForegroundTab,
                                 ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
@@ -247,6 +251,66 @@ bool WorkspaceController::PublishImportedSpaces(
 bool CanChangeTabLayout(BrowserWindowInterface* browser) {
   return Eligible(browser) && browser->GetWindow() &&
          browser->GetWindow()->IsVisible() && SafeToLeave(browser);
+}
+
+bool ActivateMatchingWebTab(BrowserWindowInterface* browser, const GURL& url) {
+  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || url.has_username() ||
+      url.has_password() || !Eligible(browser) || browser->IsDeleteScheduled())
+    return false;
+
+  // A Space owns its strip even when another Space shares its Profile.
+  // Match the complete canonical URL, including query and fragment. Never
+  // expose an assistant's scratch page or revive an error/POST response.
+  auto* tabs = browser->GetTabStripModel();
+  const int active = tabs->active_index();
+  int match = TabStripModel::kNoTab;
+  for (int i = 0; i < tabs->count(); ++i) {
+    auto* page = tabs->GetWebContentsAt(i);
+    if (page->GetVisibleURL() != url || page->IsCrashed() ||
+        page->IsBeingDestroyed() || IsModelTaskTab(page))
+      continue;
+    auto& controller = page->GetController();
+    auto* pending = controller.GetPendingEntry();
+    auto* entry = pending ? pending : controller.GetLastCommittedEntry();
+    if (!entry || entry->GetURL() != url || entry->GetHasPostData() ||
+        entry->GetPageType() != content::PAGE_TYPE_NORMAL)
+      continue;
+    if (active == i)
+      return true;
+    if (match == TabStripModel::kNoTab)
+      match = i;
+  }
+  if (match == TabStripModel::kNoTab)
+    return false;
+  tabs->ActivateTabAt(match);
+  return true;
+}
+
+bool ReuseUserLink(BrowserWindowInterface* browser,
+                   content::WebContents* source,
+                   const content::OpenURLParams& params) {
+  // Blink adds its standard upgrade preference even to an ordinary
+  // Command-click. Do not coalesce requests with other custom headers.
+  if (!source || !params.user_gesture || params.post_data ||
+      (params.is_renderer_initiated && !params.started_from_context_menu &&
+       params.triggering_event_info !=
+           blink::mojom::TriggeringEventInfo::kFromTrustedEvent) ||
+      (!params.extra_headers.empty() &&
+       !base::EqualsCaseInsensitiveASCII(params.extra_headers,
+                                         "Upgrade-Insecure-Requests: 1")) ||
+      !params.redirect_chain.empty() || params.has_rel_opener ||
+      params.is_service_worker_open_window || params.started_by_ad ||
+      params.should_replace_current_entry ||
+      params.internal_scroll_to_text_fragment ||
+      !params.href_translate.empty() ||
+      (params.disposition != WindowOpenDisposition::kNewForegroundTab &&
+       params.disposition != WindowOpenDisposition::kNewBackgroundTab) ||
+      !ui::PageTransitionCoreTypeIs(params.transition,
+                                    ui::PAGE_TRANSITION_LINK) ||
+      IsModelTaskTab(source) || !CanChangeTabLayout(browser) ||
+      source != browser->GetTabStripModel()->GetActiveWebContents())
+    return false;
+  return ActivateMatchingWebTab(browser, params.url);
 }
 
 bool IsValidSpaceName(std::string_view name) {
@@ -534,6 +598,11 @@ void WorkspaceController::FinishPresentation(
 
 void WorkspaceController::Select(const std::string& id) {
   SelectInternal(id, std::nullopt, {}, {});
+}
+void WorkspaceController::SelectForMove(const std::string& id,
+                                        base::OnceCallback<void(bool)> done) {
+  SelectInternal(id, std::nullopt, {},
+                 base::BindOnce(&AfterSpaceSelection, std::move(done)));
 }
 void WorkspaceController::OpenExternalURLInSpace(
     BrowserWindowInterface* preview,

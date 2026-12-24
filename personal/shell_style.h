@@ -10,6 +10,12 @@
 #include "ui/views/layout/flex_layout.h"
 
 class BrowserWindowInterface;
+namespace content {
+class WebContents;
+}
+namespace ui {
+class ImageModel;
+}
 namespace views {
 class View;
 }
@@ -28,6 +34,9 @@ inline constexpr int kCollapsedWidth = 78;
 extern const ui::ClassProperty<bool>* const kShellCollapsedKey;
 // Only the transient external-link preview hides Chromium's normal toolbar.
 extern const ui::ClassProperty<bool>* const kExternalLinkPreviewKey;
+
+// Use only an already-loaded icon belonging to the visible navigation.
+ui::ImageModel CommittedSiteIcon(content::WebContents* contents);
 
 bool UseShell(BrowserWindowInterface* browser);
 void SetShellCollapsed(views::View* browser_view, bool collapsed);

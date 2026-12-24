@@ -53,6 +53,15 @@ class SplitViewBrowserTest : public InProcessBrowserTest {
     auto* view = BrowserView::GetBrowserViewForBrowser(browser());
     ASSERT_TRUE(chrome::ExecuteCommand(browser(), IDC_NEW_TAB));
     views::View* action = nullptr;
+    for (const auto& widget : views::Widget::GetAllOwnedWidgets(
+             view->GetWidget()->GetNativeView())) {
+      if (auto* commands =
+              NamedAction(widget->GetContentsView(), u"Show commands")) {
+        views::test::ButtonTestApi(views::Button::AsButton(commands))
+            .NotifyDefaultMouseClick();
+        break;
+      }
+    }
     for (const auto& widget :
          views::Widget::GetAllOwnedWidgets(view->GetWidget()->GetNativeView()))
       if ((action = NamedAction(widget->GetContentsView(), label)))

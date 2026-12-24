@@ -1,6 +1,6 @@
 # Smart tab names
 
-In a development build, open **…** next to the Space name and choose **Turn on smart tab names**. A brief message confirms the setting. A small diamond appears beside a smart name when the tab is selected, hovered or keyboard-focused. Hover for the original title. Right-click **Use original title** to revert the current page or **Use smart name** to switch back. The override ends on a new document or URL. Double-click to give it a permanent name of your own. Use the same menu to turn suggestions off. The setting starts off independently in each Space.
+In Beta 8 or later, open **…** next to the Space name and choose **Turn on smart tab names**. A brief message confirms the setting. A small diamond appears beside a smart name when the tab is selected, hovered or keyboard-focused. Hover for the original title. Right-click **Use original title** to revert the current page or **Use smart name** to switch back. The override ends on a new document or URL. Double-click to give it a permanent name of your own. Use the same menu to turn suggestions off. The setting starts off independently in each Space.
 
 Dandy looks for the part that distinguishes tabs at a glance. For example, five database reference pages all began with “PostgreSQL: Documentation”. The sidebar can show **SELECT · PostgreSQL** and **UPDATE · PostgreSQL**. A ticket number near the end of a long heading can move to the front.
 

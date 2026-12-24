@@ -1,0 +1,54 @@
+diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
+--- a/chrome/browser/ui/startup/BUILD.gn
++++ b/chrome/browser/ui/startup/BUILD.gn
+@@ -235,6 +235,7 @@
+       "//chrome/browser/search",
+       "//chrome/browser/search_engines",
+       "//chrome/browser/ui:browser_commands",
++      "//personal:identity",
+       "//chrome/browser/ui:browser_tabstrip",
+       "//chrome/browser/ui:browser_window_header",
+       "//chrome/browser/ui:chrome_pages",
+diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+--- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
+@@ -67,6 +67,7 @@
+ #include "components/prefs/pref_service.h"
+ #include "content/public/browser/storage_partition.h"
+ #include "content/public/common/content_switches.h"
++#include "personal/identity.h"
+ #include "ui/base/mojom/window_open_disposition.mojom.h"
+ #include "ui/base/page_transition_types.h"
+ #include "url/gurl.h"
+@@ -353,7 +354,31 @@
+     // created in response to the user clicking on chrome. There was an
+     // incomplete check on whether a user gesture created a window which looked
+     // at the state of the MessageLoop.
++    // A second invocation reaches startup directly, bypassing NewWindow.
++    // A plain relaunch should reveal the same profile's current Space. Keep
++    // explicit URLs, requested windows and restore work on Chromium's path.
++    const bool relaunch =
++        process_startup == chrome::startup::IsProcessStartup::kNo &&
++        profile_->IsRegularProfile();
++    if (relaunch && !browser && command_line_->GetArgs().empty() &&
++        !command_line_->HasSwitch(switches::kOpenInNewWindow) &&
++        !command_line_->HasSwitch(switches::kWindowName) &&
++        tabs.size() == 1 && tabs.front().url == chrome::ChromeUINewTabURLAsGURL()) {
++      auto* existing = GetExistingBrowserForOpenBehavior(profile_, process_startup);
++      if (existing && existing->GetProfile() == profile_ &&
++          !personal::SpaceIdentity::GetId(existing).empty() &&
++          !existing->GetTabStripModel()->empty() &&
++          (existing->GetWindow()->IsVisible() ||
++           existing->GetWindow()->IsMinimized())) {
++        if (!open_in_background)
++          existing->GetWindow()->Show();
++        return existing;
++      }
++    }
+     BrowserWindowCreateParams params(profile_, false);
++    // A requested extra window must never become a new saved Space.
++    if (relaunch)
++      params.personal_space_id = personal::SpaceIdentity::ForNewWindow(profile_);
+     params.creation_source =
+         BrowserWindowCreateParams::CreationSource::kStartupCreator;
+ #if BUILDFLAG(IS_LINUX)

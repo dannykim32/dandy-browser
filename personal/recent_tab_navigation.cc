@@ -9,7 +9,6 @@
 
 #include "base/memory/ptr_util.h"
 #include "base/strings/utf_string_conversions.h"
-#include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/view_ids.h"
@@ -37,6 +36,7 @@ namespace personal {
 struct RecentTabItem {
   std::u16string title;
   std::u16string host;
+  ui::ImageModel icon;
   bool selected = false;
 };
 
@@ -60,9 +60,9 @@ class RecentTabSwitcher final : public views::View {
         browser_view->GetWidget()->GetWindowBoundsInScreen();
     const auto* toolbar = browser_view->GetViewByID(VIEW_ID_TOOLBAR);
     const int sidebar = toolbar ? toolbar->width() : kSidebarWidth;
-    bubble->SetAnchorRect(
-        gfx::Rect(ShellOverlayCenterX(bounds, sidebar, 360),
-                  bounds.y() + 85, 1, 1));
+    const int width = std::clamp(bounds.width() - 48, 280, 440);
+    bubble->SetAnchorRect(gfx::Rect(ShellOverlayCenterX(bounds, sidebar, width),
+                                    bounds.y() + 85, 1, 1));
     bubble->set_parent_window(browser_view->GetWidget()->GetNativeView());
     bubble->SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
     bubble->SetShowCloseButton(false);
@@ -71,7 +71,7 @@ class RecentTabSwitcher final : public views::View {
     bubble->set_margins(gfx::Insets());
     bubble->set_corner_radius(14);
     bubble->SetBackgroundColor(switcher->palette_.surface);
-    bubble->set_fixed_width(360);
+    bubble->set_fixed_width(width);
     bubble->set_close_on_deactivate(false);
     switcher->bubble_ = bubble;
     bubble->SetContentsView(base::WrapUnique(switcher));
@@ -84,8 +84,8 @@ class RecentTabSwitcher final : public views::View {
 
   void Update(const std::vector<RecentTabItem>& items) {
     RemoveAllChildViews();
-    auto* heading = AddChildView(
-        std::make_unique<views::Label>(u"RECENT TABS"));
+    auto* heading =
+        AddChildView(std::make_unique<views::Label>(u"Recent tabs"));
     heading->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     heading->SetEnabledColor(palette_.muted);
     heading->SetFontList(
@@ -104,9 +104,12 @@ class RecentTabSwitcher final : public views::View {
             palette_.selected, 9));
       row->GetViewAccessibility().SetRole(ax::mojom::Role::kListBoxOption);
       row->GetViewAccessibility().SetName(item.title);
+      row->GetViewAccessibility().SetDescription(item.host);
+      row->SetTooltipText(item.title + u"\n" + item.host);
       row->GetViewAccessibility().SetIsSelected(item.selected);
-      row->AddChildView(std::make_unique<views::ImageView>(
-          ui::ImageModel::FromVectorIcon(kTabIcon, palette_.muted, 16)));
+      auto* icon =
+          row->AddChildView(std::make_unique<views::ImageView>(item.icon));
+      icon->SetImageSize(gfx::Size(16, 16));
       auto* labels = row->AddChildView(std::make_unique<views::View>());
       auto* lines = labels->SetLayoutManager(std::make_unique<views::BoxLayout>(
           views::BoxLayout::Orientation::kVertical));
@@ -116,12 +119,12 @@ class RecentTabSwitcher final : public views::View {
           std::make_unique<views::Label>(item.title));
       title->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
       title->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-      title->SetElideBehavior(gfx::ELIDE_TAIL);
+      title->SetElideBehavior(gfx::ELIDE_MIDDLE);
       title->SetEnabledColor(palette_.ink);
       auto* host = labels->AddChildView(
           std::make_unique<views::Label>(item.host));
       host->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-      host->SetElideBehavior(gfx::ELIDE_TAIL);
+      host->SetElideBehavior(gfx::ELIDE_MIDDLE);
       host->SetEnabledColor(palette_.muted);
       host->SetFontList(gfx::FontList());
       row_layout->SetFlexForView(labels, 1);
@@ -261,7 +264,7 @@ void RecentTabNavigation::Cycle(bool previous) {
     const std::u16string host = base::UTF8ToUTF16(
         url.has_host() ? url.host() : url.scheme());
     items.push_back({title.empty() ? u"Untitled tab" : title, host,
-                     i == cycle_index_});
+                     CommittedSiteIcon(contents), i == cycle_index_});
   }
   if (switcher_)
     switcher_->Update(items);

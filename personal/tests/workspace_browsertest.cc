@@ -155,8 +155,9 @@ views::Widget* RecentSwitcherWidget(BrowserWindowInterface* browser) {
   auto* view = BrowserView::GetBrowserViewForBrowser(browser);
   for (auto widget :
        views::Widget::GetAllOwnedWidgets(view->GetWidget()->GetNativeView())) {
-    if (NamedView(widget->GetContentsView(), u"RECENT TABS"))
+    if (NamedView(widget->GetContentsView(), u"Recent tabs")) {
       return widget;
+    }
   }
   return nullptr;
 }
@@ -191,12 +192,32 @@ class SpaceHandoffObserver : public views::WidgetObserver {
   const raw_ptr<BrowserWindowInterface> destination_;
 };
 
+bool CreateVisibleTestSpace(BrowserWindowInterface* original, bool isolated) {
+  // AppKit can order a window before its first compositor frame arrives.
+  // Start from the same visible, interactive window a user would switch from.
+  if (!base::test::RunUntil([&] {
+        return VisibleSpace() == original &&
+               !NativeWindowWaitingForFrame(original) &&
+               !NativeWindowIsBusy(original);
+      })) {
+    return false;
+  }
+  auto& controller = WorkspaceController::Get();
+  controller.Create(original, "Writing", isolated);
+  return base::test::RunUntil([&] {
+           auto* current = VisibleSpace();
+           return !controller.error().empty() ||
+                  (current && current != original &&
+                   current == controller.presented_browser() &&
+                   !NativeWindowWaitingForFrame(current));
+         }) &&
+         controller.error().empty();
+}
+
 void CheckSpaceHandoff(BrowserWindowInterface* original, bool isolated) {
   auto& controller = WorkspaceController::Get();
   const auto first = SpaceIdentity::GetId(original);
-  controller.Create(original, "Writing", isolated);
-  ASSERT_TRUE(base::test::RunUntil(
-      [&] { return VisibleSpace() && VisibleSpace() != original; }));
+  ASSERT_TRUE(CreateVisibleTestSpace(original, isolated)) << controller.error();
   auto* second = VisibleSpace();
   ASSERT_EQ(isolated, second->GetProfile() != original->GetProfile());
   for (int i = 0; i < 4; ++i) {
@@ -364,9 +385,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
                        RapidSpaceSwitchKeepsFinalSelection) {
   auto& controller = WorkspaceController::Get();
   const auto first = SpaceIdentity::GetId(browser());
-  controller.Create(browser(), "Writing", false);
-  ASSERT_TRUE(base::test::RunUntil(
-      [&] { return VisibleSpace() && VisibleSpace() != browser(); }));
+  ASSERT_TRUE(CreateVisibleTestSpace(browser(), false)) << controller.error();
   auto* second = VisibleSpace();
   const auto id = SpaceIdentity::GetId(second);
   for (int i = 0; i < 3; ++i) {
@@ -1953,6 +1972,17 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
   EXPECT_EQ(personal->GetTabStripModel()->count(), personal_before + 1);
   EXPECT_EQ(preview->GetProfile(), personal->GetProfile());
 
+  // A second preview of the identical link selects the existing document.
+  auto* existing = work->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::ExecJs(existing, "window.unsent = 'keep'"));
+  base::test::TestFuture<bool> repeated;
+  controller.OpenExternalURLInSpace(preview, work_id, url,
+                                    repeated.GetCallback());
+  ASSERT_TRUE(repeated.Get());
+  EXPECT_EQ(work_before + 1, work->GetTabStripModel()->count());
+  EXPECT_EQ(existing, work->GetTabStripModel()->GetActiveWebContents());
+  EXPECT_EQ("keep", content::EvalJs(existing, "window.unsent"));
+
   base::test::TestFuture<bool> rejected;
   controller.OpenExternalURLInSpace(preview, work_id,
                                     GURL("chrome://settings/"),
@@ -2913,6 +2943,52 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowInIsolatedProfile) {
             SpaceIdentity::GetId(work));
   CloseBrowserSynchronously(window);
   EXPECT_EQ(controller.Spaces().size(), 2u);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_QuickLookup) {
+  auto& controller = WorkspaceController::Get();
+  auto* profile = browser()->GetProfile();
+  SessionStartupPref::SetStartupPref(profile,
+                                     SessionStartupPref(SessionStartupPref::LAST));
+  controller.Create(browser(), "Lookup", false);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return VisibleSpace() && VisibleSpace() != browser();
+  }));
+  auto* active = controller.presented_browser();
+  ASSERT_EQ(profile, active->GetProfile());
+  ASSERT_TRUE(OpenQuickWindow(active));
+  BrowserWindowInterface* lookup = nullptr;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* candidate) {
+        if (candidate->GetType() == BrowserWindowInterface::TYPE_POPUP)
+          lookup = candidate;
+        return true;
+      });
+  ASSERT_TRUE(lookup);
+  EXPECT_EQ(active->GetProfile(), lookup->GetProfile());
+  EXPECT_TRUE(SpaceIdentity::GetId(lookup).empty());
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(content::NavigateToURL(
+      lookup->GetTabStripModel()->GetActiveWebContents(),
+      embedded_test_server()->GetURL("/title1.html?temporary-lookup")));
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, QuickLookup) {
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !SessionRestore::IsRestoring(browser()->GetProfile()) &&
+           WorkspaceController::Get().presented_browser();
+  }));
+  EXPECT_EQ(WorkspaceController::Get().Spaces().size(), 2u);
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [](BrowserWindowInterface* candidate) {
+        EXPECT_NE(candidate->GetType(), BrowserWindowInterface::TYPE_POPUP);
+        auto* tabs = candidate->GetTabStripModel();
+        for (int i = 0; i < tabs->count(); ++i) {
+          EXPECT_NE(tabs->GetWebContentsAt(i)->GetVisibleURL().query(),
+                    "temporary-lookup");
+        }
+        return true;
+      });
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_StandaloneWindow) {
