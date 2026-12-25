@@ -2,9 +2,11 @@
 
 **I built Dandy to replace Arc on my Mac.**
 
-When [Arc announced it was shutting down](https://resources.arc.net/hc/en-us/articles/44412972248471-Arc-Sunset-Key-Dates-and-What-to-Expect), I wanted to keep the way I worked. I knew exactly where to find a project because its tabs, folders and pins were always in the same place.
+What I loved about Arc was how easy it was to leave a project and pick it back up. When [Arc announced it was shutting down](https://resources.arc.net/hc/en-us/articles/44412972248471-Arc-Sunset-Key-Dates-and-What-to-Expect), I decided to build the browser I wanted to switch to.
 
-Dandy is an open-source Mac browser built around that idea. Give each project a sidebar, search across two windows and pull up a reference beside the page you’re working on.
+Dandy is an open-source Mac browser. Create a **Space** for work, another for personal browsing and one for your side project. Each Space keeps its tabs, folders and pins together. You choose which Spaces share sign-ins and which use separate profiles.
+
+You can also give Codex or Claude Code permission to check a dashboard in one Space while you keep working in another.
 
 **Still have your Arc data?** [Preview a local import](docs/BROWSER_IMPORT.md) to bring over Spaces, nested folders, pins and Favorites. Unpinned tabs become saved links. You’ll sign in again.
 
@@ -14,9 +16,9 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 ## Dandy in 49 seconds
 
-**Fifty tabs open. Where’s the one you actually need?**
+**Switch projects without losing your place.**
 
-Find it by name and open it beside the page you’re reading. Bring your folders over from Arc, share one sidebar across two windows and give Codex or Claude Code its own background tabs.
+Watch me import a sample Arc sidebar, compare two pages side by side and switch from planning a trip to working on a design. Then see how to give an assistant its own background tabs.
 
 https://github.com/user-attachments/assets/290fbdad-b680-4bb9-bf31-bd8c04c12cb5
 
@@ -26,13 +28,13 @@ https://github.com/user-attachments/assets/290fbdad-b680-4bb9-bf31-bd8c04c12cb5
 
 ## What changes when you switch
 
+**Organize tabs with Spaces. Separate accounts with profiles.** Give Work and Research their own Spaces and use the same profile to stay signed in across both. Use a different profile for Personal to keep its cookies, sign-ins and extensions separate. [How Spaces work](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
+
+**One Space, two windows.** Press **⌘N** to open a second window in the current Space. Write in one window and read in the other. Reorder tabs in either sidebar and both update. You can even read two parts of the same page. [How separate views handle drafts](docs/BETA_13.md#two-windows-in-one-space)
+
 **Close the page. Keep the pin.** Press **⌘D** to pin a page. Close it when you’re done. Its link stays in the folder where you put it. Clear the temporary tabs in one go, with 20 seconds to undo.
 
-**A project can have its own tabs without another login.** Give Work and Research separate Spaces that share a profile. Put Personal on a different profile to keep its cookies, sign-ins and extensions separate. [How Spaces work](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
-
 **Reopen a link without making a duplicate.** Press **⌘T** and enter the exact address of a page already open in this Space. Dandy [returns to it without reloading](docs/BETA_10.md#keeping-one-copy-of-a-page), even if you’re halfway through a reply. Choose **Duplicate tab** when you want a copy.
-
-**Two screens can share one set of tabs.** Press **⌘N**. Write on one screen and read on the other. Move a tab in either sidebar and both update. You can even read two parts of the same page. [How separate views handle drafts](docs/BETA_13.md#two-windows-in-one-space)
 
 **Tell similar tabs apart.** Five pages might all start with “PostgreSQL: Documentation…”. See *SELECT · PostgreSQL* and *UPDATE · PostgreSQL* at a glance. Optional [smart tab names](docs/SMART_TAB_NAMES.md) run locally without an AI service.
 
@@ -46,9 +48,9 @@ https://github.com/user-attachments/assets/290fbdad-b680-4bb9-bf31-bd8c04c12cb5
 
 | Coming from | A reason to try Dandy | What carries over |
 | --- | --- | --- |
-| **Chrome** | Give each project a separate sidebar while keeping one work login. Search by folder and title together, even inside collapsed folders. | Bookmarks, pins, supported preferences and links to open tabs, grouped by window and tab group where available. |
+| **Chrome** | Create a Space for each project and use the same work profile across Spaces. Search by folder and title together, even inside collapsed folders. | Bookmarks, pins, supported preferences and links to open tabs, grouped by window and tab group where available. |
 | **Arc** | Keep your sidebar layout. Add a live GitHub review queue and search tabs across two windows of the same Space. | Local Spaces, nested folders, pins, aliases and Favorites. Unpinned pages become saved links. |
-| **Firefox** | Try a Space per project, with separate profiles when you want different extensions as well as different sign-ins. | Export bookmarks as HTML and import them in the bookmark manager. |
+| **Firefox** | Use separate profiles for Work and Personal so each Space has its own sign-ins and extensions. | Export bookmarks as HTML and import them in the bookmark manager. |
 
 Chrome and Arc imports create a new profile. Sign in again and choose which extensions to reinstall. Dandy has no cross-device sync. Check [media and extension limits](docs/RELEASE_STATUS.md#before-using-dandy) before you move everything.
 
@@ -86,7 +88,7 @@ We tested [local pages without a visible window](docs/BETA_12.md#opening-and-kee
 
 **Give your coding agent its own tab. Keep yours.** Dandy connects to Codex or Claude Code and uses the model you select in that client. Everyday browsing needs neither.
 
-Ask your assistant to check a dashboard in Engineering while you keep reading in Personal. It can use Engineering’s sign-in in the background while that Space stays open.
+Give your assistant permission to browse in the Work Space and ask it to check a dashboard. Leave Work open and switch to Personal. Your assistant can use your work profile’s sign-in while you keep reading.
 
 In our [Beta 14 Grafana test](docs/RELEASE_STATUS.md#release-checks), the assistant read the expected result from a signed-in Explore page. Dandy came to the foreground **zero times** during the checks. Sign-in prompts may still need you.
 
@@ -136,7 +138,7 @@ Figures per chat are medians of three four-task chats per integration. The 81% a
 | --- | --- |
 | ⌘T | Search or enter an address with history and bookmark suggestions. Type `>` for commands. |
 | ⇧⌘A | Search open tabs and pins in this Space. |
-| ⌘N | Open a second window with the same sidebar. |
+| ⌘N | Open a second window in the current Space. |
 | ⌘L | Select the current URL on one line to copy or edit it. |
 | ⌘D | Pin the current page. Closing it keeps its saved link. |
 | ⌃Tab | Hold Control and tap Tab to cycle recent tabs. |
