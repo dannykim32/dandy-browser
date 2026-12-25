@@ -8,8 +8,13 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
+#include <set>
 #include <string>
 #include <utility>
+#include <vector>
+
+#include "personal/site_protection_store.h"
 
 using namespace personal::protection;
 
@@ -51,7 +56,7 @@ std::string Hosts(int count = 100) {
   return result;
 }
 
-std::string File(const Spec& s, const std::string& hosts = Hosts()) {
+std::string MakeFile(const Spec& s, const std::string& hosts = Hosts()) {
   return "signature: " + s.key + " " + s.signature + "\n" + s.magic +
          "\nversion: " + s.version +
          "\ncollected: " + std::to_string(s.collected) +
@@ -82,9 +87,10 @@ void Dates() {
 void Selecting() {
   auto pick = [](int64_t bundled, const std::optional<Update>& update,
                  int64_t now) {
-    return Select(bundled, update ? &*update : nullptr, now);
+    return Select(
+        bundled, update ? std::optional(update->stamp()) : std::nullopt, now);
   };
-  auto update = Open(File({}));
+  auto update = Open(MakeFile({}));
   CHECK(update);
   auto result = pick(kNow - kDay, update, kNow);
   CHECK(result.source == Source::kUpdate && result.collected == kNow);
@@ -96,7 +102,7 @@ void Selecting() {
 
   Spec brief;
   brief.lifetime = kDay;
-  auto expired = Open(File(brief));
+  auto expired = Open(MakeFile(brief));
   CHECK(expired);
   result = pick(kNow - kDay, expired, kNow + kDay);
   CHECK(result.source == Source::kBundled && result.health == Health::kActive);
@@ -110,8 +116,8 @@ void Selecting() {
 }
 
 void Reading() {
-  auto update = Open(File({}));
-  CHECK(update && update->count() == 100 && update->version() == 5);
+  auto update = Open(MakeFile({}));
+  CHECK(update && update->count() == 100 && update->stamp().version == 5);
   CHECK(update->notices() == "notice <b>\n" && update->key_id() == "a");
   char key[33];
   for (int i = 0; i <= 200; ++i) {
@@ -124,7 +130,7 @@ void Reading() {
   auto moved = std::move(*update);
   CHECK(moved.Contains(std::string(31, '0') + "1"));
 
-  const std::string good = File({});
+  const std::string good = MakeFile({});
   for (size_t size = 0; size < good.size(); ++size) {
     CHECK(!Open(good.substr(0, size)));
   }
@@ -136,7 +142,7 @@ void Rejecting() {
   auto bad = [](auto change) {
     Spec spec;
     change(spec);
-    return !Open(File(spec));
+    return !Open(MakeFile(spec));
   };
   CHECK(bad([](Spec& s) { s.key = "c"; }));
   CHECK(bad([](Spec& s) { s.signature.pop_back(); }));
@@ -158,17 +164,17 @@ void Rejecting() {
 
   auto hosts = Hosts();
   auto swapped = hosts.substr(33, 33) + hosts.substr(0, 33) + hosts.substr(66);
-  CHECK(!Open(File({}, swapped)));
+  CHECK(!Open(MakeFile({}, swapped)));
   auto repeated = hosts.substr(0, 33) + hosts.substr(0, 33) + hosts.substr(66);
-  CHECK(!Open(File({}, repeated)));
+  CHECK(!Open(MakeFile({}, repeated)));
   hosts[40] = 'A';
-  CHECK(!Open(File({}, hosts)));
+  CHECK(!Open(MakeFile({}, hosts)));
 }
 
 void Authentication() {
   // The verifier sees the pinned key and every byte after the first line. A
   // failed signature stops everything that follows.
-  const auto file = File({.key = "b", .signature = "0f" + std::string(126, 'a')});
+  const auto file = MakeFile({.key = "b", .signature = "0f" + std::string(126, 'a')});
   int calls = 0;
   auto verify = [&](bool answer) {
     return [&, answer](std::span<const uint8_t, 32> key, std::string_view text,
@@ -187,18 +193,207 @@ void Authentication() {
 }
 
 void Rollback() {
-  CHECK(Open(File({}), {"a", 5}));
-  CHECK(!Open(File({}), {"a", 6}));
+  CHECK(Open(MakeFile({}), {"a", 5}));
+  CHECK(!Open(MakeFile({}), {"a", 6}));
   // Another pinned key cannot be used to go back.
-  CHECK(!Open(File({}), {"b", 6}));
+  CHECK(!Open(MakeFile({}), {"b", 6}));
   // A retired key's floor goes with it.
-  CHECK(Open(File({}), {"retired", 6}));
-  auto five = Open(File({}));
-  Spec next;
-  next.version = "6";
-  auto six = Open(File(next));
-  CHECK(Replaces(*five, nullptr) && Replaces(*six, &*five));
-  CHECK(!Replaces(*five, &*five) && !Replaces(*five, &*six));
+  CHECK(Open(MakeFile({}), {"retired", 6}));
+}
+
+void Replacing() {
+  const Stamp five{5, kNow - kDay, kNow + 29 * kDay};
+  CHECK(Replaces(five, std::nullopt, kNow));
+  CHECK(!Replaces(five, five, kNow));
+  // Newer data, or a correction to the same data.
+  CHECK(Replaces({6, kNow, kNow + kDay}, five, kNow));
+  CHECK(Replaces({6, five.collected, five.expires}, five, kNow));
+  CHECK(!Replaces({4, kNow, kNow + kDay}, five, kNow));
+  // A higher version with older data waits until the current list is unusable.
+  const Stamp older{6, five.collected - 1, kNow + 20 * kDay};
+  CHECK(!Replaces(older, five, kNow));
+  const Stamp brief{5, five.collected, kNow + kDay};
+  CHECK(!Replaces(older, brief, kNow + kDay - 1));
+  CHECK(Replaces(older, brief, kNow + kDay));
+}
+
+void Changing() {
+  // Between reported changes the answer must stay the same, and following them
+  // must visit every answer.
+  const std::vector<std::optional<Stamp>> updates{
+      std::nullopt, Stamp{1, kNow + 5 * kDay, kNow + 9 * kDay},
+      Stamp{1, kNow - 5 * kDay, kNow + 25 * kDay}};
+  for (const auto& update : updates) {
+    int64_t now = kNow - 3 * kDay;
+    auto next = NextChange(kNow, update, now);
+    int changes = 0;
+    for (int64_t time = now; time < kNow + 40 * kDay; time += 1800) {
+      while (next && *next <= time) {
+        now = *next;
+        next = NextChange(kNow, update, now);
+        CHECK(!next || *next > now);
+        ++changes;
+      }
+      const auto expected = Select(kNow, update, time);
+      const auto held = Select(kNow, update, now);
+      CHECK(expected.source == held.source && expected.health == held.health &&
+            expected.collected == held.collected);
+    }
+    CHECK(!next && changes >= 3);
+  }
+  CHECK(NextChange(kNow, std::nullopt, kNow) == kNow + kOutdatedAfter);
+  CHECK(!NextChange(kNow, std::nullopt, kNow + kUnusableAfter));
+}
+
+// Two files in memory. A failing write leaves the old contents, as an atomic
+// replacement does.
+struct Disk {
+  std::map<File, std::string> files;
+  std::set<File> failing;
+  Storage storage() {
+    return {[this](File file) -> std::optional<std::string> {
+              auto found = files.find(file);
+              return found == files.end() ? std::nullopt
+                                          : std::optional(found->second);
+            },
+            [this](File file, std::string_view text) {
+              if (failing.contains(file)) {
+                return false;
+              }
+              files[file] = text;
+              return true;
+            }};
+  }
+};
+
+// One browser session: the list in memory plus the files.
+struct Session {
+  explicit Session(Disk& disk) : disk(disk) {}
+  using Verdict = Accepted::Verdict;
+  static bool Trust(std::span<const uint8_t, 32>, std::string_view,
+                    std::span<const uint8_t, 64>) {
+    return true;
+  }
+  void Start() { active = LoadSaved(disk.storage(), kKeys, now, &Trust); }
+  Verdict Receive(std::string file) {
+    auto result =
+        Accept(disk.storage(), kKeys,
+               active ? std::optional(active->stamp()) : std::nullopt, now,
+               std::move(file), &Trust);
+    CHECK(result.update.has_value() == (result.verdict == Verdict::kSaved));
+    if (result.update) {
+      active = std::move(result.update);
+    }
+    return result.verdict;
+  }
+  int64_t version() const { return active ? active->stamp().version : 0; }
+  Disk& disk;
+  int64_t now = kNow;
+  std::optional<Update> active;
+};
+
+// Each version lists one host of its own, sorted after the shared ones.
+std::string Marker(int version) {
+  return "f" + std::to_string(version) + std::string(30, '0');
+}
+std::string Version(int version, int64_t collected, int64_t lifetime = 30 * kDay) {
+  Spec spec;
+  spec.version = std::to_string(version);
+  spec.collected = collected;
+  spec.lifetime = lifetime;
+  return MakeFile(spec, Hosts(99) + Marker(version) + "\n");
+}
+
+void FresherListSurvives() {
+  constexpr int64_t kBundled = kNow - 20 * kDay;
+  Disk disk;
+  Session session(disk);
+  auto check_five = [&] {
+    CHECK(session.version() == 5 && session.active->Contains(Marker(5)));
+    const auto chosen = Select(kBundled, session.active->stamp(), session.now);
+    CHECK(chosen.source == Source::kUpdate && chosen.collected == kNow - kDay);
+  };
+  CHECK(session.Receive(Version(5, kNow - kDay)) == Session::Verdict::kSaved);
+  const auto before = disk.files;
+  const auto six = Version(6, kNow - 10 * kDay);
+  CHECK(session.Receive(six) == Session::Verdict::kNotNeeded);
+  check_five();
+  CHECK(disk.files == before && disk.files[File::kFloor] == "a 5");
+  session.Start();
+  check_five();
+  // Memory alone protects it when the saved copy is gone, and the reverse.
+  disk.files.erase(File::kList);
+  CHECK(session.Receive(six) == Session::Verdict::kNotNeeded);
+  CHECK(!disk.files.contains(File::kList));
+  disk.files = before;
+  session.active.reset();
+  CHECK(session.Receive(six) == Session::Verdict::kNotNeeded);
+  CHECK(disk.files == before);
+
+  // An intentional correction, then an ordinary upgrade.
+  session.Start();
+  CHECK(session.Receive(Version(7, kNow - kDay)) == Session::Verdict::kSaved);
+  CHECK(session.active->Contains(Marker(7)) &&
+        !session.active->Contains(Marker(5)));
+  CHECK(session.Receive(Version(8, kNow)) == Session::Verdict::kSaved);
+  CHECK(session.Receive(Version(8, kNow)) == Session::Verdict::kNotNeeded);
+  CHECK(session.Receive(Version(7, kNow)) == Session::Verdict::kRejected);
+  session.Start();
+  CHECK(session.version() == 8 && disk.files[File::kFloor] == "a 8");
+}
+
+void ExpiredListRecovers() {
+  Disk disk;
+  Session session(disk);
+  CHECK(session.Receive(Version(5, kNow - kDay, 2 * kDay)) ==
+        Session::Verdict::kSaved);
+  const auto six = Version(6, kNow - 10 * kDay);
+  CHECK(session.Receive(six) == Session::Verdict::kNotNeeded);
+  session.now = kNow + kDay;
+  CHECK(session.Receive(six) == Session::Verdict::kSaved);
+  CHECK(session.version() == 6);
+}
+
+void FailedWrites() {
+  Disk disk;
+  Session session(disk);
+  CHECK(session.Receive(Version(5, kNow - kDay)) == Session::Verdict::kSaved);
+
+  // The list was not saved, so nothing changed.
+  disk.failing = {File::kList};
+  CHECK(session.Receive(Version(6, kNow)) == Session::Verdict::kRejected);
+  CHECK(session.version() == 5 && disk.files[File::kFloor] == "a 5");
+  session.Start();
+  CHECK(session.version() == 5);
+
+  // The list was saved and the floor was not. That counts as installed, now and
+  // after a restart, and the older version stays out.
+  disk.failing = {File::kFloor};
+  CHECK(session.Receive(Version(6, kNow)) == Session::Verdict::kSaved);
+  CHECK(session.version() == 6 && disk.files[File::kFloor] == "a 5");
+  CHECK(session.Receive(Version(5, kNow)) == Session::Verdict::kRejected);
+  session.Start();
+  CHECK(session.version() == 6 && disk.files[File::kFloor] == "a 5");
+  CHECK(session.Receive(Version(5, kNow)) == Session::Verdict::kRejected);
+
+  // The next read repairs it.
+  disk.failing.clear();
+  session.Start();
+  CHECK(disk.files[File::kFloor] == "a 6");
+  // From here the floor holds even without the list.
+  disk.files.erase(File::kList);
+  session.Start();
+  CHECK(!session.active);
+  CHECK(session.Receive(Version(5, kNow)) == Session::Verdict::kRejected);
+  CHECK(session.Receive(Version(6, kNow)) == Session::Verdict::kSaved);
+
+  // A damaged floor is ignored and rewritten from the list.
+  for (const char* damaged : {"", "a", "a ", " 6", "a -6", "a 9999999999999999",
+                              "a 6x"}) {
+    disk.files[File::kFloor] = damaged;
+    session.Start();
+    CHECK(session.version() == 6 && disk.files[File::kFloor] == "a 6");
+  }
 }
 
 std::string Read(const char* path) {
@@ -220,7 +415,7 @@ int main(int argc, char** argv) {
       std::cout << "rejected" << std::endl;
       return 0;
     }
-    std::cout << update->version() << ' ' << update->count() << ' '
+    std::cout << update->stamp().version << ' ' << update->count() << ' '
               << update->notices().size();
     for (int i = 4; i < argc; ++i) {
       std::cout << ' ' << update->Contains(argv[i]);
@@ -234,5 +429,10 @@ int main(int argc, char** argv) {
   Rejecting();
   Authentication();
   Rollback();
+  Replacing();
+  Changing();
+  FresherListSurvives();
+  ExpiredListRecovers();
+  FailedWrites();
   std::cout << "Site protection list contract passed" << std::endl;
 }

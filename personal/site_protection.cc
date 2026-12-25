@@ -41,6 +41,12 @@ constexpr std::string_view kTestHost = "site-warning.dandy.test";
 struct State {
   raw_ptr<const base::Clock> clock = base::DefaultClock::GetInstance();
   std::optional<protection::Update> update;
+  base::RepeatingClosureList changed;
+
+  std::optional<protection::Stamp> stamp() const {
+    return update ? std::optional(update->stamp()) : std::nullopt;
+  }
+  int64_t now() const { return clock->Now().ToTimeT(); }
 };
 State& GetState() {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
@@ -150,15 +156,26 @@ void AddSiteProtection(content::NavigationThrottleRegistry& registry) {
 
 protection::Selection SiteProtectionStatus() {
   const State& state = GetState();
-  return protection::Select(kCollected,
-                            state.update ? &*state.update : nullptr,
-                            state.clock->Now().ToTimeT());
+  return protection::Select(kCollected, state.stamp(), state.now());
+}
+
+std::optional<base::TimeDelta> TimeUntilSiteProtectionChange() {
+  const State& state = GetState();
+  const int64_t now = state.now();
+  const auto next = protection::NextChange(kCollected, state.stamp(), now);
+  return next ? std::optional(base::Seconds(*next - now)) : std::nullopt;
+}
+
+base::CallbackListSubscription ObserveSiteProtection(
+    base::RepeatingClosure changed) {
+  return GetState().changed.Add(std::move(changed));
 }
 
 void InstallSiteProtectionUpdate(protection::Update update) {
   State& state = GetState();
-  if (protection::Replaces(update, state.update ? &*state.update : nullptr)) {
+  if (protection::Replaces(update.stamp(), state.stamp(), state.now())) {
     state.update = std::move(update);
+    state.changed.Notify();
   }
 }
 
@@ -167,6 +184,7 @@ void SetSiteProtectionForTesting(const base::Clock* clock,
   State& state = GetState();
   state.clock = clock ? clock : base::DefaultClock::GetInstance();
   state.update = std::move(update);
+  state.changed.Notify();
 }
 
 int64_t BundledListDateForTesting() {

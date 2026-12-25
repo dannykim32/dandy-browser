@@ -4,6 +4,8 @@
 
 #include <optional>
 
+#include "base/callback_list.h"
+#include "base/time/time.h"
 #include "personal/site_protection_list.h"
 
 namespace base {
@@ -19,6 +21,12 @@ void AddSiteProtection(content::NavigationThrottleRegistry& registry);
 
 // The list a navigation would use right now. Settings shows this same answer.
 protection::Selection SiteProtectionStatus();
+
+// When that answer could next change on its own, if ever. Zero means now.
+std::optional<base::TimeDelta> TimeUntilSiteProtectionChange();
+// Runs `changed` when a different list is installed.
+base::CallbackListSubscription ObserveSiteProtection(
+    base::RepeatingClosure changed);
 
 // Offers an already authenticated list. The bundled list stays available, and
 // SiteProtectionStatus() decides between them each time.

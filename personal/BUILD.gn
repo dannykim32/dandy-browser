@@ -2,6 +2,12 @@
 # SPDX-License-Identifier: MPL-2.0
 import("//testing/test.gni")
 
+declare_args() {
+  # Read signed phishing data from a loopback fixture named on the command line.
+  # Local development only. No configuration in config/ may set this.
+  dandy_site_protection_dev_updates = false
+}
+
 source_set("start_page") {
   sources = [
     "start_page.cc",
@@ -287,6 +293,9 @@ test("personal_session_unit_tests") {
 # Real browser windows and popup state; run only during a desktop test window.
 test("workspace_browser_tests") {
   defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
+  if (dandy_site_protection_dev_updates) {
+    defines += [ "DANDY_SITE_PROTECTION_DEV_UPDATES" ]
+  }
   sources = [
     "//chrome/test/base/browser_tests_main.cc",
     "tests/browser_accessibility.h",
@@ -367,6 +376,7 @@ test("workspace_browser_tests") {
     "//chrome/browser/ui/views/location_bar",
     "//chrome/browser/ui/views/omnibox",
     "//chrome/browser/ui/views/toolbar",
+    "//chrome/common:constants",
     "//chrome/test:test_support",
     "//chrome/test/base:chrome_test_launcher",
     "//chrome/test/base:chrome_test_suite",
@@ -809,12 +819,6 @@ source_set("github_folder_view") {
   ]
 }
 
-declare_args() {
-  # Read signed phishing data from a loopback fixture named on the command line.
-  # Local development only. No configuration in config/ may set this.
-  dandy_site_protection_dev_updates = false
-}
-
 source_set("site_protection_list") {
   sources = [
     "site_protection_list.cc",
@@ -828,9 +832,11 @@ source_set("site_protection") {
     "site_protection.cc",
     "site_protection.h",
   ]
-  public_deps = [ ":site_protection_list" ]
-  deps = [
+  public_deps = [
+    ":site_protection_list",
     "//base",
+  ]
+  deps = [
     "//content/public/browser",
     "//crypto",
     "//net",
@@ -847,16 +853,18 @@ source_set("site_protection_settings") {
     "site_protection_settings.cc",
     "site_protection_settings.h",
   ]
-  public_deps = [ "//content/public/browser" ]
-  deps = [
-    ":site_protection",
+  public_deps = [
     "//base",
+    "//content/public/browser",
   ]
+  deps = [ ":site_protection" ]
 }
 
 # Not linked into the browser unless dandy_site_protection_dev_updates is set.
 source_set("site_protection_updater") {
   sources = [
+    "site_protection_store.cc",
+    "site_protection_store.h",
     "site_protection_updater.cc",
     "site_protection_updater.h",
   ]

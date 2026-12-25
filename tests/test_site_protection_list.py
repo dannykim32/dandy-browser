@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import site_protection as protection
 import site_protection_feed as feed
+import site_protection_fixture as fixture
 
 NOW = datetime(2026, 12, 23, tzinfo=timezone.utc)
 
@@ -69,6 +70,7 @@ class ListCoreTest(unittest.TestCase):
         subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-g",
                         *sanitizers(compiler, cls.work), "-I", ROOT,
                         ROOT / "personal/site_protection_list.cc",
+                        ROOT / "personal/site_protection_store.cc",
                         ROOT / "tests/site_protection_list_test.cc", "-o", cls.binary], check=True)
         cls.table = snapshot()
 
@@ -167,6 +169,21 @@ class SignedFeedTest(unittest.TestCase):
     def test_key_inside_repository_is_refused(self):
         with self.assertRaisesRegex(ValueError, "outside"):
             feed.sign(b"", "test-key", ROOT / "key.pem")
+
+    def test_cold_start_fixture_is_a_valid_saved_list(self):
+        with tempfile.TemporaryDirectory() as directory:
+            user_data = Path(directory)
+            collected = NOW - timedelta(days=5)
+            public = fixture.write(user_data, "reported.example.org", collected)
+            data = (user_data / fixture.FOLDER / "list").read_bytes()
+            self.assertEqual(feed.verify(data, fixture.KEY_ID, public, NOW), 1)
+            self.assertIn(hashlib.sha256(b"reported.example.org").hexdigest()[:32].encode(), data)
+            for host in ("reported.example.org", "example.org", "real-site.com"):
+                with self.assertRaises(ValueError):
+                    fixture.write(user_data, host, collected)
+        updater = (ROOT / "personal/site_protection_updater.cc").read_text()
+        self.assertIn(f'"{fixture.FOLDER}"', updater)
+        self.assertIn(f'.id = "{fixture.KEY_ID}"', updater)
 
     def test_no_network(self):
         with mock.patch("socket.socket", side_effect=AssertionError("network")):

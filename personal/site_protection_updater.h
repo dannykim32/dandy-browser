@@ -20,6 +20,7 @@
 #include "base/timer/timer.h"
 #include "net/base/backoff_entry.h"
 #include "personal/site_protection_list.h"
+#include "personal/site_protection_store.h"
 #include "url/gurl.h"
 
 namespace base {
@@ -74,18 +75,15 @@ class Updater {
   base::TimeDelta NextDelayForTesting() const { return timer_.GetCurrentDelay(); }
 
  private:
-  struct Accepted {
-    bool valid = false;
-    std::optional<Update> update;  // Empty if the version was not newer.
-  };
-  static std::optional<Update> LoadSaved(const base::FilePath& directory,
-                                         const std::vector<Key>& keys,
-                                         int64_t now);
-  static Accepted Accept(const base::FilePath& directory,
-                         const std::vector<Key>& keys,
-                         int64_t active_version,
-                         int64_t now,
-                         std::string body);
+  // Both run on `files_`.
+  static std::optional<Update> Load(const base::FilePath& directory,
+                                    const std::vector<Key>& keys,
+                                    int64_t now);
+  static Accepted Check(const base::FilePath& directory,
+                        const std::vector<Key>& keys,
+                        std::optional<Stamp> active,
+                        int64_t now,
+                        std::string body);
 
   void Loaded(base::OnceCallback<void(bool)> done, std::optional<Update> update);
   void Fetch();
@@ -104,8 +102,7 @@ class Updater {
   std::unique_ptr<network::SimpleURLLoader> loader_;
   base::OnceCallback<void(Outcome)> done_;
   bool busy_ = false;
-  int64_t active_version_ = 0;
-  int64_t active_collected_ = 0;
+  std::optional<Stamp> active_;
   base::WeakPtrFactory<Updater> weak_{this};
 };
 

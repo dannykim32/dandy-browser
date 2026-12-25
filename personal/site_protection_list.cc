@@ -142,9 +142,7 @@ std::optional<Update> Update::Open(std::string file,
       rest.size() != static_cast<size_t>(*notices) + hosts_size) {
     return std::nullopt;
   }
-  update.version_ = *version;
-  update.collected_ = *collected;
-  update.expires_ = *expires;
+  update.stamp_ = {*version, *collected, *expires};
   update.count_ = static_cast<size_t>(*count);
   update.notices_size_ = static_cast<size_t>(*notices);
   update.notices_at_ = update.file_.size() - rest.size();
@@ -164,8 +162,8 @@ std::optional<Update> Update::Open(std::string file,
   const bool floor_applies =
       std::ranges::find(keys, std::string_view(floor.key_id),
                         &TrustedKey::id) != keys.end();
-  if ((floor_applies && update.version_ < floor.version) ||
-      !update.UsableAt(now)) {
+  if ((floor_applies && update.stamp_.version < floor.version) ||
+      !update.stamp_.UsableAt(now)) {
     return std::nullopt;
   }
   return update;
@@ -189,21 +187,23 @@ bool Update::Contains(std::string_view key) const {
   return false;
 }
 
-bool Update::UsableAt(int64_t now) const {
-  return now < expires_ && HealthAt(collected_, now) != Health::kUnavailable;
+bool Stamp::UsableAt(int64_t now) const {
+  return now < expires && HealthAt(collected, now) != Health::kUnavailable;
 }
 
 std::string_view Update::notices() const {
   return std::string_view(file_).substr(notices_at_, notices_size_);
 }
 
-Selection Select(int64_t bundled_collected, const Update* update, int64_t now) {
+Selection Select(int64_t bundled_collected,
+                 const std::optional<Stamp>& update,
+                 int64_t now) {
   const auto bundled = HealthAt(bundled_collected, now);
   if (update && update->UsableAt(now) &&
       (bundled == Health::kUnavailable ||
-       update->collected() > bundled_collected)) {
-    return {Source::kUpdate, HealthAt(update->collected(), now),
-            update->collected()};
+       update->collected > bundled_collected)) {
+    return {Source::kUpdate, HealthAt(update->collected, now),
+            update->collected};
   }
   if (bundled != Health::kUnavailable) {
     return {Source::kBundled, bundled, bundled_collected};
@@ -211,8 +211,36 @@ Selection Select(int64_t bundled_collected, const Update* update, int64_t now) {
   return {};
 }
 
-bool Replaces(const Update& candidate, const Update* active) {
-  return !active || candidate.version() > active->version();
+std::optional<int64_t> NextChange(int64_t bundled_collected,
+                                  const std::optional<Stamp>& update,
+                                  int64_t now) {
+  std::optional<int64_t> next;
+  auto consider = [&](int64_t time) {
+    if (time > now && (!next || time < *next)) {
+      next = time;
+    }
+  };
+  auto consider_list = [&](int64_t collected) {
+    consider(collected - kMaxClockSkew);
+    consider(collected + kOutdatedAfter);
+    consider(collected + kUnusableAfter);
+  };
+  consider_list(bundled_collected);
+  if (update) {
+    consider_list(update->collected);
+    consider(update->expires);
+  }
+  return next;
+}
+
+bool Replaces(const Stamp& candidate,
+              const std::optional<Stamp>& current,
+              int64_t now) {
+  if (!current) {
+    return true;
+  }
+  return candidate.version > current->version &&
+         (candidate.collected >= current->collected || !current->UsableAt(now));
 }
 
 }  // namespace personal::protection

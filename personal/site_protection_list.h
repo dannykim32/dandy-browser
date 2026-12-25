@@ -50,6 +50,14 @@ struct Floor {
   int64_t version = 0;
 };
 
+// The facts that decide which of two genuine lists is better.
+struct Stamp {
+  int64_t version = 0;
+  int64_t collected = 0;
+  int64_t expires = 0;
+  bool UsableAt(int64_t now) const;
+};
+
 // A list whose signature, structure and dates were all checked by Open().
 class Update {
  public:
@@ -66,9 +74,7 @@ class Update {
                                     const VerifySignature& verify);
 
   bool Contains(std::string_view key) const;
-  bool UsableAt(int64_t now) const;
-  int64_t version() const { return version_; }
-  int64_t collected() const { return collected_; }
+  const Stamp& stamp() const { return stamp_; }
   size_t count() const { return count_; }
   const std::string& key_id() const { return key_id_; }
   // Untrusted as markup. Escape before showing.
@@ -79,9 +85,7 @@ class Update {
   Update();
   std::string file_;
   std::string key_id_;
-  int64_t version_ = 0;
-  int64_t collected_ = 0;
-  int64_t expires_ = 0;
+  Stamp stamp_;
   size_t count_ = 0;
   size_t notices_at_ = 0;
   size_t notices_size_ = 0;
@@ -94,10 +98,21 @@ struct Selection {
   Health health = Health::kUnavailable;
   int64_t collected = 0;
 };
-Selection Select(int64_t bundled_collected, const Update* update, int64_t now);
+Selection Select(int64_t bundled_collected,
+                 const std::optional<Stamp>& update,
+                 int64_t now);
 
-// True if `candidate` should replace `active`. An equal version never does.
-bool Replaces(const Update& candidate, const Update* active);
+// The earliest later time at which Select() could answer differently, if any.
+std::optional<int64_t> NextChange(int64_t bundled_collected,
+                                  const std::optional<Stamp>& update,
+                                  int64_t now);
+
+// Whether an opened `candidate` should replace `current`, on disk or in memory.
+// It needs a higher version, and data collected no earlier than a list that is
+// still usable. A correction can reuse the same collection time.
+bool Replaces(const Stamp& candidate,
+              const std::optional<Stamp>& current,
+              int64_t now);
 
 }  // namespace personal::protection
 #endif  // PERSONAL_SITE_PROTECTION_LIST_H_

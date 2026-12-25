@@ -14,9 +14,7 @@
 #include "base/no_destructor.h"
 #include "base/path_service.h"
 #include "base/rand_util.h"
-#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
-#include "base/strings/string_split.h"
 #include "base/task/thread_pool.h"
 #include "base/time/default_clock.h"
 #include "chrome/browser/browser_process.h"
@@ -35,6 +33,7 @@ namespace personal::protection {
 namespace {
 constexpr char kListFile[] = "list";
 constexpr char kFloorFile[] = "floor";
+constexpr size_t kMaxFloorBytes = 128;
 constexpr auto kInterval = base::Hours(24);
 constexpr auto kSpread = base::Hours(4);
 constexpr auto kOfflineRetry = base::Minutes(30);
@@ -57,28 +56,27 @@ std::vector<TrustedKey> Views(const std::vector<Updater::Key>& keys) {
   return views;
 }
 
-Floor ReadFloor(const base::FilePath& directory) {
-  std::string text;
-  Floor floor;
-  if (!base::ReadFileToStringWithMaxSize(directory.Append(kFloorFile), &text,
-                                         128)) {
-    return floor;
-  }
-  auto parts = base::SplitString(text, " ", base::KEEP_WHITESPACE,
-                                 base::SPLIT_WANT_ALL);
-  int64_t version = 0;
-  if (parts.size() == 2 && base::StringToInt64(parts[1], &version) &&
-      version > 0) {
-    floor = {parts[0], version};
-  }
-  return floor;
-}
-
-bool WriteFloor(const base::FilePath& directory, const Update& update) {
-  return base::ImportantFileWriter::WriteFileAtomically(
-      directory.Append(kFloorFile),
-      base::StrCat(
-          {update.key_id(), " ", base::NumberToString(update.version())}));
+Storage FilesIn(const base::FilePath& directory) {
+  auto path = [directory](File file) {
+    return directory.Append(file == File::kList ? kListFile : kFloorFile);
+  };
+  return {
+      .read = [path](File file) -> std::optional<std::string> {
+        std::string text;
+        if (!base::ReadFileToStringWithMaxSize(
+                path(file), &text,
+                file == File::kList ? kMaxUpdateBytes : kMaxFloorBytes)) {
+          return std::nullopt;
+        }
+        return text;
+      },
+      .write =
+          [path, directory](File file, std::string_view text) {
+            return base::CreateDirectory(directory) &&
+                   base::ImportantFileWriter::WriteFileAtomically(path(file),
+                                                                  text);
+          },
+  };
 }
 }  // namespace
 
@@ -110,57 +108,26 @@ Updater::Updater(Config config,
 Updater::~Updater() = default;
 
 // static
-std::optional<Update> Updater::LoadSaved(const base::FilePath& directory,
-                                         const std::vector<Key>& keys,
-                                         int64_t now) {
-  std::string file;
-  if (!base::ReadFileToStringWithMaxSize(directory.Append(kListFile), &file,
-                                         kMaxUpdateBytes)) {
-    return std::nullopt;
-  }
-  // A saved file is trusted no more than a downloaded one.
-  const Floor floor = ReadFloor(directory);
-  auto update =
-      Update::Open(std::move(file), Views(keys), floor, now, &VerifyEd25519);
-  // The browser may have stopped between saving the list and its version.
-  if (update &&
-      (floor.version != update->version() || floor.key_id != update->key_id())) {
-    WriteFloor(directory, *update);
-  }
-  return update;
+std::optional<Update> Updater::Load(const base::FilePath& directory,
+                                    const std::vector<Key>& keys,
+                                    int64_t now) {
+  return LoadSaved(FilesIn(directory), Views(keys), now, &VerifyEd25519);
 }
 
 // static
-Updater::Accepted Updater::Accept(const base::FilePath& directory,
-                                  const std::vector<Key>& keys,
-                                  int64_t active_version,
-                                  int64_t now,
-                                  std::string body) {
-  auto update = Update::Open(std::move(body), Views(keys), ReadFloor(directory),
-                             now, &VerifyEd25519);
-  if (!update || update->version() < active_version) {
-    return {};
-  }
-  if (update->version() == active_version) {
-    return {.valid = true};
-  }
-  // Save the list first. If the browser stops here, the old floor still admits
-  // the new list. The reverse order could reject the only saved copy. If
-  // saving fails, keep the previous list rather than one that a restart could
-  // roll back.
-  if (!base::CreateDirectory(directory) ||
-      !base::ImportantFileWriter::WriteFileAtomically(
-          directory.Append(kListFile), update->file()) ||
-      !WriteFloor(directory, *update)) {
-    return {};
-  }
-  return {.valid = true, .update = std::move(update)};
+Accepted Updater::Check(const base::FilePath& directory,
+                        const std::vector<Key>& keys,
+                        std::optional<Stamp> active,
+                        int64_t now,
+                        std::string body) {
+  return Accept(FilesIn(directory), Views(keys), active, now, std::move(body),
+                &VerifyEd25519);
 }
 
 void Updater::Start(base::OnceCallback<void(bool)> loaded) {
   files_->PostTaskAndReplyWithResult(
       FROM_HERE,
-      base::BindOnce(&Updater::LoadSaved, config_.directory, config_.keys,
+      base::BindOnce(&Updater::Load, config_.directory, config_.keys,
                      clock_->Now().ToTimeT()),
       base::BindOnce(&Updater::Loaded, weak_.GetWeakPtr(), std::move(loaded)));
 }
@@ -172,7 +139,8 @@ void Updater::Loaded(base::OnceCallback<void(bool)> done,
     Install(std::move(*update));
   }
   // Starting the browser repeatedly must not mean downloading repeatedly.
-  const auto due = base::Time::FromTimeT(active_collected_) + kInterval;
+  const auto due =
+      base::Time::FromTimeT(active_ ? active_->collected : 0) + kInterval;
   const auto wait =
       std::clamp(due - clock_->Now(), base::TimeDelta(), kInterval);
   timer_.Start(
@@ -238,22 +206,25 @@ void Updater::Downloaded(std::optional<std::string> body) {
   }
   files_->PostTaskAndReplyWithResult(
       FROM_HERE,
-      base::BindOnce(&Updater::Accept, config_.directory, config_.keys,
-                     active_version_, clock_->Now().ToTimeT(),
+      base::BindOnce(&Updater::Check, config_.directory, config_.keys,
+                     active_, clock_->Now().ToTimeT(),
                      std::move(*body)),
       base::BindOnce(&Updater::Checked, weak_.GetWeakPtr()));
 }
 
 void Updater::Checked(Accepted accepted) {
-  if (!accepted.valid) {
-    Finish(Outcome::kFailed);
-    return;
+  switch (accepted.verdict) {
+    case Accepted::Verdict::kRejected:
+      Finish(Outcome::kFailed);
+      return;
+    case Accepted::Verdict::kNotNeeded:
+      Finish(Outcome::kUnchanged);
+      return;
+    case Accepted::Verdict::kSaved:
+      Install(std::move(*accepted.update));
+      Finish(Outcome::kInstalled);
+      return;
   }
-  const bool installed = accepted.update.has_value();
-  if (installed) {
-    Install(std::move(*accepted.update));
-  }
-  Finish(installed ? Outcome::kInstalled : Outcome::kUnchanged);
 }
 
 void Updater::Finish(Outcome outcome) {
@@ -273,8 +244,7 @@ void Updater::Finish(Outcome outcome) {
 }
 
 void Updater::Install(Update update) {
-  active_version_ = update.version();
-  active_collected_ = update.collected();
+  active_ = update.stamp();
   install_.Run(std::move(update));
 }
 

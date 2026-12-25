@@ -20,7 +20,18 @@ How Dandy decides which phishing list to use, and how a list could be refreshed 
 
 A verified update is used when it was collected later than a usable bundled list, or when the bundled list is unusable. Otherwise the bundled list is used. If neither is usable, sites open normally and Settings says the check is unavailable.
 
+An open Settings page follows the answer without a reload. The browser sends a new status when a list is installed and at the next date limit. It also looks again at least hourly, which covers a changed computer clock.
+
 `site-warning.dandy.test` is handled separately. It always shows the warning, so it cannot show that real checks are active. Settings can.
+
+## Replacing one update with another
+
+A genuine update replaces the current one only if both are true. The same function decides this for the saved file and for memory.
+
+1. Its version is higher.
+2. Its data was collected no earlier than the current list's, or the current list is no longer usable.
+
+So a higher version made from older data cannot displace a fresher list. It is ignored without being saved or raising the floor. To correct a mistake, publish a higher version with the **same or a later** collection time.
 
 ## Trust boundaries for updates
 
@@ -61,7 +72,10 @@ The Ed25519 signature covers every byte after the first line, including the form
 | Offline | No request. Try again in 30 to 60 minutes |
 | Timeout, redirect, error status, oversized or altered file | Keep the current list. Wait 15 minutes, doubling to 12 hours, with 30% jitter |
 | Older version replayed | Rejected by the floor |
-| Browser stops while saving | Each file is replaced atomically. The list is saved before the floor, so stopping between them still leaves a loadable list |
+| Higher version, older data | Ignored while the current list is usable. Ask again the next day |
+| List file cannot be saved | Keep the current list in memory and on disk |
+| Floor cannot be saved, or the browser stops just before it | The update counts as installed. Replacing the list file is the single commit point, and the floor is repaired from it at the next read. An older version stays out meanwhile, because the saved list is compared too |
+| Floor not saved, and the list file is later lost | The older floor applies, so a version between the two could be accepted until its data expires |
 | Saved copy damaged | Use the bundled list. The same version can be downloaded again |
 | Update expires | Use the bundled list if usable, otherwise report unavailable |
 | Computer clock wrong by more than the limits | Report unavailable |
@@ -79,7 +93,7 @@ One request for the whole browser per day, spread over four hours, and not repea
 - **Planned rotation.** Ship an app with the old and new public keys. Sign with the new key once enough people have that app. Remove the old key in a later release.
 - **Stolen key.** Ship an app without that key. Its saved lists stop verifying and its floor is ignored, so a thief cannot block the replacement by signing a huge version number. Until people update the app, the thief can add blocks for hosts or hide new ones. Public suffixes and shared hosting roots stay exempt.
 - **Lost key.** Installed apps fall back to the bundled list as updates expire. Ship an app with a new key.
-- **Bad list.** Publish a higher version with a corrected table. Clients receive it within about a day.
+- **Bad list.** Publish a higher version with a corrected table and the same or a later collection time. Clients receive it within about a day.
 
 ## Development use
 
@@ -99,6 +113,17 @@ Dandy.app/Contents/MacOS/Dandy --user-data-dir="$(mktemp -d)" \
 
 Only loopback addresses are accepted. The first download happens one to six minutes after the first page opens.
 
+## Known gap: the first page after a cold start
+
+The saved update is read in the background, starting when the first page opens. **That first page is checked against the bundled list only.** If the bundled list has expired, a site named only in the saved update can open. Later pages are covered once the read finishes. The read is local and small, but its duration has not been measured on a real build.
+
+This affects development builds only, since released builds have no saved update. Before production updates are enabled:
+
+1. Start the read during browser startup instead of at the first page.
+2. If a saved update might matter, hold the first page until the read finishes, with a short limit chosen from measurements.
+3. If the limit passes, open the page and keep Settings accurate. Protection must not stop browsing.
+4. Add a native test in which the first page of a session is a site listed only in the saved update.
+
 ## Licensing
 
 Both providers publish under the MIT license, checked December 25, 2026: [PhishDestroy](https://raw.githubusercontent.com/phishdestroy/destroylist/main/LICENSE) and [Phishing.Database](https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/LICENSE). MIT permits redistribution when the notice is kept, so every update carries both notices. Neither repository states separate terms for its data. This is a reading of the licenses, not legal advice.
@@ -107,7 +132,7 @@ Both providers publish under the MIT license, checked December 25, 2026: [PhishD
 
 1. The owner decides whether to publish updates at all, where they are hosted and who holds the key.
 2. A production key exists outside the repository, with a tested backup.
-3. Native tests pass on a Chromium build, including cold start, offline and upgrade.
+3. The first-page gap above is closed, and native tests pass on a Chromium build, including cold start, offline and upgrade.
 4. A setting turns updates off, and turning off automatic app updates is respected.
 5. Privacy documentation names the host and what it can see.
 6. Publishing is rehearsed: refresh, review, sign, publish, correct a mistake.
