@@ -3,10 +3,14 @@
 #ifndef PERSONAL_SITE_PROTECTION_SETTINGS_H_
 #define PERSONAL_SITE_PROTECTION_SETTINGS_H_
 
+#include "base/callback_list.h"
+#include "base/timer/wall_clock_timer.h"
+#include "base/values.h"
 #include "content/public/browser/web_ui_message_handler.h"
 
 namespace personal {
-// Read-only status for Settings → Privacy and resources.
+// Read-only status for Settings → Privacy and resources. While the row is on
+// the page, sends the new answer whenever it changes.
 class SiteProtectionSettings final : public content::WebUIMessageHandler {
  public:
   SiteProtectionSettings();
@@ -14,7 +18,16 @@ class SiteProtectionSettings final : public content::WebUIMessageHandler {
 
  private:
   void RegisterMessages() override;
-  void GetStatus(const base::ListValue& args);
+  void OnJavascriptDisallowed() override;
+  void Watch(const base::ListValue& args);
+  void Unwatch(const base::ListValue& args);
+  void Stop();
+  void Schedule();
+  void Send();
+
+  base::CallbackListSubscription changed_;
+  // Recalculates after the Mac wakes, unlike an ordinary timer.
+  base::WallClockTimer timer_;
 };
 }  // namespace personal
 #endif  // PERSONAL_SITE_PROTECTION_SETTINGS_H_

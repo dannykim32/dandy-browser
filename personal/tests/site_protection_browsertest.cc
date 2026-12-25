@@ -6,16 +6,21 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
+#include "base/command_line.h"
+#include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
+#include "base/path_service.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/synchronization/lock.h"
 #include "base/test/bind.h"
+#include "base/test/run_until.h"
 #include "base/test/simple_test_clock.h"
 #include "base/test/test_future.h"
 #include "base/threading/thread_restrictions.h"
@@ -23,6 +28,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/common/chrome_paths.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
@@ -53,8 +59,10 @@ constexpr char kTestAddress[] = "site-warning.dandy.test";
 // Signs lists with a key that exists only for the life of one test.
 class Signer {
  public:
-  Signer() : key_(crypto::keypair::PrivateKey::GenerateEd25519()) {}
-  Updater::Key trusted() const { return {"test", key_.ToEd25519PublicKey()}; }
+  explicit Signer(std::string id = "test")
+      : id_(std::move(id)),
+        key_(crypto::keypair::PrivateKey::GenerateEd25519()) {}
+  Updater::Key trusted() const { return {id_, key_.ToEd25519PublicKey()}; }
 
   std::string File(int64_t version,
                    int64_t collected,
@@ -79,7 +87,7 @@ class Signer {
     }
     const auto signature = crypto::sign::Sign(crypto::sign::ED25519, key_,
                                               base::as_byte_span(payload));
-    return base::StrCat({"signature: test ", base::HexEncodeLower(signature),
+    return base::StrCat({"signature: ", id_, " ", base::HexEncodeLower(signature),
                          "\n", payload});
   }
   std::optional<Update> Open(std::string file, int64_t now) const {
@@ -95,6 +103,7 @@ class Signer {
     return base::HexEncodeLower(
         base::span(crypto::hash::Sha256(host)).first<16>());
   }
+  const std::string id_;
   const crypto::keypair::PrivateKey key_;
 };
 
@@ -215,32 +224,46 @@ IN_PROC_BROWSER_TEST_F(SiteProtectionTest, OlderUpdateNeverHidesBundledList) {
   EXPECT_EQ(collected_, SiteProtectionStatus().collected);
 }
 
-IN_PROC_BROWSER_TEST_F(SiteProtectionTest, SettingsShowsTheNavigationAnswer) {
-  auto status = [&] {
-    EXPECT_TRUE(content::NavigateToURL(contents(), GURL("about:blank")));
-    EXPECT_TRUE(content::NavigateToURL(contents(),
-                                       GURL("chrome://settings/efficiency")));
-    return content::EvalJs(contents(), R"(
+// Never reloads Settings, so each change has to reach a page left open.
+IN_PROC_BROWSER_TEST_F(SiteProtectionTest, OpenSettingsFollowsTheAnswer) {
+  auto wait_for = [&](const std::string& start) {
+    return content::EvalJs(contents(), content::JsReplace(R"(
       (async () => {
+        let last = 'missing';
         for (let n = 0; n < 200; ++n) {
           const text = document.querySelector('settings-ui')?.shadowRoot
               ?.querySelector('settings-main')?.shadowRoot
               ?.querySelector('dandy-efficiency-page')?.shadowRoot
               ?.querySelector('#protectionStatus')?.textContent.trim();
-          if (text && !text.startsWith('Checking')) {
-            return text;
+          if (text?.startsWith($1)) {
+            return $1;
           }
+          last = text ?? last;
           await new Promise(resolve => setTimeout(resolve, 25));
         }
-        return '';
+        return last;
       })()
-    )").ExtractString();
+    )", start)).ExtractString();
   };
-  EXPECT_TRUE(status().starts_with("Active. List collected "));
-  SetAge(base::Days(20));
-  EXPECT_TRUE(status().starts_with("Outdated but still in use. "));
-  SetAge(base::Days(31));
-  EXPECT_TRUE(status().starts_with("Unavailable. "));
+  // Open the page just before a boundary, then let its own timer cross it.
+  for (const auto& [age, before, after] :
+       {std::tuple(base::Days(14), "Active. ", "Outdated but still in use. "),
+        std::tuple(base::Days(30), "Outdated but still in use. ",
+                   "Unavailable. ")}) {
+    SetAge(age - base::Seconds(1));
+    ASSERT_TRUE(content::NavigateToURL(contents(), GURL("about:blank")));
+    ASSERT_TRUE(content::NavigateToURL(contents(),
+                                       GURL("chrome://settings/efficiency")));
+    EXPECT_EQ(before, wait_for(before));
+    SetAge(age);
+    EXPECT_EQ(after, wait_for(after));
+  }
+
+  // Installing a list reaches the same open page at once.
+  auto update = signer_.Open(signer_.File(1, Now(), {}), Now());
+  ASSERT_TRUE(update);
+  InstallSiteProtectionUpdate(std::move(*update));
+  EXPECT_EQ("Active. ", wait_for("Active. "));
 }
 
 // Runs the downloader against a loopback server with an in-memory response.
@@ -406,6 +429,42 @@ IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, RestartAndInterruptedWrites) {
   EXPECT_EQ(Updater::Outcome::kInstalled, Fetch());
 }
 
+IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, OlderDataKeepsFresherList) {
+  SetAge(base::Days(20));
+  Serve(signer_.File(5, Now() - protection::kDay, {"five.example.org"}));
+  ASSERT_EQ(Updater::Outcome::kInstalled, Fetch());
+  Serve(signer_.File(6, Now() - 10 * protection::kDay, {"six.example.org"}));
+  EXPECT_EQ(Updater::Outcome::kUnchanged, Fetch());
+  ASSERT_TRUE(embedded_test_server()->Start());
+  EXPECT_TRUE(HostBlocked("five.example.org"));
+  EXPECT_FALSE(HostBlocked("six.example.org"));
+  EXPECT_TRUE(Restart());
+  EXPECT_TRUE(HostBlocked("five.example.org"));
+  base::ScopedAllowBlockingForTesting allow;
+  std::string floor;
+  ASSERT_TRUE(base::ReadFileToString(Saved("floor"), &floor));
+  EXPECT_EQ("test 5", floor);
+}
+
+IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, FailedFloorWriteStillCounts) {
+  Serve(signer_.File(5, Now(), {}));
+  ASSERT_EQ(Updater::Outcome::kInstalled, Fetch());
+  base::ScopedAllowBlockingForTesting allow;
+  // A directory in its place makes the floor impossible to replace.
+  ASSERT_TRUE(base::DeleteFile(Saved("floor")));
+  ASSERT_TRUE(base::CreateDirectory(Saved("floor")));
+  Serve(signer_.File(6, Now(), {}));
+  EXPECT_EQ(Updater::Outcome::kInstalled, Fetch());
+  EXPECT_TRUE(Restart());
+  Serve(signer_.File(5, Now(), {}));
+  EXPECT_EQ(Updater::Outcome::kFailed, Fetch());
+  ASSERT_TRUE(base::DeleteFile(Saved("floor")));
+  EXPECT_TRUE(Restart());
+  std::string floor;
+  ASSERT_TRUE(base::ReadFileToString(Saved("floor"), &floor));
+  EXPECT_EQ("test 6", floor);
+}
+
 IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, OfflineMakesNoRequest) {
   Serve(signer_.File(1, Now(), {}));
   {
@@ -418,5 +477,48 @@ IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, OfflineMakesNoRequest) {
   EXPECT_EQ(Source::kBundled, SiteProtectionStatus().source);
   EXPECT_EQ(Updater::Outcome::kInstalled, Fetch());
 }
+
+#if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
+// Starts the real browser with the development switches and a saved list. The
+// tests above build an Updater themselves and never touch this wiring.
+class SiteProtectionStartupTest : public InProcessBrowserTest {
+ public:
+  SiteProtectionStartupTest() { UseSoftwareCompositing(); }
+  void SetUpCommandLine(base::CommandLine* command) override {
+    InProcessBrowserTest::SetUpCommandLine(command);
+    // Nothing listens here. The list has to come from disk.
+    command->AppendSwitchASCII("dandy-site-protection-dev-url",
+                               "http://127.0.0.1:9/list");
+    command->AppendSwitchASCII(
+        "dandy-site-protection-dev-key",
+        base::HexEncodeLower(signer_.trusted().key));
+  }
+  bool SetUpUserDataDirectory() override {
+    base::FilePath directory;
+    if (!InProcessBrowserTest::SetUpUserDataDirectory() ||
+        !base::PathService::Get(chrome::DIR_USER_DATA, &directory)) {
+      return false;
+    }
+    directory = directory.Append("Dandy Site Protection Development");
+    return base::CreateDirectory(directory) &&
+           base::WriteFile(directory.Append("list"),
+                           signer_.File(1, base::Time::Now().ToTimeT(),
+                                        {"reported.example.org"}));
+  }
+
+ protected:
+  Signer signer_{"development"};
+};
+
+IN_PROC_BROWSER_TEST_F(SiteProtectionStartupTest, SavedListLoadsAtStartup) {
+  EXPECT_TRUE(base::test::RunUntil(
+      [] { return SiteProtectionStatus().source == Source::kUpdate; }));
+  host_resolver()->AddRule("*", "127.0.0.1");
+  ASSERT_TRUE(embedded_test_server()->Start());
+  EXPECT_FALSE(content::NavigateToURL(
+      browser()->GetTabStripModel()->GetActiveWebContents(),
+      embedded_test_server()->GetURL("reported.example.org", "/title1.html")));
+}
+#endif  // defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
 }  // namespace
 }  // namespace personal

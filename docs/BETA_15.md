@@ -12,7 +12,7 @@ Not released. The native changes have not been compiled yet.
 | Outdated but still in use | The list is 14 to 30 days old. Listed sites are still blocked |
 | Unavailable | No usable list. Sites open without this check |
 
-This is the same decision used when a page opens. The check covers the exact site address of a page you open and any redirect. It does not cover embedded content or downloads, and an unlisted site can still be dangerous. Production Google Safe Browsing remains unconfigured.
+This is the same decision used when a page opens, and the row updates by itself while Settings stays open. The check covers the exact site address of a page you open and any redirect. It does not cover embedded content or downloads, and an unlisted site can still be dangerous. Production Google Safe Browsing remains unconfigured.
 
 The test address `https://site-warning.dandy.test/` now says it is a test. It works even when the list is unavailable.
 
@@ -28,7 +28,11 @@ Signed list updates between releases exist as a [development-only design](SITE_P
 
 ## Checks for a Chromium build machine
 
-Use a personally controlled Mac with disk space and memory for a Chromium build, and disposable profiles. From the repository root, after [setting up the checkout](BUILD.md):
+Use a personally controlled Mac with disk space and memory for a Chromium build, and disposable profiles. Run from the repository root after [setting up the checkout](BUILD.md). The two builds answer different questions, so run both.
+
+### A. Default build
+
+This is the configuration people would receive.
 
 ```sh
 python3 scripts/chromium.py configure
@@ -37,18 +41,55 @@ source_dir="${CHROMIUM_WORKSPACE:-$PWD/.chromium}/src"
 "$source_dir/out/Personal/workspace_browser_tests" \
   '--gtest_filter=SiteProtection*:BrowserSecurityTest.*' \
   --test-launcher-jobs=1 --test-launcher-retry-limit=0
-.tools/depot_tools/gn check "$source_dir/out/Personal" '//personal:*'
-python3 scripts/site_protection.py
+(cd "$source_dir" && "$OLDPWD/.tools/depot_tools/gn" check out/Personal '//personal:*')
 ```
 
-Then check by hand:
+Expect 10 `SiteProtection` tests. The test program links the updater directly, so these pass or fail without showing anything about the browser's own startup.
 
-1. **Cold start.** With a new profile, open the test address as the first page. It must warn.
-2. **Settings.** Compare the date with the snapshot. Read the row with VoiceOver, open its details with the keyboard, and narrow the window.
-3. **Offline.** Turn off networking and restart. The row and the test address must behave the same.
-4. **Expiry.** In a disposable virtual machine, set the clock 20 and 31 days after the collection date. Expect Outdated, then Unavailable with sites still opening.
-5. **Upgrade.** Upgrade a copy of a Beta 14 test profile. Confirm its bookmark, cookie and Spaces remain.
-6. **Connector.** In a disposable macOS account, connect once with no registration and once with an old one. The first must add `dandy`. The second must leave `personal_chromium` and its tool rules unchanged. Open a page with each, then restart Dandy and repeat.
-7. **Default build.** Confirm the updater is absent: `strings` on the framework must not find `dandy-site-protection-dev-url`.
+1. **Updater absent.** `grep -r dandy-site-protection-dev-url "$source_dir/out/Personal/Dandy.app"` must find nothing. In this component build, also search the `.dylib` files beside the app.
+2. **Test address first.** With a new profile, open `https://site-warning.dandy.test/` as the first page. It must warn.
+3. **Settings.** Compare the date with the snapshot. Read the row with VoiceOver, open its details with the keyboard, and narrow the window.
+4. **Settings left open.** In a disposable virtual machine, set the clock a minute before 14 days after collection and open the row. Without reloading, expect Active, then Outdated. Repeat at 30 days for Unavailable. The test address must still warn afterward.
+5. **Sleep.** Leave the row open, sleep the machine across a limit and wake it. The row must be right shortly after.
+6. **Offline.** Turn off networking and restart. The row and test address must behave the same.
+7. **Upgrade.** Upgrade a copy of a Beta 14 test profile. Confirm its bookmark, cookie and Spaces remain.
+8. **Connector.** In a disposable macOS account, connect once with no registration and once with an old one. The first must add `dandy`. The second must leave `personal_chromium` and its tool rules unchanged. Open a page with each, then restart Dandy and repeat.
+
+### B. Development updates build
+
+This exercises the flag, the two switches and the browser's startup wiring. Use a separate output directory and never distribute it.
+
+```sh
+mkdir -p "$source_dir/out/ProtectionDev"
+cp "$source_dir/out/Personal/args.gn" "$source_dir/out/ProtectionDev/args.gn"
+echo 'dandy_site_protection_dev_updates = true' >> "$source_dir/out/ProtectionDev/args.gn"
+(cd "$source_dir" && "$OLDPWD/.tools/depot_tools/gn" gen out/ProtectionDev)
+.tools/depot_tools/autoninja -C "$source_dir/out/ProtectionDev" chrome workspace_browser_tests
+"$source_dir/out/ProtectionDev/workspace_browser_tests" \
+  '--gtest_filter=SiteProtection*:BrowserSecurityTest.*' \
+  --test-launcher-jobs=1 --test-launcher-retry-limit=0
+```
+
+Expect 11 `SiteProtection` tests. The extra one, `SiteProtectionStartupTest`, starts the browser with a saved signed list.
+
+**Cold start with an expired bundle.** Use a disposable virtual machine whose clock is at least 30 days after the bundled list's collection date. The fixture is made for that clock.
+
+```sh
+profile="$(mktemp -d)"
+switches="$(python3 scripts/site_protection_fixture.py "$profile")"
+"$source_dir/out/ProtectionDev/Dandy.app/Contents/MacOS/Dandy" \
+  --user-data-dir="$profile" ${=switches} https://reported.example.org/
+```
+
+`${=switches}` is zsh syntax. The host is synthetic. A block shows Dandy's warning, and a miss shows a DNS error.
+
+| Record | Expected today |
+| --- | --- |
+| Was the first page blocked? | Probably not. The saved list loads in the background |
+| Was a reload a few seconds later blocked? | Yes |
+| Does Settings say Active with the fixture's date? | Yes |
+| After quitting and restarting with the same command, was the first page blocked? | Probably not, for the same reason |
+
+Repeat five times and note how often the first page is missed. [How the gap will be closed](SITE_PROTECTION.md#known-gap-the-first-page-after-a-cold-start) before any production use.
 
 Run the full [beta qualification](../CONTRIBUTING.md#repeatable-beta-checks) before any release decision.

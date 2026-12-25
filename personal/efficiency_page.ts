@@ -3,7 +3,7 @@
 import './controls/settings_toggle_button.js';
 import './settings_page/settings_section.js';
 
-import {sendWithPromise} from 'chrome://resources/js/cr.js';
+import {addWebUiListener, removeWebUiListener, sendWithPromise, type WebUiListener} from 'chrome://resources/js/cr.js';
 import {CrLitElement, css, html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {NetworkPredictionOptions} from './performance_page/constants.js';
 import {MemorySaverModeState} from './performance_page/performance_metrics_proxy.js';
@@ -35,42 +35,74 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
   static override get properties() {
     return {protection_: {type: Object}};
   }
-  private accessor protection_: SiteProtection|null = null;
+  private accessor protection_: SiteProtection|'checking'|'failed' = 'checking';
+  private protectionListener_: WebUiListener|null = null;
+  // Rises with every answer or disconnect, so a slow reply cannot undo either.
+  private protectionRevision_ = 0;
 
   override connectedCallback() {
     super.connectedCallback();
-    document.addEventListener('visibilitychange', this.refreshProtection_);
-    this.refreshProtection_();
+    // The browser sends each later change. It owns the clock and the list.
+    this.protectionListener_ = addWebUiListener(
+        'dandy-site-protection-changed', (status: SiteProtection) => {
+          ++this.protectionRevision_;
+          this.protection_ = status;
+        });
+    document.addEventListener('visibilitychange', this.watchProtection_);
+    this.watchProtection_();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
-    document.removeEventListener('visibilitychange', this.refreshProtection_);
+    ++this.protectionRevision_;
+    document.removeEventListener('visibilitychange', this.watchProtection_);
+    if (this.protectionListener_) {
+      removeWebUiListener(this.protectionListener_);
+      this.protectionListener_ = null;
+    }
+    chrome.send('dandyUnwatchSiteProtection');
   }
 
-  // A page left open for days must not keep showing an old answer.
-  private refreshProtection_ = async () => {
-    if (document.visibilityState === 'visible') {
-      this.protection_ =
-          await sendWithPromise<SiteProtection>('dandySiteProtectionStatus');
+  private watchProtection_ = async () => {
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+    const revision = ++this.protectionRevision_;
+    let answer: SiteProtection|'failed';
+    try {
+      answer =
+          await sendWithPromise<SiteProtection>('dandyWatchSiteProtection');
+    } catch {
+      answer = 'failed';
+    }
+    if (revision === this.protectionRevision_) {
+      this.protection_ = answer;
     }
   };
 
   private protectionStatus_(): string {
-    if (!this.protection_) {
+    if (this.protection_ === 'checking') {
       return 'Checking the list';
     }
+    if (this.protection_ === 'failed') {
+      return 'Status could not be read. Reload this page to try again.';
+    }
     const {health, collected} = this.protection_;
-    if (health === 'unavailable' || collected === undefined) {
+    if (health === 'unavailable') {
       return 'Unavailable. Dandy has no usable list, so sites open without ' +
           'this check. Update Dandy to get a newer list.';
     }
-    const date = new Date(collected).toLocaleDateString(
-        undefined, {year: 'numeric', month: 'long', day: 'numeric'});
+    const date = new Date(collected ?? NaN);
+    const source = Number.isNaN(date.getTime()) ?
+        'The list’s collection date is unknown.' :
+        `List collected ${date.toLocaleDateString(undefined, {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        })}.`;
     return health === 'active' ?
-        `Active. List collected ${date}.` :
-        `Outdated but still in use. List collected ${date}. ` +
-            'Update Dandy to get a newer list.';
+        `Active. ${source}` :
+        `Outdated but still in use. ${source} Update Dandy to get a newer list.`;
   }
 
   override render() {
