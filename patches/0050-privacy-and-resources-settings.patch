@@ -1,0 +1,98 @@
+diff --git a/chrome/browser/resources/settings/BUILD.gn b/chrome/browser/resources/settings/BUILD.gn
+--- a/chrome/browser/resources/settings/BUILD.gn
++++ b/chrome/browser/resources/settings/BUILD.gn
+@@ -11,14 +11,20 @@
+ 
+ if (is_mac) {
+   copy("personal_model_access_page") {
+-    sources = [ "//personal/model_access_page.ts" ]
++    sources = [
++      "//personal/efficiency_page.ts",
++      "//personal/model_access_page.ts",
++    ]
+     outputs = [ "$target_gen_dir/preprocessed/{{source_file_part}}" ]
+   }
+ }
+ 
+ build_webui("build") {
+   if (is_mac) {
+-    additional_preprocessed_ts = [ "model_access_page.ts" ]
++    additional_preprocessed_ts = [
++      "efficiency_page.ts",
++      "model_access_page.ts",
++    ]
+     ts_extra_deps = [ ":personal_model_access_page" ]
+   }
+   grd_prefix = "settings"
+diff --git a/chrome/browser/resources/settings/router.ts b/chrome/browser/resources/settings/router.ts
+--- a/chrome/browser/resources/settings/router.ts
++++ b/chrome/browser/resources/settings/router.ts
+@@ -43,6 +43,7 @@
+   INLINE_CUE_MENU: Route;
+   LANGUAGES: Route;
+   MANAGE_PROFILE: Route;
++  EFFICIENCY: Route;
+   MODEL_ACCESS: Route;
+   OFFER_WRITING_HELP: Route;
+   // <if expr="_google_chrome">
+diff --git a/chrome/browser/resources/settings/route.ts b/chrome/browser/resources/settings/route.ts
+--- a/chrome/browser/resources/settings/route.ts
++++ b/chrome/browser/resources/settings/route.ts
+@@ -291,6 +291,10 @@
+   // </if>
+ 
+   // <if expr="is_macosx">
++  if (visibility.privacy !== false && visibility.performance !== false) {
++    r.EFFICIENCY = r.BASIC.createSection(
++        '/efficiency', 'efficiency', 'Privacy and resources');
++  }
+   r.MODEL_ACCESS = r.BASIC.createSection('/modelAccess', 'modelAccess', 'Model access');
+   // </if>
+   if (!isSettingsRefresh2026Enabled && visibility.onStartup !== false) {
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.ts b/chrome/browser/resources/settings/settings_main/settings_main.ts
+--- a/chrome/browser/resources/settings/settings_main/settings_main.ts
++++ b/chrome/browser/resources/settings/settings_main/settings_main.ts
+@@ -14,6 +14,7 @@
+ import '../appearance_page/appearance_page_index.js';
+ import '../autofill_page/autofill_page_index.js';
+ // <if expr="is_macosx">
++import '../efficiency_page.js';
+ import '../model_access_page.js';
+ // </if>
+ import '../on_startup_page/on_startup_page.js';
+diff --git a/chrome/browser/resources/settings/settings_main/settings_main.html.ts b/chrome/browser/resources/settings/settings_main/settings_main.html.ts
+--- a/chrome/browser/resources/settings/settings_main/settings_main.html.ts
++++ b/chrome/browser/resources/settings/settings_main/settings_main.html.ts
+@@ -109,6 +109,14 @@
+ </if>
+ 
+ <if expr="is_macosx">
++  ${this.showPage_(this.pageVisibility_?.privacy) &&
++          this.showPage_(this.pageVisibility_?.performance) ? html`
++    <div slot="view" id="efficiency">
++      ${this.renderPlugin_(this.routes_.EFFICIENCY) ? html`
++        <dandy-efficiency-page></dandy-efficiency-page>
++      ` : ''}
++    </div>
++  ` : ''}
+   <div slot="view" id="modelAccess">
+     ${this.renderPlugin_(this.routes_.MODEL_ACCESS) ? html`
+       <personal-model-access-page></personal-model-access-page>
+diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+@@ -94,6 +94,14 @@
+       <div class="menu-separator"></div>
+     ` : ''}
+ <if expr="is_macosx">
++    <a role="menuitem" id="efficiency" href="/efficiency"
++        ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.privacy) ||
++            this.shouldHideMenuItem_(this.pageVisibility_?.performance)}"
++        class="cr-nav-menu-item">
++      <cr-icon icon="settings:speed"></cr-icon>
++      <span class="menu-label">Privacy and resources</span>
++      <cr-ripple></cr-ripple>
++    </a>
+     <a role="menuitem" id="modelAccess" href="/modelAccess"
+         class="cr-nav-menu-item">
+       <cr-icon icon="cr:chrome-extension-filled"></cr-icon>

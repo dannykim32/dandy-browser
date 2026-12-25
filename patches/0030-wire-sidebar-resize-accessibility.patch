@@ -1,0 +1,51 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+index 7c0f2f282b95ad48b1b560622549626005c3037f..fbc2c443caa45c547706edbc776bd81105ea78df 100644
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -548,6 +548,7 @@ source_set("vertical_tab_strip_region_view") {
+   deps = [
+     "//personal:identity",
+     "//personal:sidebar",
++    "//personal:sidebar_resize_area",
+     "//personal:shell_style",
+     "//personal:workspace",
+     ":browser_view_header",
+diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+index d1d12bf58dca731d9faf96679a8cd53ace0cf33f..6f84e6557da04a312631ca371a1d8cd70225b30d 100644
+--- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
+@@ -6,6 +6,7 @@
+ #include "personal/identity.h"
+ #include "personal/shell_style.h"
+ #include "personal/sidebar.h"
++#include "personal/sidebar_resize_area.h"
+ #include "personal/workspace.h"
+ 
+ #include <algorithm>
+@@ -200,7 +201,11 @@ VerticalTabStripRegionView::VerticalTabStripRegionView(
+   // Views that go into the content area above
+   // --------------
+ 
+-  resize_area_ = AddChildView(std::make_unique<views::ResizeArea>(this));
++  resize_area_ = AddChildView(
++      personal::UseShell(browser_view->browser())
++          ? personal::CreateSidebarResizeArea(this, browser_view->browser(),
++                                              kKeyboardResizeWidth)
++          : std::make_unique<views::ResizeArea>(this));
+   resize_area_->SetProperty(views::kViewIgnoredByLayoutKey, true);
+   resize_area_->SetFocusBehavior(views::View::FocusBehavior::ACCESSIBLE_ONLY);
+   views::FocusRing::Install(resize_area_);
+@@ -533,6 +538,13 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+                                         0, resize_area_width_,
+                                         bounds().height()));
+   resize_area_->SetVisible(ShouldShowResizeArea());
++  if (personal_sidebar_)
++    personal::UpdateSidebarResizeAccessibility(
++        resize_area_, width(),
++        personal::ClampSidebarWidth(
++            personal::kSidebarMaxWidth,
++            browser_view()->width() - browser_view()->GetMinimumSize().width() +
++                personal::kSidebarWidth));
+   shadow_frame_->SetBoundsRect(GetLocalBounds());
+ 
+   // Ensure that we update the drop arrow position so that it does not render in

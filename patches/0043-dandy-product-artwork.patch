@@ -1,0 +1,139 @@
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -702,14 +702,30 @@
+     }
+   }
+ 
++  action("dandy_mac_assets") {
++    script = "//personal/branding/catalog.py"
++    inputs = [
++      "//personal/branding/dandy-small.svg",
++      "//personal/branding/dandy.svg",
++      "//personal/branding/render.swift",
++    ]
++    outputs = [
++      "$target_gen_dir/dandy/app.icns",
++      "$target_gen_dir/dandy/Assets.car",
++    ]
++    args = [ rebase_path("$target_gen_dir/dandy", root_build_dir) ]
++  }
++
+   bundle_data("chrome_app_icon") {
+-    sources = [ "app/theme/$branding_path_component/mac/app.icns" ]
++    sources = [ "$target_gen_dir/dandy/app.icns" ]
+     outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
++    public_deps = [ ":dandy_mac_assets" ]
+   }
+ 
+   bundle_data("chrome_asset_catalog") {
+-    sources = [ "app/theme/$branding_path_component/mac/Assets.car" ]
++    sources = [ "$target_gen_dir/dandy/Assets.car" ]
+     outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
++    public_deps = [ ":dandy_mac_assets" ]
+   }
+ 
+   bundle_data("chrome_resources") {
+--- a/chrome/app/theme/chrome_unscaled_resources.grd
++++ b/chrome/app/theme/chrome_unscaled_resources.grd
+@@ -21,9 +21,9 @@
+           <include name="IDR_PRODUCT_LOGO_256" file="${branding_path_component}/linux/product_logo_256.png" type="BINDATA" />
+         </then>
+         <else>
+-          <include name="IDR_PRODUCT_LOGO_64" file="${branding_path_component}/product_logo_64.png" type="BINDATA" />
+-          <include name="IDR_PRODUCT_LOGO_128" file="${branding_path_component}/product_logo_128.png" type="BINDATA" />
+-          <include name="IDR_PRODUCT_LOGO_256" file="${branding_path_component}/product_logo_256.png" type="BINDATA" />
++          <include name="IDR_PRODUCT_LOGO_64" file="../../../personal/branding/dandy-64.png" type="BINDATA" />
++          <include name="IDR_PRODUCT_LOGO_128" file="../../../personal/branding/dandy-128.png" type="BINDATA" />
++          <include name="IDR_PRODUCT_LOGO_256" file="../../../personal/branding/dandy-256.png" type="BINDATA" />
+         </else>
+       </if>
+       <if expr="is_macosx">
+@@ -32,7 +32,7 @@
+             <include name="IDR_STATUS_TRAY_ICON" file="google_chrome/product_logo_22_mono.png" type="BINDATA" />
+           </then>
+           <else> <!-- not _is_chrome_for_testing_branded -->
+-            <include name="IDR_STATUS_TRAY_ICON" file="${branding_path_component}/product_logo_22_mono.png" type="BINDATA" />
++            <include name="IDR_STATUS_TRAY_ICON" file="../../../personal/branding/tray.png" type="BINDATA" />
+           </else>
+         </if> <!-- _is_chrome_for_testing_branded -->
+       </if>
+@@ -84,14 +84,14 @@
+               <include name="IDR_PRODUCT_LOGO_128_CFT_SHORTCUTS" file="google_chrome/google_chrome_for_testing/product_logo_128.png" type="BINDATA" />
+             </then>
+             <else> <!-- not _is_chrome_for_testing_branded -->
+-              <include name="IDR_PRODUCT_LOGO_SVG" file="${branding_path_component}/product_logo.svg" type="BINDATA" />
+-              <include name="IDR_PRODUCT_LOGO_ANIMATION_SVG" file="${branding_path_component}/product_logo_animation.svg" type="BINDATA" />
++              <include name="IDR_PRODUCT_LOGO_SVG" file="../../../personal/branding/dandy.svg" type="BINDATA" />
++              <include name="IDR_PRODUCT_LOGO_ANIMATION_SVG" file="../../../personal/branding/dandy.svg" type="BINDATA" />
+             </else>
+           </if> <!-- _is_chrome_for_testing_branded -->
+-            <include name="IDR_PRODUCT_LOGO_16_SHORTCUTS" file="chromium/product_logo_16.png" type="BINDATA" />
+-            <include name="IDR_PRODUCT_LOGO_24_SHORTCUTS" file="chromium/product_logo_24.png" type="BINDATA" />
+-            <include name="IDR_PRODUCT_LOGO_64_SHORTCUTS" file="chromium/product_logo_64.png" type="BINDATA" />
+-            <include name="IDR_PRODUCT_LOGO_128_SHORTCUTS" file="chromium/product_logo_128.png" type="BINDATA" />
++            <include name="IDR_PRODUCT_LOGO_16_SHORTCUTS" file="../../../personal/branding/dandy-16.png" type="BINDATA" />
++            <include name="IDR_PRODUCT_LOGO_24_SHORTCUTS" file="../../../personal/branding/dandy-24.png" type="BINDATA" />
++            <include name="IDR_PRODUCT_LOGO_64_SHORTCUTS" file="../../../personal/branding/dandy-64.png" type="BINDATA" />
++            <include name="IDR_PRODUCT_LOGO_128_SHORTCUTS" file="../../../personal/branding/dandy-128.png" type="BINDATA" />
+         </else>
+       </if> <!-- _google_chrome -->
+       <!-- NOTE: product_logo_*.* files beyond what's listed above are
+--- a/chrome/app/theme/theme_resources.grd
++++ b/chrome/app/theme/theme_resources.grd
+@@ -148,7 +148,14 @@
+       </if>
+       <structure type="chrome_scaled_image" name="IDR_PLUGINS_FAVICON" file="common/favicon_plugins.png" />
+       <structure type="chrome_scaled_image" name="IDR_PRERENDER" file="common/prerender_succeed_icon.png" />
+-      <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_32" file="${branding_path_component}/product_logo_32.png" />
++      <if expr="context == 'default_200_percent'">
++        <then>
++          <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_32" file="../../../../personal/branding/dandy-64.png" />
++        </then>
++        <else>
++          <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_32" file="../../../../personal/branding/dandy-32.png" />
++        </else>
++      </if>
+       <if expr="not is_android">
+           <structure type="chrome_scaled_image" name="IDR_PRICE_TRACKING_ON_IOS_ICON" file="common/price_tracking_on_ios.png" />
+       </if>
+@@ -180,7 +187,14 @@
+               <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_16" file="${branding_path_component}/linux/product_logo_16.png" />
+             </then>
+             <else>
+-              <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_16" file="${branding_path_component}/product_logo_16.png" />
++              <if expr="context == 'default_200_percent'">
++                <then>
++                  <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_16" file="../../../../personal/branding/dandy-32.png" />
++                </then>
++                <else>
++                  <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_16" file="../../../../personal/branding/dandy-16.png" />
++                </else>
++              </if>
+             </else>
+           </if> <!-- is_linux -->
+           <if expr="_is_chrome_for_testing_branded">
+@@ -189,8 +203,22 @@
+               <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_NAME_22_WHITE" file="chromium/product_logo_name_22_white.png" />
+             </then>
+             <else> <!-- not _is_chrome_for_testing_branded -->
+-              <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_NAME_22" file="${branding_path_component}/product_logo_name_22.png" />
+-              <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_NAME_22_WHITE" file="${branding_path_component}/product_logo_name_22_white.png" />
++              <if expr="context == 'default_200_percent'">
++                <then>
++                  <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_NAME_22" file="../../../../personal/branding/wordmark-dark-2x.png" />
++                </then>
++                <else>
++                  <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_NAME_22" file="../../../../personal/branding/wordmark-dark-1x.png" />
++                </else>
++              </if>
++              <if expr="context == 'default_200_percent'">
++                <then>
++                  <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_NAME_22_WHITE" file="../../../../personal/branding/wordmark-light-2x.png" />
++                </then>
++                <else>
++                  <structure type="chrome_scaled_image" name="IDR_PRODUCT_LOGO_NAME_22_WHITE" file="../../../../personal/branding/wordmark-light-1x.png" />
++                </else>
++              </if>
+             </else>
+           </if> <!-- _is_chrome_for_testing_branded -->
+         </else>

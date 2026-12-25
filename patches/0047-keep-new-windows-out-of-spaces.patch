@@ -1,0 +1,66 @@
+diff --git a/chrome/browser/sessions/session_service.cc b/chrome/browser/sessions/session_service.cc
+--- a/chrome/browser/sessions/session_service.cc
++++ b/chrome/browser/sessions/session_service.cc
+@@ -424,7 +424,7 @@
+ 
+   RestoreIfNecessary(StartupTabs(), browser, /* restore_apps */ false);
+   SetWindowType(browser->GetSessionID(), browser->GetType());
+-  const auto space_id = personal::SpaceIdentity::GetId(browser);
++  const auto space_id = personal::SpaceIdentity::SessionValue(browser);
+   if (!space_id.empty()) {
+     AddWindowExtraData(browser->GetSessionID(), personal::kSpaceIdKey, space_id);
+   }
+diff --git a/chrome/browser/sessions/session_service_base.cc b/chrome/browser/sessions/session_service_base.cc
+--- a/chrome/browser/sessions/session_service_base.cc
++++ b/chrome/browser/sessions/session_service_base.cc
+@@ -798,7 +798,7 @@
+             base::NumberToString(controller->GetUncollapsedWidth())));
+   }
+ 
+-  const auto personal_space_id = personal::SpaceIdentity::GetId(browser);
++  const auto personal_space_id = personal::SpaceIdentity::SessionValue(browser);
+   if (!personal_space_id.empty()) {
+     command_storage_manager()->AppendRebuildCommand(
+         sessions::CreateAddWindowExtraDataCommand(
+diff --git a/chrome/browser/ui/browser_live_tab_context.cc b/chrome/browser/ui/browser_live_tab_context.cc
+--- a/chrome/browser/ui/browser_live_tab_context.cc
++++ b/chrome/browser/ui/browser_live_tab_context.cc
+@@ -216,7 +216,7 @@
+ std::map<std::string, std::string>
+ BrowserLiveTabContext::GetExtraDataForWindow() const {
+   std::map<std::string, std::string> data;
+-  auto space_id = personal::SpaceIdentity::GetId(&browser_.get());
++  auto space_id = personal::SpaceIdentity::SessionValue(&browser_.get());
+   if (!space_id.empty()) data[personal::kSpaceIdKey] = std::move(space_id);
+ 
+   auto* controller =
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/browser_commands.h"
++#include "personal/identity.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -974,6 +975,7 @@
+   BrowserWindowCreateParams params(BrowserWindowInterface::TYPE_NORMAL, profile,
+                                    true);
+   params.should_trigger_session_restore = should_trigger_session_restore;
++  params.personal_space_id = personal::SpaceIdentity::ForNewWindow(profile);
+ 
+   BrowserWindowInterface* browser =
+       waap::CreateBrowserWindowAndRecordCreationSource(
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -975,6 +975,7 @@
+       "//content/public/common",
+       "//extensions/buildflags",
+       "//pdf:features",
++      "//personal:identity",
+       "//printing/buildflags",
+       "//ui/actions",
+       "//ui/base",

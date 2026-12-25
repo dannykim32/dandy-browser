@@ -1,0 +1,21 @@
+# Separate sites chosen after development, before looking at their titles.
+https://go.dev/doc/|install=install|tutorial/getting-started=started|modules/managing-dependencies=dependenc|effective_go=effective|security=security
+https://developer.chrome.com/docs/extensions/|get-started/tutorial/hello-world=hello|develop/concepts/service-workers=worker|reference/api/tabs=tabs|reference/api/storage=storage
+https://www.typescriptlang.org/docs/handbook/2/|narrowing.html=narrow|functions.html=function|objects.html=object|generics.html=generic
+https://www.gnu.org/software/|bash/manual/bash.html=bash|make/manual/make.html=make|sed/manual/sed.html=sed|grep/manual/grep.html=grep
+https://www.iana.org/|domains/reserved=reserved|domains/root/db=root|time-zones=time|numbers=number
+https://www.cdc.gov/|flu/index.html=flu/influenza|measles/index.html=measles|diabetes/index.html=diabetes|rabies/index.html=rabies
+https://www.fda.gov/|food=food|drugs=drug|medical-devices=device|cosmetics=cosmetic
+https://www.london.gov.uk/|programmes-strategies/housing-and-land=housing|programmes-strategies/transport=transport|programmes-strategies/arts-and-culture=arts/culture
+https://www.canada.ca/en/services/|jobs.html=job|benefits.html=benefit|taxes.html=tax|transport.html=transport
+https://www.ssa.gov/|retirement=retire|disability=disability|medicare=medicare|survivor=survivor
+https://www.metmuseum.org/|visit=visit|art/collection=collection|exhibitions=exhibition|learn=learn
+https://www.nhm.ac.uk/discover/|dinosaurs.html=dinosaur|space.html=space|oceans.html=ocean|human-evolution.html=evolution
+https://www.nintendo.com/us/|switch/=switch|store/games/=game|gaming-systems/switch-2/=switch|store/hardware/=hardware
+https://www.apple.com/|macbook-air/=air|macbook-pro/=pro|ipad-mini/=mini|airpods-pro/=airpods|iphone/=iphone
+https://www.lego.com/en-us/themes/|city=city|architecture=architecture|technic=technic|star-wars=star wars
+https://www.booking.com/city/|ca/vancouver.html=vancouver|us/boston.html=boston|es/madrid.html=madrid|fr/paris.html=paris
+https://www.japan-guide.com/e/|e2164.html=tokyo|e2158.html=kyoto|e2157.html=osaka|e2159.html=kobe
+https://fr.wikipedia.org/wiki/|Lyon=lyon|Bordeaux=bordeaux|Nantes=nantes|Lille=lille
+https://pt.wikipedia.org/wiki/|Lisboa=lisboa|Porto=porto|Brasil=brasil|Rio_de_Janeiro=rio
+https://www.bbcgoodfood.com/recipes/|easy-pancakes=pancake|best-ever-chocolate-brownies-recipe=brownie|classic-victoria-sandwich-recipe=victoria|easy-banana-bread=banana

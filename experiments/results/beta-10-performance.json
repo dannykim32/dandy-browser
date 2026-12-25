@@ -1,0 +1,876 @@
+{
+  "machine": "Apple M5 Pro, 48 GB, macOS 26.7.3 arm64",
+  "phases": [
+    "one",
+    "tabs-20",
+    "idle-20",
+    "closed"
+  ],
+  "order": [
+    "control1",
+    "release1",
+    "chrome1",
+    "brave1",
+    "release2",
+    "brave2",
+    "control2",
+    "chrome2",
+    "brave3",
+    "chrome3",
+    "release3",
+    "control3",
+    "chrome4",
+    "control4",
+    "brave4",
+    "release4"
+  ],
+  "discarded": [],
+  "tabTrials": {
+    "release": {
+      "label": "Dandy · release checks",
+      "runs": [
+        {
+          "one": {
+            "physicalMiB": 172.9,
+            "cpuPercent": 1.083,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 549.3,
+            "cpuPercent": 2.165,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 542.4,
+            "cpuPercent": 1.263,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 196.3,
+            "cpuPercent": 0.008,
+            "processes": 7
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 168.6,
+            "cpuPercent": 1.132,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 592.9,
+            "cpuPercent": 2.112,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 585.6,
+            "cpuPercent": 2.388,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 205.5,
+            "cpuPercent": 0.121,
+            "processes": 7
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 166.1,
+            "cpuPercent": 1.17,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 556.0,
+            "cpuPercent": 2.31,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 550.5,
+            "cpuPercent": 0.659,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 194.2,
+            "cpuPercent": 0.056,
+            "processes": 7
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 170.5,
+            "cpuPercent": 0.799,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 560.1,
+            "cpuPercent": 2.026,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 552.7,
+            "cpuPercent": 2.618,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 195.2,
+            "cpuPercent": 0.013,
+            "processes": 7
+          }
+        }
+      ]
+    },
+    "control": {
+      "label": "Dandy · developer checks",
+      "runs": [
+        {
+          "one": {
+            "physicalMiB": 211.7,
+            "cpuPercent": 2.088,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 737.1,
+            "cpuPercent": 3.267,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 735.6,
+            "cpuPercent": 3.762,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 249.6,
+            "cpuPercent": 0.155,
+            "processes": 7
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 212.2,
+            "cpuPercent": 1.934,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 736.1,
+            "cpuPercent": 3.778,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 734.1,
+            "cpuPercent": 5.275,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 247.1,
+            "cpuPercent": 0.13,
+            "processes": 7
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 209.5,
+            "cpuPercent": 1.428,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 724.6,
+            "cpuPercent": 2.769,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 723.6,
+            "cpuPercent": 6.878,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 247.1,
+            "cpuPercent": 0.172,
+            "processes": 7
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 207.3,
+            "cpuPercent": 1.45,
+            "processes": 7
+          },
+          "tabs-20": {
+            "physicalMiB": 716.6,
+            "cpuPercent": 2.629,
+            "processes": 26
+          },
+          "idle-20": {
+            "physicalMiB": 715.0,
+            "cpuPercent": 7.552,
+            "processes": 26
+          },
+          "closed": {
+            "physicalMiB": 245.1,
+            "cpuPercent": 0.051,
+            "processes": 7
+          }
+        }
+      ]
+    },
+    "chrome": {
+      "label": "Chrome for Testing 159.0.8154.112",
+      "runs": [
+        {
+          "one": {
+            "physicalMiB": 187.6,
+            "cpuPercent": 0.118,
+            "processes": 8
+          },
+          "tabs-20": {
+            "physicalMiB": 601.4,
+            "cpuPercent": 0.28,
+            "processes": 27
+          },
+          "idle-20": {
+            "physicalMiB": 595.1,
+            "cpuPercent": 0.007,
+            "processes": 27
+          },
+          "closed": {
+            "physicalMiB": 406.8,
+            "cpuPercent": 0.02,
+            "processes": 18
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 189.6,
+            "cpuPercent": 0.14,
+            "processes": 8
+          },
+          "tabs-20": {
+            "physicalMiB": 596.9,
+            "cpuPercent": 0.243,
+            "processes": 27
+          },
+          "idle-20": {
+            "physicalMiB": 590.7,
+            "cpuPercent": 0.013,
+            "processes": 27
+          },
+          "closed": {
+            "physicalMiB": 407.2,
+            "cpuPercent": 0.015,
+            "processes": 18
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 188.9,
+            "cpuPercent": 0.115,
+            "processes": 8
+          },
+          "tabs-20": {
+            "physicalMiB": 595.8,
+            "cpuPercent": 0.208,
+            "processes": 27
+          },
+          "idle-20": {
+            "physicalMiB": 589.3,
+            "cpuPercent": 0.01,
+            "processes": 27
+          },
+          "closed": {
+            "physicalMiB": 405.9,
+            "cpuPercent": 0.02,
+            "processes": 18
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 187.7,
+            "cpuPercent": 0.131,
+            "processes": 8
+          },
+          "tabs-20": {
+            "physicalMiB": 595.7,
+            "cpuPercent": 0.326,
+            "processes": 27
+          },
+          "idle-20": {
+            "physicalMiB": 586.6,
+            "cpuPercent": 0.009,
+            "processes": 27
+          },
+          "closed": {
+            "physicalMiB": 404.9,
+            "cpuPercent": 0.041,
+            "processes": 18
+          }
+        }
+      ]
+    },
+    "brave": {
+      "label": "Brave 1.101.68",
+      "runs": [
+        {
+          "one": {
+            "physicalMiB": 133.3,
+            "cpuPercent": 0.153,
+            "processes": 6
+          },
+          "tabs-20": {
+            "physicalMiB": 521.5,
+            "cpuPercent": 0.287,
+            "processes": 25
+          },
+          "idle-20": {
+            "physicalMiB": 521.9,
+            "cpuPercent": 0.261,
+            "processes": 25
+          },
+          "closed": {
+            "physicalMiB": 162.8,
+            "cpuPercent": 0.046,
+            "processes": 6
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 134.6,
+            "cpuPercent": 0.111,
+            "processes": 6
+          },
+          "tabs-20": {
+            "physicalMiB": 535.3,
+            "cpuPercent": 0.268,
+            "processes": 25
+          },
+          "idle-20": {
+            "physicalMiB": 536.3,
+            "cpuPercent": 0.042,
+            "processes": 25
+          },
+          "closed": {
+            "physicalMiB": 164.1,
+            "cpuPercent": 0.027,
+            "processes": 6
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 135.0,
+            "cpuPercent": 0.179,
+            "processes": 6
+          },
+          "tabs-20": {
+            "physicalMiB": 532.5,
+            "cpuPercent": 0.267,
+            "processes": 25
+          },
+          "idle-20": {
+            "physicalMiB": 533.0,
+            "cpuPercent": 1.449,
+            "processes": 25
+          },
+          "closed": {
+            "physicalMiB": 166.2,
+            "cpuPercent": 0.1,
+            "processes": 6
+          }
+        },
+        {
+          "one": {
+            "physicalMiB": 134.6,
+            "cpuPercent": 0.178,
+            "processes": 6
+          },
+          "tabs-20": {
+            "physicalMiB": 528.2,
+            "cpuPercent": 0.275,
+            "processes": 25
+          },
+          "idle-20": {
+            "physicalMiB": 528.5,
+            "cpuPercent": 0.02,
+            "processes": 25
+          },
+          "closed": {
+            "physicalMiB": 163.8,
+            "cpuPercent": 0.038,
+            "processes": 6
+          }
+        }
+      ]
+    }
+  },
+  "assistantTrials": [
+    {
+      "mode": "queries",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 1,
+      "physicalMiB": 283,
+      "elapsedMs": [
+        24,
+        10,
+        11,
+        11,
+        9,
+        10,
+        7,
+        10,
+        10,
+        10,
+        8,
+        10,
+        7,
+        12,
+        7,
+        10,
+        6,
+        10,
+        6,
+        9,
+        8,
+        9,
+        9,
+        9,
+        10,
+        8,
+        9,
+        8,
+        8,
+        9,
+        8,
+        10,
+        8,
+        9,
+        9,
+        10,
+        10,
+        10,
+        9,
+        9,
+        8,
+        11,
+        7,
+        11,
+        7,
+        11,
+        7,
+        10,
+        7,
+        11
+      ]
+    },
+    {
+      "mode": "queries-kept",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 50,
+      "physicalMiB": 1077,
+      "elapsedMs": [
+        20,
+        27,
+        18,
+        30,
+        19,
+        32,
+        18,
+        33,
+        20,
+        31,
+        21,
+        31,
+        28,
+        34,
+        27,
+        28,
+        33,
+        32,
+        39,
+        34,
+        32,
+        28,
+        40,
+        32,
+        33,
+        41,
+        33,
+        34,
+        51,
+        37,
+        40,
+        40,
+        38,
+        35,
+        53,
+        39,
+        46,
+        53,
+        50,
+        46,
+        38,
+        59,
+        41,
+        40,
+        53,
+        44,
+        44,
+        54,
+        48,
+        58
+      ]
+    },
+    {
+      "mode": "queries-kept",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 50,
+      "physicalMiB": 1072,
+      "elapsedMs": [
+        19,
+        26,
+        17,
+        30,
+        18,
+        26,
+        22,
+        23,
+        29,
+        23,
+        27,
+        21,
+        29,
+        32,
+        23,
+        33,
+        38,
+        32,
+        27,
+        42,
+        27,
+        29,
+        37,
+        33,
+        34,
+        41,
+        43,
+        36,
+        36,
+        48,
+        40,
+        51,
+        51,
+        55,
+        45,
+        38,
+        42,
+        37,
+        58,
+        64,
+        47,
+        41,
+        45,
+        39,
+        77,
+        50,
+        42,
+        64,
+        69,
+        60
+      ]
+    },
+    {
+      "mode": "queries",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 1,
+      "physicalMiB": 286,
+      "elapsedMs": [
+        20,
+        11,
+        8,
+        8,
+        7,
+        8,
+        7,
+        6,
+        6,
+        8,
+        7,
+        6,
+        8,
+        8,
+        12,
+        9,
+        8,
+        8,
+        11,
+        7,
+        8,
+        7,
+        8,
+        9,
+        9,
+        8,
+        9,
+        7,
+        8,
+        6,
+        10,
+        8,
+        8,
+        7,
+        10,
+        8,
+        6,
+        6,
+        10,
+        6,
+        9,
+        6,
+        7,
+        6,
+        9,
+        8,
+        7,
+        6,
+        10,
+        8
+      ]
+    },
+    {
+      "mode": "queries",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 1,
+      "physicalMiB": 286,
+      "elapsedMs": [
+        22,
+        10,
+        7,
+        10,
+        7,
+        10,
+        7,
+        10,
+        8,
+        10,
+        9,
+        9,
+        10,
+        8,
+        10,
+        8,
+        8,
+        11,
+        9,
+        11,
+        11,
+        8,
+        10,
+        8,
+        9,
+        8,
+        7,
+        10,
+        8,
+        9,
+        8,
+        9,
+        9,
+        9,
+        8,
+        10,
+        11,
+        9,
+        9,
+        9,
+        11,
+        9,
+        9,
+        9,
+        9,
+        11,
+        10,
+        10,
+        9,
+        8
+      ]
+    },
+    {
+      "mode": "queries-kept",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 50,
+      "physicalMiB": 1071,
+      "elapsedMs": [
+        23,
+        23,
+        21,
+        27,
+        20,
+        28,
+        19,
+        31,
+        29,
+        32,
+        25,
+        35,
+        25,
+        34,
+        36,
+        41,
+        31,
+        33,
+        32,
+        36,
+        37,
+        36,
+        34,
+        41,
+        34,
+        57,
+        33,
+        34,
+        51,
+        40,
+        50,
+        55,
+        44,
+        39,
+        35,
+        41,
+        44,
+        57,
+        41,
+        40,
+        43,
+        41,
+        48,
+        42,
+        56,
+        50,
+        51,
+        44,
+        49,
+        52
+      ]
+    },
+    {
+      "mode": "queries-json",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 1,
+      "physicalMiB": 283,
+      "elapsedMs": [
+        21,
+        13,
+        9,
+        6,
+        7,
+        6,
+        7,
+        9,
+        7,
+        10,
+        6,
+        10,
+        8,
+        8,
+        9,
+        7,
+        11,
+        6,
+        9,
+        7,
+        9,
+        8,
+        10,
+        6,
+        11,
+        9,
+        7,
+        7,
+        7,
+        8,
+        8,
+        9,
+        7,
+        7,
+        10,
+        8,
+        7,
+        9,
+        7,
+        10,
+        8,
+        9,
+        9,
+        11,
+        8,
+        10,
+        9,
+        8,
+        10,
+        11
+      ]
+    },
+    {
+      "mode": "queries-delayed",
+      "matches": 50,
+      "toolCalls": 50,
+      "remaining": 1,
+      "physicalMiB": 282,
+      "elapsedMs": [
+        389,
+        378,
+        376,
+        380,
+        377,
+        380,
+        384,
+        380,
+        379,
+        378,
+        382,
+        382,
+        385,
+        381,
+        381,
+        376,
+        379,
+        383,
+        382,
+        383,
+        380,
+        377,
+        385,
+        381,
+        380,
+        381,
+        380,
+        382,
+        383,
+        382,
+        384,
+        383,
+        381,
+        381,
+        380,
+        378,
+        382,
+        382,
+        381,
+        378,
+        381,
+        379,
+        383,
+        380,
+        382,
+        380,
+        381,
+        383,
+        382,
+        376
+      ]
+    }
+  ]
+}

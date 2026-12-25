@@ -1,0 +1,80 @@
+diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/browser_commands.h"
+ #include "personal/identity.h"
++#include "personal/workspace.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -1334,11 +1335,15 @@
+   }
+ #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
+ #endif  // BUILDFLAG(IS_MAC)
+-  NewEmptyWindow(profile->GetOriginalProfile());
++  Profile* regular = profile->GetOriginalProfile();
++  if (!personal::WorkspaceController::Get().FocusWindowForCommand(regular))
++    NewEmptyWindow(regular);
+ }
+ 
+ void NewIncognitoWindow(Profile* profile) {
+-  NewEmptyWindow(profile->GetPrimaryOTRProfile(/*create_if_needed=*/true));
++  Profile* private_profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
++  if (!personal::WorkspaceController::Get().FocusWindowForCommand(private_profile))
++    NewEmptyWindow(private_profile);
+ }
+ 
+ void CloseWindow(BrowserWindowInterface* browser) {
+diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
+--- a/chrome/browser/ui/BUILD.gn
++++ b/chrome/browser/ui/BUILD.gn
+@@ -976,6 +976,7 @@
+       "//extensions/buildflags",
+       "//pdf:features",
+       "//personal:identity",
++      "//personal:workspace",
+       "//printing/buildflags",
+       "//ui/actions",
+       "//ui/base",
+diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
+--- a/chrome/browser/app_controller_mac.mm
++++ b/chrome/browser/app_controller_mac.mm
+@@ -114,6 +114,7 @@
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/chrome_features.h"
+ #include "personal/external_link_preview.h"
++#include "personal/workspace.h"
+ #include "chrome/common/chrome_paths_internal.h"
+ #include "chrome/common/chrome_switches.h"
+ #include "chrome/common/extensions/extension_constants.h"
+@@ -1745,6 +1746,17 @@
+ 
+   NSInteger tag = [sender tag];
+ 
++  // A minimized window or a menu command with no key window can bypass
++  // the browser command controller. Keep the New Tab fallthrough separate.
++  if (tag == IDC_NEW_WINDOW &&
++      personal::WorkspaceController::Get().FocusWindowForCommand(
++          profile->GetOriginalProfile()))
++    return;
++  if (tag == IDC_NEW_INCOGNITO_WINDOW &&
++      personal::WorkspaceController::Get().FocusWindowForCommand(
++          profile->GetPrimaryOTRProfile(/*create_if_needed=*/true)))
++    return;
++
+   switch (tag) {
+     case IDC_NEW_TAB:
+       // Create a new tab in an existing browser window (which we activate) if
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1823,6 +1823,7 @@
+       ":global_keyboard_shortcuts_mac",
+       ":shutdown_watchdog_mac",
+       "//personal:external_link_preview",
++      "//personal:workspace",
+       "//chrome/app_shim",
+       "//chrome/browser/apps/app_shim",
+       "//chrome/browser/enterprise/connectors/device_trust/key_management/core/mac",

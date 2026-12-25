@@ -1,0 +1,13 @@
+--- a/chrome/browser/ui/browser_commands.cc
++++ b/chrome/browser/ui/browser_commands.cc
+@@ -1336,4 +1336,10 @@
+ #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
+ #endif  // BUILDFLAG(IS_MAC)
++  // Only a New Window command from the current regular Space may mirror.
++  // Private, auxiliary and app-level reveal requests keep their old routing.
++  if (profile->IsRegularProfile() &&
++      personal::WorkspaceController::Get().OpenMirror(browser)) {
++    return;
++  }
+   Profile* regular = profile->GetOriginalProfile();
+   if (!personal::WorkspaceController::Get().FocusWindowForCommand(regular))

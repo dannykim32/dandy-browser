@@ -1,0 +1,193 @@
+// Copyright 2026 Personal Chromium Authors.
+// SPDX-License-Identifier: MPL-2.0
+#include "personal/start_page.h"
+
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "base/files/file_path.h"
+#include "base/functional/bind.h"
+#include "base/memory/ref_counted_memory.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/grit/chrome_unscaled_resources.h"
+#include "content/public/browser/web_ui_data_source.h"
+#include "services/network/public/mojom/content_security_policy.mojom.h"
+
+namespace personal {
+namespace {
+constexpr std::string_view kHtml = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New tab</title><link rel="stylesheet" href="personal-start.css"></head>
+<body><main id="home" tabindex="-1">
+<h1 class="visually-hidden">New tab</h1>
+<div class="mark" aria-hidden="true">
+<img src="dandy.svg" alt="">
+<span>Dandy</span></div>
+<ul>
+  <li><span>Open a new tab</span><kbd>⌘ T</kbd></li>
+  <li><span>Find tabs in this Space</span><kbd>⇧ ⌘ A</kbd></li>
+  <li><span>Edit the current address</span><kbd>⌘ L</kbd></li>
+  <li><span>Find a command</span><kbd>⌘ T &nbsp;then&nbsp; &gt;</kbd></li>
+</ul>
+<a href="chrome://settings/modelAccess">Use Dandy with Codex or Claude Code <span aria-hidden="true">→</span></a>
+<a href="#spaces">Why switch to Dandy? Take the tour <span aria-hidden="true">→</span></a>
+</main>
+<article aria-label="Why switch to Dandy?">
+<header><strong>Dandy</strong><a href="#home">Back to New Tab</a></header>
+<section id="spaces" tabindex="-1">
+<small>1 / 3 &nbsp; · &nbsp; Spaces</small>
+<h2>Keep work where you left it.</h2>
+<p>Give a project its own sidebar. Pin the pages you come back to and keep the rest in Temporary.</p>
+<p class="try"><b>Try it</b> Open two pages. Press <kbd>⇧ ⌘ A</kbd> and type part of the other page’s title. Press <kbd>⌥ Return</kbd> to read both side by side.</p>
+<details><summary>Need a second window?</summary>
+<p>In <b>··· → Windows</b>, open this Space again to share a tab list, or choose a different Space. Each window can show a different page.</p>
+<p>Right-click a background tab and choose <b>Open in second window</b> to pick the page yourself. <b>Return to one window</b> keeps your tabs.</p>
+<p>Press <kbd>⌃ ⌘ N</kbd> for a separate set of tabs or <kbd>⌥ ⌘ N</kbd> for a quick lookup. Both share this profile’s sign-ins and history. Neither adds a Space.</p>
+<p>In a lookup, press <kbd>⌘ O</kbd> to open the address in a Space. Only the address moves. Use <kbd>⇧ ⌘ N</kbd> for Incognito.</p></details>
+<details><summary>Coming from Chrome, Firefox or Arc?</summary>
+<p>In Space options (···), preview a Chrome or Arc import before saving. For Firefox, export bookmarks as HTML and import that file in the <a href="chrome://bookmarks/">bookmark manager</a>.</p>
+<p>Spaces that share a profile share sign-ins. Choose separate profiles to keep accounts apart.</p></details>
+<nav><a href="#privacy">Compare privacy defaults →</a></nav>
+</section>
+<section id="privacy" tabindex="-1">
+<small>2 / 3 &nbsp; · &nbsp; Privacy</small>
+<h2>What travels with a click?</h2>
+<p>A site can recognize you through a cookie or get a separate ping when you click a link. The link worked in all four browsers.</p>
+<table><caption>What the embedded site received in our tests</caption>
+<thead><tr><th scope="col">Browser</th><th scope="col">Cookie</th><th scope="col">Click ping</th></tr></thead>
+<tbody>
+<tr><th scope="row">Dandy</th><td>No</td><td>No</td></tr>
+<tr><th scope="row">Chrome</th><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Firefox</th><td>No</td><td>No</td></tr>
+<tr><th scope="row">Brave</th><td>No</td><td>No</td></tr>
+</tbody></table>
+<details><summary>How we tested and where Brave went further</summary>
+<p>On a Mac, a local site set a cookie. We embedded it on another site to check whether it received that unpartitioned cookie. Then we clicked a link with a separate audit request, called a ping.</p>
+<p>We tested fresh headless profiles of Dandy Beta 12, Chrome 159 and Brave 1.101.68 after component startup. We repeated the checks separately with Firefox 162 and Dandy Beta 12.</p>
+<p>Brave also stopped two sample tracker connections that Dandy allowed. These tests cover specific defaults. Sites can still record clicks in other ways.</p></details>
+<nav><a href="#spaces">← Spaces</a><a href="#assistants">Try assistant tabs →</a></nav>
+</section>
+<section id="assistants" tabindex="-1">
+<small>3 / 3 &nbsp; · &nbsp; Assistant tabs</small>
+<h2>Give your assistant less to read.</h2>
+<p>Ask Codex or Claude Code to compare pages in the background. Dandy can return just the relevant controls and text.</p>
+<figure><figcaption>Browser tokens per chat · median</figcaption>
+<div>Dandy <b>4,157</b></div><div>agent-browser on Chrome <b>21,360</b></div></figure>
+<details><summary>How did we count?</summary>
+<p>Claude Code completed 12 of 12 tasks with each connector across three chats. We counted browser requests and replies, excluding the rest of the conversation. Results vary by task.</p>
+<p>We tested Dandy Beta 12 with connector 0.7.1 and agent-browser 0.45.1 on Chrome. Both left the four requested result tabs open in each chat.</p></details>
+<p class="try"><b>Try it</b> In <a href="chrome://settings/modelAccess">Model access</a>, choose “Browse in assistant tabs” and connect. Ask “How do I find a tab in Dandy?” or compare two pages. Settings access is optional. This grants access to signed-in sites in this profile. Revoke it in Settings.</p>
+<nav><a href="#privacy">← Privacy</a><a href="#home">Finish tour ✓</a></nav>
+</section>
+</article></body></html>)HTML";
+
+constexpr std::string_view kCss = R"CSS(:root {
+  color-scheme: dark;
+  --paper: #142a26; --ink: #eefff9; --muted: #bce5d8;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+  background: var(--paper); color: var(--ink); }
+main { width: min(380px, 100%); padding: 20px 16px max(20px, 10vh); }
+.visually-hidden { position: absolute; width: 1px; height: 1px;
+  overflow: hidden; clip-path: inset(50%); }
+.mark { margin: 0 0 32px; display: flex; align-items: center; justify-content: center;
+  font: 500 clamp(36px, 13vw, 58px)/1.15 ui-serif, Georgia, serif;
+  letter-spacing: -.055em; }
+img { width: 1.04em; height: 1.04em; margin-right: .28em; }
+ul { list-style: none; margin: 0; padding: 0; }
+li { display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 12px 0; color: var(--muted); font-size: 14px; line-height: 1.4; }
+li + li { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+a { display: block; margin-top: 22px; font-size: 14px; line-height: 1.5;
+  color: var(--ink); text-underline-offset: 4px; text-decoration-color: #78b6a6; }
+a:hover, a:focus-visible { text-decoration-color: currentColor; }
+a:focus-visible { outline: 2px solid var(--muted); outline-offset: 5px; }
+kbd { color: var(--ink); font: 500 13px/1.4 system-ui, sans-serif; white-space: nowrap; }
+main a + a { margin-top: 12px; }
+article, section, body:has(section:target) main { display: none; }
+body:has(section:target) article, section:target { display: block; }
+article { width: min(100%, 560px); padding: 24px clamp(18px, 5vw, 36px);
+  font-size: 16px; line-height: 1.5; color: var(--muted); }
+header, nav, figure div { display: flex; justify-content: space-between;
+  align-items: baseline; gap: 8px; flex-wrap: wrap; }
+article a { display: inline; margin: 0; }
+header strong { font: 500 26px ui-serif, Georgia, serif; letter-spacing: -.04em; }
+header { padding-bottom: 16px; border-bottom: 1px solid #395650; }
+section { padding-top: clamp(20px, 5vh, 42px); }
+section:focus, main:focus { outline: none; }
+small, b, summary, nav a:last-child { font-weight: 600; color: #9ae6c2; }
+h2 { margin: 10px 0 16px; color: var(--ink); font: 500 clamp(29px, 5vw, 42px)/1.09
+  ui-serif, Georgia, serif; letter-spacing: -.035em; text-wrap: balance; }
+p { margin: 12px 0; }
+.try { padding-left: 16px; margin: 22px 0; border-left: 2px solid #85cdad; color: var(--ink); }
+.try b { margin-right: 5px; }
+details, table, figure { font-size: 14px; }
+summary { cursor: pointer; padding: 6px 0; }
+summary:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }
+nav { margin-top: 22px; padding-top: 16px; border-top: 1px solid #395650; }
+nav a { padding-block: 6px; }
+nav a:last-child { margin-left: auto; }
+table { width: 100%; border-collapse: collapse; margin: 18px 0 8px; }
+caption, figcaption { text-align: left; margin-bottom: 6px; }
+th, td { font-weight: 400; text-align: right; padding: 5px 0; }
+th:first-child { text-align: left; }
+tbody tr { border-top: 1px solid #395650; color: var(--ink); }
+tbody tr:first-child, tbody tr:first-child th { color: #9ae6c2; font-weight: 600; }
+figure { margin: 18px 0 8px; }
+figure div { position: relative; margin-bottom: 9px; color: var(--ink); padding: 4px 0 10px; font-variant-numeric: tabular-nums; }
+figure div::after { content: ""; position: absolute; bottom: 0; height: 5px; width: 100%; background: #78958e; }
+figure div:first-of-type::after { width: 19.46%; background: #9ae6c2; }
+@media (max-width: 440px), (max-height: 700px) {
+  article { padding-block: 16px; }
+  section { padding-top: 18px; }
+  nav, .try { margin-top: 14px; }
+}
+)CSS";
+
+std::string_view ResourcePath(const std::string& path) {
+  // WebUI may include the fragment on a direct load or a restored tour tab.
+  return std::string_view(path).substr(0, path.find_first_of("?#"));
+}
+}  // namespace
+
+void ConfigureStartPage(Profile* profile, content::WebUIDataSource* source) {
+  if (!profile->IsRegularProfile())
+    return;
+  source->AddResourcePath("dandy.svg", IDR_PRODUCT_LOGO_SVG);
+  source->SetRequestFilter(
+      base::BindRepeating([](const std::string& path) {
+        const auto resource = ResourcePath(path);
+        return resource.empty() || resource == "index.html" ||
+               resource == "new_tab_page.html" ||
+               resource == "personal-start.css";
+      }),
+      base::BindRepeating(
+          [](const std::string& path,
+             content::WebUIDataSource::GotDataCallback callback) {
+            std::string body(
+                ResourcePath(path) == "personal-start.css" ? kCss : kHtml);
+            std::move(callback).Run(
+                base::MakeRefCounted<base::RefCountedString>(std::move(body)));
+          }));
+  // The start page is static. Keep Chromium's existing owner/routing and
+  // tighten its policy rather than adding script, remote content or messages.
+  using Directive = network::mojom::CSPDirectiveName;
+  source->OverrideContentSecurityPolicy(Directive::ScriptSrc,
+                                        "script-src 'none';");
+  source->OverrideContentSecurityPolicy(Directive::StyleSrc,
+                                        "style-src 'self';");
+  source->OverrideContentSecurityPolicy(Directive::ImgSrc, "img-src 'self';");
+  source->OverrideContentSecurityPolicy(Directive::ConnectSrc,
+                                        "connect-src 'none';");
+  source->OverrideContentSecurityPolicy(Directive::ChildSrc,
+                                        "child-src 'none';");
+  source->OverrideContentSecurityPolicy(Directive::FrameSrc,
+                                        "frame-src 'none';");
+  source->OverrideContentSecurityPolicy(Directive::ObjectSrc,
+                                        "object-src 'none';");
+}
+}  // namespace personal

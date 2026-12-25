@@ -1,0 +1,81 @@
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -98,6 +98,7 @@
+ #include "extensions/common/extension.h"
+ #include "extensions/common/extension_features.h"
+ #include "extensions/common/manifest_handlers/background_info.h"
++#include "personal/model_frame_snapshot.h"
+ #include "third_party/blink/public/common/features_generated.h"
+ #include "third_party/blink/public/common/manifest/manifest.h"
+ #include "third_party/blink/public/common/page/drag_operation.h"
+@@ -303,6 +304,20 @@
+   return contents;
+ }
+ 
++// Leave manually selected tabs alone, including an assistant tab the
++// user has brought forward to finish a task.
++bool IsBackgroundAssistantTab(content::WebContents* source) {
++  return source && personal::IsModelTaskTab(source) &&
++         source->GetVisibility() == content::Visibility::HIDDEN;
++}
++
++bool OpensAssistantChild(ui::mojom::WindowOpenDisposition disposition) {
++  using Disposition = ui::mojom::WindowOpenDisposition;
++  return disposition == Disposition::kNewForegroundTab ||
++         disposition == Disposition::kNewWindow ||
++         disposition == Disposition::kNewPopup;
++}
++
+ std::unique_ptr<ChromePopupNavigationDelegate> MaybeBlockPopupOrGetDelegate(
+     BrowserWindowInterface* browser,
+     content::WebContents* source,
+@@ -311,7 +326,13 @@
+   nav_params.FillNavigateParamsFromOpenURLParams(params);
+   nav_params.source_contents = source;
+   nav_params.tabstrip_add_types = AddTabTypes::ADD_NONE;
+-  if (params.user_gesture) {
++  if (IsBackgroundAssistantTab(source)) {
++    if (OpensAssistantChild(nav_params.disposition)) {
++      nav_params.disposition =
++          ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
++    }
++    nav_params.window_action = NavigateParams::WindowAction::kNoAction;
++  } else if (params.user_gesture) {
+     nav_params.window_action = NavigateParams::WindowAction::kShowWindow;
+   }
+   if (nav_params.disposition ==
+@@ -801,7 +822,10 @@
+ 
+   // If a backgrounded actor task triggered a new tab/popup, don't interrupt the
+   // user.
+-  if (source && actor::IsRunningBackgroundActorTask(*source)) {
++  const bool background_assistant = IsBackgroundAssistantTab(source);
++  if (background_assistant && OpensAssistantChild(disposition)) {
++    disposition = ui::mojom::WindowOpenDisposition::kNewBackgroundTab;
++  } else if (source && actor::IsRunningBackgroundActorTask(*source)) {
+     if (disposition == ui::mojom::WindowOpenDisposition::kNewPopup) {
+       window_action = NavigateParams::WindowAction::kShowWindowInactive;
+     } else if (disposition ==
+@@ -810,6 +834,13 @@
+     }
+   }
+ 
++  if (background_assistant &&
++      disposition == ui::mojom::WindowOpenDisposition::kNewBackgroundTab) {
++    // Blink created this as a foreground page. Keep its visibility and
++    // background throttling consistent with the new tab disposition.
++    new_contents->WasHidden();
++    window_action = NavigateParams::WindowAction::kNoAction;
++  }
+   return chrome::AddWebContents(&*browser_, source, std::move(new_contents),
+                                 target_url, disposition, window_features,
+                                 window_action, user_gesture);
+@@ -820,7 +851,7 @@
+   // A WebContents can ask to activate after it's been removed from the
+   // TabStripModel. See https://crbug.com/40679349
+   int index = browser_->GetTabStripModel()->GetIndexOfWebContents(contents);
+-  if (index == TabStripModel::kNoTab) {
++  if (index == TabStripModel::kNoTab || IsBackgroundAssistantTab(contents)) {
+     return;
+   }
+   browser_->GetTabStripModel()->ActivateTabAt(index);

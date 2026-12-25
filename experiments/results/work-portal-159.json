@@ -1,0 +1,845 @@
+{
+  "date": "2026-12-17",
+  "host": "Claude Code 2.1.352",
+  "model": "claude-sonnet-5-5",
+  "counter": "o200k_base",
+  "runs": {
+    "Dandy beta 04192a181e92": {
+      "scripted": [
+        {
+          "task": "queue",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 106,
+          "wire": 216
+        },
+        {
+          "task": "delivery",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 159,
+          "wire": 346
+        },
+        {
+          "task": "billing",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 214,
+          "wire": 435
+        },
+        {
+          "task": "search",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 342,
+          "wire": 686
+        },
+        {
+          "task": "queue",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 106,
+          "wire": 216
+        },
+        {
+          "task": "delivery",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 159,
+          "wire": 346
+        },
+        {
+          "task": "billing",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 222,
+          "wire": 447
+        },
+        {
+          "task": "search",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 340,
+          "wire": 683
+        },
+        {
+          "task": "queue",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 106,
+          "wire": 216
+        },
+        {
+          "task": "delivery",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 159,
+          "wire": 346
+        },
+        {
+          "task": "billing",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 210,
+          "wire": 429
+        },
+        {
+          "task": "search",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 346,
+          "wire": 692
+        },
+        {
+          "task": "queue",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 106,
+          "wire": 216
+        },
+        {
+          "task": "delivery",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 159,
+          "wire": 346
+        },
+        {
+          "task": "billing",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 216,
+          "wire": 438
+        },
+        {
+          "task": "search",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 336,
+          "wire": 677
+        },
+        {
+          "task": "queue",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 106,
+          "wire": 216
+        },
+        {
+          "task": "delivery",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 159,
+          "wire": 346
+        },
+        {
+          "task": "billing",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 222,
+          "wire": 447
+        },
+        {
+          "task": "search",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 336,
+          "wire": 677
+        }
+      ],
+      "model": [
+        {
+          "trial": 6,
+          "correct": 4,
+          "calls": 21,
+          "errors": 1,
+          "empty_reads": 1,
+          "request": 495,
+          "response": 2439,
+          "personal": false,
+          "usage": {
+            "input_tokens": 46,
+            "cache_read_input_tokens": 586211,
+            "cache_creation_input_tokens": 17439,
+            "output_tokens": 1695
+          }
+        },
+        {
+          "trial": 7,
+          "correct": 4,
+          "calls": 21,
+          "errors": 1,
+          "empty_reads": 1,
+          "request": 486,
+          "response": 2437,
+          "personal": false,
+          "usage": {
+            "input_tokens": 46,
+            "cache_read_input_tokens": 586149,
+            "cache_creation_input_tokens": 17436,
+            "output_tokens": 1624
+          }
+        },
+        {
+          "trial": 8,
+          "correct": 4,
+          "calls": 21,
+          "errors": 1,
+          "empty_reads": 1,
+          "request": 496,
+          "response": 2448,
+          "personal": false,
+          "usage": {
+            "input_tokens": 46,
+            "cache_read_input_tokens": 586608,
+            "cache_creation_input_tokens": 17513,
+            "output_tokens": 1740
+          }
+        }
+      ]
+    },
+    "BrowserOS 0.52.1.1": {
+      "scripted": [
+        {
+          "task": "queue",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 208,
+          "wire": 386
+        },
+        {
+          "task": "delivery",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 294,
+          "wire": 582
+        },
+        {
+          "task": "billing",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 238,
+          "wire": 390
+        },
+        {
+          "task": "search",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 256,
+          "wire": 415
+        },
+        {
+          "task": "queue",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 206,
+          "wire": 382
+        },
+        {
+          "task": "delivery",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 264,
+          "wire": 543
+        },
+        {
+          "task": "billing",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 208,
+          "wire": 351
+        },
+        {
+          "task": "search",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 226,
+          "wire": 376
+        },
+        {
+          "task": "queue",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 180,
+          "wire": 351
+        },
+        {
+          "task": "delivery",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 264,
+          "wire": 543
+        },
+        {
+          "task": "billing",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 206,
+          "wire": 347
+        },
+        {
+          "task": "search",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 226,
+          "wire": 376
+        },
+        {
+          "task": "queue",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 172,
+          "wire": 335
+        },
+        {
+          "task": "delivery",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 264,
+          "wire": 543
+        },
+        {
+          "task": "billing",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 206,
+          "wire": 347
+        },
+        {
+          "task": "search",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 226,
+          "wire": 376
+        },
+        {
+          "task": "queue",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 178,
+          "wire": 347
+        },
+        {
+          "task": "delivery",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 264,
+          "wire": 543
+        },
+        {
+          "task": "billing",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 204,
+          "wire": 343
+        },
+        {
+          "task": "search",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 1,
+          "visible": 230,
+          "wire": 384
+        }
+      ],
+      "model": [
+        {
+          "trial": 6,
+          "correct": 4,
+          "calls": 12,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 620,
+          "response": 5887,
+          "personal": false,
+          "usage": {
+            "input_tokens": 24,
+            "cache_read_input_tokens": 427440,
+            "cache_creation_input_tokens": 38892,
+            "output_tokens": 2130
+          }
+        },
+        {
+          "trial": 7,
+          "correct": 4,
+          "calls": 8,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 558,
+          "response": 3869,
+          "personal": false,
+          "usage": {
+            "input_tokens": 22,
+            "cache_read_input_tokens": 281138,
+            "cache_creation_input_tokens": 34585,
+            "output_tokens": 1882
+          }
+        },
+        {
+          "trial": 8,
+          "correct": 4,
+          "calls": 21,
+          "errors": 1,
+          "empty_reads": 0,
+          "request": 856,
+          "response": 2634,
+          "personal": false,
+          "usage": {
+            "input_tokens": 54,
+            "cache_read_input_tokens": 846773,
+            "cache_creation_input_tokens": 32345,
+            "output_tokens": 3916
+          }
+        }
+      ]
+    },
+    "agent-browser 0.45.1": {
+      "scripted": [
+        {
+          "task": "queue",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 82,
+          "wire": 82
+        },
+        {
+          "task": "delivery",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 83,
+          "wire": 83
+        },
+        {
+          "task": "billing",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 382,
+          "wire": 382
+        },
+        {
+          "task": "search",
+          "trial": 0,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 744,
+          "wire": 744
+        },
+        {
+          "task": "queue",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 75,
+          "wire": 75
+        },
+        {
+          "task": "delivery",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 83,
+          "wire": 83
+        },
+        {
+          "task": "billing",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 382,
+          "wire": 382
+        },
+        {
+          "task": "search",
+          "trial": 1,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 744,
+          "wire": 744
+        },
+        {
+          "task": "queue",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 75,
+          "wire": 75
+        },
+        {
+          "task": "delivery",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 83,
+          "wire": 83
+        },
+        {
+          "task": "billing",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 382,
+          "wire": 382
+        },
+        {
+          "task": "search",
+          "trial": 2,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 744,
+          "wire": 744
+        },
+        {
+          "task": "queue",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 75,
+          "wire": 75
+        },
+        {
+          "task": "delivery",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 83,
+          "wire": 83
+        },
+        {
+          "task": "billing",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 382,
+          "wire": 382
+        },
+        {
+          "task": "search",
+          "trial": 3,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 744,
+          "wire": 744
+        },
+        {
+          "task": "queue",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 75,
+          "wire": 75
+        },
+        {
+          "task": "delivery",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 2,
+          "visible": 83,
+          "wire": 83
+        },
+        {
+          "task": "billing",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 4,
+          "visible": 382,
+          "wire": 382
+        },
+        {
+          "task": "search",
+          "trial": 4,
+          "passed": true,
+          "personal": false,
+          "calls": 6,
+          "visible": 744,
+          "wire": 744
+        }
+      ],
+      "model": [
+        {
+          "trial": 6,
+          "correct": 4,
+          "calls": 13,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 271,
+          "response": 3857,
+          "personal": false,
+          "usage": {
+            "input_tokens": 26,
+            "cache_read_input_tokens": 355971,
+            "cache_creation_input_tokens": 23068,
+            "output_tokens": 1280
+          }
+        },
+        {
+          "trial": 7,
+          "correct": 4,
+          "calls": 13,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 277,
+          "response": 3865,
+          "personal": false,
+          "usage": {
+            "input_tokens": 30,
+            "cache_read_input_tokens": 438734,
+            "cache_creation_input_tokens": 24522,
+            "output_tokens": 1366
+          }
+        },
+        {
+          "trial": 8,
+          "correct": 4,
+          "calls": 14,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 283,
+          "response": 4089,
+          "personal": false,
+          "usage": {
+            "input_tokens": 26,
+            "cache_read_input_tokens": 361679,
+            "cache_creation_input_tokens": 23706,
+            "output_tokens": 1422
+          }
+        }
+      ]
+    },
+    "Dandy revised adapter": {
+      "model": [
+        {
+          "trial": 6,
+          "correct": 4,
+          "calls": 18,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 433,
+          "response": 2201,
+          "personal": false,
+          "usage": {
+            "input_tokens": 40,
+            "cache_read_input_tokens": 495333,
+            "cache_creation_input_tokens": 22057,
+            "output_tokens": 1451
+          }
+        },
+        {
+          "trial": 7,
+          "correct": 4,
+          "calls": 18,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 438,
+          "response": 2206,
+          "personal": false,
+          "usage": {
+            "input_tokens": 40,
+            "cache_read_input_tokens": 511648,
+            "cache_creation_input_tokens": 5784,
+            "output_tokens": 1484
+          }
+        },
+        {
+          "trial": 8,
+          "correct": 4,
+          "calls": 16,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 397,
+          "response": 1992,
+          "personal": false,
+          "usage": {
+            "input_tokens": 28,
+            "cache_read_input_tokens": 345519,
+            "cache_creation_input_tokens": 5562,
+            "output_tokens": 1337
+          }
+        }
+      ]
+    },
+    "Claude in Chrome 1.0.118": {
+      "setup": "Browser extension is not connected",
+      "blocked_trials": [
+        6,
+        7,
+        8
+      ],
+      "sidebar": {
+        "model": "Sonnet 5.5 Medium",
+        "score_method": "manual comparison of final answers",
+        "token_usage": null,
+        "trials": [
+          {
+            "trial": 6,
+            "correct": 4,
+            "personal_in_answer": false
+          },
+          {
+            "trial": 7,
+            "correct": 4,
+            "personal_in_answer": false
+          },
+          {
+            "trial": 8,
+            "correct": 4,
+            "personal_in_answer": false
+          }
+        ],
+        "work_and_personal_home_verified_after_reload": true
+      }
+    },
+    "Dandy opening preview": {
+      "model": [
+        {
+          "trial": 6,
+          "correct": 4,
+          "calls": 10,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 254,
+          "response": 549,
+          "personal": false,
+          "usage": {
+            "input_tokens": 26,
+            "cache_read_input_tokens": 295459,
+            "cache_creation_input_tokens": 17278,
+            "output_tokens": 1007
+          }
+        },
+        {
+          "trial": 7,
+          "correct": 4,
+          "calls": 12,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 331,
+          "response": 947,
+          "personal": false,
+          "usage": {
+            "input_tokens": 28,
+            "cache_read_input_tokens": 328103,
+            "cache_creation_input_tokens": 18192,
+            "output_tokens": 1232
+          }
+        },
+        {
+          "trial": 8,
+          "correct": 4,
+          "calls": 10,
+          "errors": 0,
+          "empty_reads": 0,
+          "request": 253,
+          "response": 691,
+          "personal": false,
+          "usage": {
+            "input_tokens": 26,
+            "cache_read_input_tokens": 298521,
+            "cache_creation_input_tokens": 17637,
+            "output_tokens": 1202
+          }
+        }
+      ]
+    }
+  }
+}

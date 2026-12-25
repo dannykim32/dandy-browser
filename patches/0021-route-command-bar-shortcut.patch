@@ -1,0 +1,26 @@
+diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
+index 2b6bd1aa507fe8819ac5c93e08592fd3eff228e7..bbf3f955c23fcc6840d358b23a133282f7a84ecd 100644
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -1425,6 +1425,8 @@ void BrowserActions::InitializeChromeMenuActions() {
+           base::BindRepeating(
+               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                  actions::ActionInvocationContext context) {
++                if (personal::ShowCommandBarIfRegistered(bwi))
++                  return;
+                 const NewTabTypes new_tab_type =
+                     context.GetProperty(chrome::kActionInvocationSourceKey) ==
+                             chrome::ActionInvocationSource::kViewButton
+diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
+index 955c5760510c53ae00892742a2e65dee8b1051fe..f86e223eb46f5e85d6098f5f291f00e2a67b1f72 100644
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -786,6 +786,8 @@ void BrowserCommandController::HandleCommandWithDisposition(
+       CloseWindow(browser_);
+       break;
+     case IDC_NEW_TAB: {
++      if (personal::ShowCommandBarIfRegistered(browser_))
++        break;
+       NewTab(browser_, NewTabTypes::kNewTabCommand);
+       break;
+     }

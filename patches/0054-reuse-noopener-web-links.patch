@@ -1,0 +1,70 @@
+--- a/content/public/browser/BUILD.gn
++++ b/content/public/browser/BUILD.gn
+@@ -43,6 +43,8 @@
+     "authenticator_common.h",
+     "//personal/model_frame_snapshot.cc",
+     "//personal/model_frame_snapshot.h",
++    "//personal/new_tab_intent.cc",
++    "//personal/new_tab_intent.h",
+     "ax_inspect_factory.cc",
+     "ax_inspect_factory.h",
+     "back_forward_cache.h",
+--- a/content/browser/web_contents/web_contents_impl.cc
++++ b/content/browser/web_contents/web_contents_impl.cc
+@@ -191,6 +191,7 @@
+ #include "net/http/http_util.h"
+ #include "net/traffic_annotation/network_traffic_annotation.h"
+ #include "partition_alloc/buildflags.h"
++#include "personal/new_tab_intent.h"
+ #include "services/device/public/mojom/wake_lock.mojom.h"
+ #include "services/network/public/cpp/features.h"
+ #include "services/network/public/cpp/request_destination.h"
+@@ -6023,6 +6024,18 @@
+       new_contents_impl->weak_factory_.GetWeakPtr();
+   WebContentsImpl* contents_to_load = new_contents_impl;
+   if (delegate_) {
++#if BUILDFLAG(IS_MAC)
++    // This branch is exclusively for suppressed openers. Only a new,
++    // unnamed top-level GET may be consumed as an existing-tab selection.
++    if (has_user_gesture && opener == GetPrimaryMainFrame() &&
++        !params.is_form_submission && !params.form_submission_post_data &&
++        !params.started_by_ad && params.frame_name.empty() &&
++        !params.features->is_split && !params.features->is_popup &&
++        (params.disposition == ui::mojom::WindowOpenDisposition::kNewForegroundTab ||
++         params.disposition == ui::mojom::WindowOpenDisposition::kNewBackgroundTab)) {
++      personal::MarkNewLink(new_contents_impl);
++    }
++#endif
+     WebContents* web_contents_navigated = delegate_->AddNewContents(
+         this, std::move(new_contents), params.target_url, params.disposition,
+         *params.features, has_user_gesture, &was_blocked);
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -100,6 +100,7 @@
+ #include "extensions/common/manifest_handlers/background_info.h"
+ #include "personal/model_frame_snapshot.h"
+ #if BUILDFLAG(IS_MAC)
++#include "personal/new_tab_intent.h"
+ #include "personal/workspace.h"
+ #endif
+ #include "third_party/blink/public/common/features_generated.h"
+@@ -805,6 +806,19 @@
+     blocked_content::PopupTracker::CreateForWebContents(new_contents.get(),
+                                                         source, disposition);
+   }
++
++#if BUILDFLAG(IS_MAC)
++  if (personal::TakeNewLink(new_contents.get()) && source && user_gesture &&
++      source == browser_->GetTabStripModel()->GetActiveWebContents() &&
++      !personal::IsModelTaskTab(source) &&
++      personal::CanChangeTabLayout(&browser_.get()) &&
++      personal::ActivateMatchingWebTab(&browser_.get(), target_url)) {
++    if (was_blocked) {
++      *was_blocked = true;
++    }
++    return nullptr;
++  }
++#endif
+ 
+   // Postpone activating popups opened by content-fullscreen tabs. This permits
+   // popups on other screens and retains fullscreen focus for exit accelerators.
