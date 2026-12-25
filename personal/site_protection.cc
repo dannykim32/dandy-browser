@@ -7,6 +7,7 @@
 #include <string_view>
 #include <utility>
 
+#include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/escape.h"
@@ -22,6 +23,10 @@
 #include "net/base/net_errors.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "url/gurl.h"
+
+#if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
+#include "personal/site_protection_updater.h"
+#endif
 
 namespace personal {
 namespace {
@@ -134,6 +139,10 @@ class SiteProtection final : public content::NavigationThrottle {
 }  // namespace
 
 void AddSiteProtection(content::NavigationThrottleRegistry& registry) {
+#if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
+  protection::StartDevelopmentUpdatesOnce(
+      base::BindRepeating(&InstallSiteProtectionUpdate));
+#endif
   if (registry.GetNavigationHandle().IsInMainFrame()) {
     registry.AddThrottle(std::make_unique<SiteProtection>(registry));
   }

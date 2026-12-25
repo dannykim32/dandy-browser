@@ -299,6 +299,7 @@ test("workspace_browser_tests") {
     "tests/model_bridge_browsertest.cc",
     "tests/security_browsertest.cc",
     "tests/site_notices_browsertest.cc",
+    "tests/site_protection_browsertest.cc",
     "tests/split_view_browsertest.cc",
     "tests/sidebar_split_drop_browsertest.cc",
     "tests/sidebar_resize_browsertest.cc",
@@ -329,11 +330,14 @@ test("workspace_browser_tests") {
     ":shell_style",
     ":sidebar",
     ":sidebar_controls",
+    ":site_protection",
+    ":site_protection_updater",
     ":tab_shortcut_dispatch",
     ":split_view",
     ":workspace",
     "//base/test:test_support",
     "//chrome/app:command_ids",
+    "//chrome/browser:browser_process",
     "//chrome/browser/bookmarks:bookmarks",
     "//chrome/browser/content_settings:content_settings_factory",
     "//chrome/browser/history",
@@ -805,6 +809,12 @@ source_set("github_folder_view") {
   ]
 }
 
+declare_args() {
+  # Read signed phishing data from a loopback fixture named on the command line.
+  # Local development only. No configuration in config/ may set this.
+  dandy_site_protection_dev_updates = false
+}
+
 source_set("site_protection_list") {
   sources = [
     "site_protection_list.cc",
@@ -826,6 +836,10 @@ source_set("site_protection") {
     "//net",
     "//url",
   ]
+  if (dandy_site_protection_dev_updates) {
+    defines = [ "DANDY_SITE_PROTECTION_DEV_UPDATES" ]
+    deps += [ ":site_protection_updater" ]
+  }
 }
 
 source_set("site_protection_settings") {
@@ -837,5 +851,25 @@ source_set("site_protection_settings") {
   deps = [
     ":site_protection",
     "//base",
+  ]
+}
+
+# Not linked into the browser unless dandy_site_protection_dev_updates is set.
+source_set("site_protection_updater") {
+  sources = [
+    "site_protection_updater.cc",
+    "site_protection_updater.h",
+  ]
+  public_deps = [
+    ":site_protection_list",
+    "//base",
+    "//net",
+    "//services/network/public/cpp",
+    "//url",
+  ]
+  deps = [
+    "//chrome/browser:browser_process",
+    "//chrome/common:constants",
+    "//crypto",
   ]
 }
