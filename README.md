@@ -1,8 +1,12 @@
 # <img src="personal/branding/dandy-128.png" width="40" align="center" alt=""> Dandy Browser
 
-**Keep 50 tabs open. Find the one you meant.**
+**I built Dandy to replace Arc on my Mac.**
 
-Dandy is an open-source Mac browser that gives each project its own sidebar. Switch from a work project to a weekend trip in one click. Find a tab across two windows and open it beside the page you’re reading.
+When [Arc announced it was shutting down](https://resources.arc.net/hc/en-us/articles/44412972248471-Arc-Sunset-Key-Dates-and-What-to-Expect), I wanted to keep the way I worked. I knew exactly where to find a project because its tabs, folders and pins were always in the same place.
+
+Dandy is an open-source Mac browser built around that idea. Give each project a sidebar, search across two windows and pull up a reference beside the page you’re working on.
+
+**Still have your Arc data?** [Preview a local import](docs/BROWSER_IMPORT.md) to bring over Spaces, nested folders, pins and Favorites. Unpinned tabs become saved links. You’ll sign in again.
 
 [**Download Beta 14 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.14/Dandy-Browser-159.0.8154.113-529b378ee165-mac-arm64.dmg) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Codex & Claude Code](#optional-help-from-codex-or-claude-code) · [Release notes](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.14)
 
@@ -13,6 +17,8 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 *Does the train arrive before check-in? Drag the train tab onto the hotel tab. Both pages stay open, and the pair takes up one row in your sidebar.*
 
 > **Beta safety note** — Dandy checks a limited offline list of phishing sites. Google Safe Browsing and live download verdicts are unavailable. Keep your usual browser for sensitive tasks. [Known limits](docs/RELEASE_STATUS.md)
+
+**Would Dandy fit your workflow?** [Give your favorite assistant this review prompt](docs/SHOULD_I_SWITCH.md). It can check the public code and tests against what you need before you install Dandy or share a single tab.
 
 ## What changes when you switch
 
@@ -57,7 +63,7 @@ Dandy leaves remote search suggestions and page preloading off by default. You c
 
 Brave went further. It blocked both sample tracker connections that Dandy and Chrome attempted. We tested Firefox separately with Dandy as a common reference. [Cookie and click tests](docs/BETA_13.md#what-reached-the-other-site) · [Tracker tests](docs/BETA_12.md#cross-site-privacy-and-compatibility)
 
-**How much memory do 20 tabs use?** Dandy used 9 MiB more than Chrome, with nearly identical median CPU use. Chrome opened local tabs fastest.
+**How much memory do 20 tabs use?** Dandy used 9 MiB more than Chrome, with nearly identical median CPU use. Brave used the least memory and CPU. Chrome opened local tabs fastest.
 
 | Three-run median on the same Mac | Dandy Beta 12 | Chrome 159 | Brave 1.101 |
 | --- | ---: | ---: | ---: |
@@ -74,7 +80,9 @@ We tested [local pages without a visible window](docs/BETA_12.md#opening-and-kee
 
 ## Optional help from Codex or Claude Code
 
-**Give your coding agent its own tab. Keep yours.** Ask it to check a dashboard in Engineering while you keep reading in Personal. It can use Engineering’s sign-in in the background while that Space stays open.
+**Give your coding agent its own tab. Keep yours.** Dandy connects to Codex or Claude Code and uses the model you select in that client. Everyday browsing needs neither.
+
+Ask your assistant to check a dashboard in Engineering while you keep reading in Personal. It can use Engineering’s sign-in in the background while that Space stays open.
 
 In our [Beta 14 Grafana test](docs/RELEASE_STATUS.md#release-checks), the assistant read the expected result from a signed-in Explore page. Dandy came to the foreground **zero times** during the checks. Sign-in prompts may still need you.
 
@@ -89,7 +97,7 @@ Dandy’s built-in MCP server lets an assistant ask for one table row, heading o
 | Browser request and reply tokens per chat | **4,157** | 21,360 |
 | Time per chat | **27.9 s** | 35.2 s |
 
-Figures per chat are medians of three four-task chats per integration. The 81% applies only to browser requests and replies. Total session tokens including cache reads were 441,150 vs 590,874. Your bill depends on your model and workload.
+Figures per chat are medians of three four-task chats per integration. The 81% applies only to browser requests and replies. Total session tokens including cache reads were 441,150 vs 590,874. Across [earlier runs](docs/BETA_12.md#what-changed-during-testing), total usage and speed varied.
 
 [Prompts and scoring](docs/BETA_12.md#claude-code-on-signed-in-sites) · [Raw results](experiments/results/beta-12.json) · [20 public sites](docs/WEBSITE_AGENT_BENCHMARK.md) · [Live navigation](docs/LIVE_BROWSER_COMPARISON.md)
 
@@ -138,6 +146,10 @@ Right-click a tab to **Move to** a Space or folder, add it to **Favorites** or *
 Beta 3 and later support automatic updates. For a manual check, choose **Space options (…) → Check for updates…**. Beta 1 and 2 require a new DMG.
 
 </details>
+
+## Who maintains Dandy?
+
+I’m [Danny Kim](https://github.com/dannykim32). I maintain Dandy as an open-source project. The Mac app supports signed updates. I publish the [Chromium patch review process](SECURITY.md#chromium-patch-review) so you can check how updates are handled. There’s no guaranteed patch schedule.
 
 ## Build and contribute
 
