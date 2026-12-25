@@ -311,9 +311,9 @@ def run(host, method, task, answer, directory):
             pairing_flags = []
             browser_env = os.environ.copy()
             if method == "paired":
-                bundle = Path(os.environ.get("PERSONAL_CHROMIUM_PAIR_BUNDLE", corpus.DEFAULT_OUT / "Dandy.app"))
+                bundle = Path(os.environ.get("DANDY_PAIR_BUNDLE", corpus.DEFAULT_OUT / "Dandy.app"))
                 if not (bundle / "Contents/Resources/personal_model_bridge_mcp.py").is_file():
-                    raise ValueError("Set PERSONAL_CHROMIUM_PAIR_BUNDLE to the staged app containing the connector.")
+                    raise ValueError("Set DANDY_PAIR_BUNDLE to the staged app containing the connector.")
                 home = directory / "home"
                 config = directory / "host-config"
                 home.mkdir()
@@ -356,7 +356,7 @@ def run(host, method, task, answer, directory):
                 ],
             }
             if method == "paired":
-                adapter = home / "Library/Application Support/Personal Chromium Connectors" / host / "browser_mcp.py"
+                adapter = home / "Library/Application Support/Dandy Connectors" / host / "browser_mcp.py"
                 if adapter.with_name("binding").read_text() != endpoint:
                     raise RuntimeError("The Connect button registered an unexpected profile.")
                 spec["args"] = [str(adapter), "--installed", host]

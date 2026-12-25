@@ -77,7 +77,7 @@ try {
   await connect.click();
   await page.waitForFunction(el => el.textContent.trim() === 'Revoke', {timeout: 15000}, connect);
 
-  const adapter = join(home, 'Library/Application Support/Personal Chromium Connectors/codex/browser_mcp.py');
+  const adapter = join(home, 'Library/Application Support/Dandy Connectors/codex/browser_mcp.py');
   peer = spawn('python3', [adapter, '--installed', 'codex'],
       {env: {...process.env, ...env}, stdio: ['pipe', 'pipe', 'inherit'], timeout: mode === 'long-wait' ? 135_000 : 90_000});
   const lines = createInterface({input: peer.stdout})[Symbol.asyncIterator]();

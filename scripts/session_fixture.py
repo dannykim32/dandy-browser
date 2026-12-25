@@ -6,11 +6,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from urllib.parse import parse_qs, urlsplit
 
-KEY = "personal_chromium_qa"
+KEY = "dandy_qa"
 VALUES = {"personal", "work", "shared"}
 # Public acceptance-test strings; these do not authenticate any real account.
 QA_USERNAME = "browser-qa@example.invalid"
-QA_PASSWORDS = {"PersonalChromium-Only-01!", "PersonalChromium-Only-02!"}
+QA_PASSWORDS = {"Dandy-Test-Only-01!", "Dandy-Test-Only-02!"}
 AUTOFILL_PAGE = '''<!doctype html><meta charset="utf-8"><title>Browser autofill QA</title>
 <style>body{font:20px system-ui;margin:48px;max-width:700px}label,input,button{display:block;margin:14px 0}input,button{font:inherit;padding:8px}</style>
 <h1>Password manager test</h1>
@@ -28,7 +28,7 @@ AUTOFILL_PAGE = '''<!doctype html><meta charset="utf-8"><title>Browser autofill 
 document.getElementById('check').addEventListener('click',()=>{
 const user=document.getElementById('qa-user').value;
 const password=document.getElementById('qa-password').value;
-const version=password==='PersonalChromium-Only-01!'?'initial':password==='PersonalChromium-Only-02!'?'updated':'other or empty';
+const version=password==='Dandy-Test-Only-01!'?'initial':password==='Dandy-Test-Only-02!'?'updated':'other or empty';
 document.getElementById('result').textContent='Dummy username matches: '+(user==='browser-qa@example.invalid'?'yes':'no')+'. Dummy password version: '+version+'.';
 });
 </script>'''

@@ -116,9 +116,22 @@ def write_adapter(path):
     atomic_write(path.with_name("adapter.sha256"), hashlib.sha256(contents).hexdigest().encode())
 
 
+SERVER_NAME = "dandy"
+CONNECTORS = "Library/Application Support/Dandy Connectors"
+# From before the browser was named Dandy. Used only to find and move old setups.
+OLD_SERVER_NAME = "personal_chromium"
+OLD_CONNECTORS = "Library/Application Support/Personal Chromium Connectors"
+
+
 def refresh_host(host, pair_dir, install_root=None):
     """Update only Dandy's installed program. Never register, rebind or renew."""
-    root = install_root or Path.home() / "Library/Application Support/Personal Chromium Connectors"
+    roots = [install_root] if install_root else [Path.home() / CONNECTORS, Path.home() / OLD_CONNECTORS]
+    for root in roots:
+        if (root / host / "binding").exists():
+            refresh_adapter(root, host, pair_dir)
+
+
+def refresh_adapter(root, host, pair_dir):
     directory = root / host
     adapter = directory / "browser_mcp.py"
     if root.is_symlink() or directory.is_symlink() or adapter.is_symlink():
@@ -137,14 +150,50 @@ def refresh_host(host, pair_dir, install_root=None):
     write_adapter(adapter)
 
 
-def install_host(host, pair_dir, install_root=None, executable=None):
+def can_rename(host, details):
+    """Whether moving an old registration to the new name would lose nothing.
+
+    Tool restrictions belong to the server name. Leave a customized entry alone
+    rather than silently dropping a limit the user chose.
+    """
+    if host == "codex":
+        record = json.loads(details)
+        extra = {key for key, value in record.items() if value} - {"name", "enabled", "transport"}
+        return not extra and not {
+            key for key, value in record["transport"].items() if value} - {"type", "command", "args"}
+    lines = [line.strip() for line in details.splitlines()]
+    if not any(line.startswith("Scope: User") for line in lines) or any(
+            line.startswith("Environment") for line in lines):
+        return False
+    try:
+        rules = json.loads((Path.home() / ".claude/settings.json").read_text()).get("permissions", {})
+        return not any(f"mcp__{OLD_SERVER_NAME}" in str(rule)
+                       for kind in ("deny", "ask") for rule in rules.get(kind, []))
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+
+
+def install_host(host, pair_dir, install_root=None, executable=None, old_root=None):
     """Register a stable adapter once. Renewals only update its selected binding."""
     # Existing host registrations execute the adapter from this stable path.
-    root = install_root or Path.home() / "Library/Application Support/Personal Chromium Connectors"
+    if install_root is None:
+        old_root = old_root or Path.home() / OLD_CONNECTORS
+    root = install_root or Path.home() / CONNECTORS
     directory = root / host
     private_directory(directory)
-    adapter = directory / "browser_mcp.py"
-    spec = [sys.executable, str(adapter), "--installed", host]
+
+    def command(location):
+        return [sys.executable, str(location / host / "browser_mcp.py"), "--installed", host]
+
+    def registration(server, spec):
+        return (["mcp", "add", server, "--", *spec] if host == "codex" else
+                ["mcp", "add", "--scope", "user", "--transport", "stdio", server, "--", *spec])
+
+    def removal(server):
+        return ["mcp", "remove", *([] if host == "codex" else ["--scope", "user"]), server]
+
     # Finder-launched apps get a short PATH. A host installed with npm may
     # itself require node through /usr/bin/env, even when we know its path.
     bins = [p for p in os.get_exec_path() if os.path.isabs(p)]
@@ -165,10 +214,9 @@ def install_host(host, pair_dir, install_root=None, executable=None):
         return subprocess.run([cli, *args], cwd=directory, capture_output=True,
                               text=True, timeout=30, env={**os.environ, "PATH": search_path})
 
-    # Keep a working legacy registration in place on renewal. Never replace
-    # an unrelated server or create a second name for the same connector.
-    name = "dandy"
-    for candidate in (name, "personal_chromium"):
+    # Never replace an unrelated server or leave two names for one connector.
+    name = SERVER_NAME
+    for candidate in (SERVER_NAME, OLD_SERVER_NAME):
         existing = run(["mcp", "get", candidate, *(["--json"] if host == "codex" else [])])
         if existing.returncode == 0:
             name = candidate
@@ -181,21 +229,34 @@ def install_host(host, pair_dir, install_root=None, executable=None):
             if record.get("enabled") is False:
                 raise BridgeError(f"Enable {name} in Codex MCP settings, then connect again.")
             transport = record.get("transport", {})
-            matches = (same_interpreter(transport.get("command"), spec[0]) and
-                       transport.get("args") == spec[1:] and transport.get("type") == "stdio")
+
+            def matches(spec):
+                return (same_interpreter(transport.get("command"), spec[0]) and
+                        transport.get("args") == spec[1:] and transport.get("type") == "stdio")
         else:
             lines = {line.strip() for line in existing.stdout.splitlines()}
             commands = [line.removeprefix("Command: ") for line in lines if line.startswith("Command: ")]
-            matches = (len(commands) == 1 and same_interpreter(commands[0], spec[0]) and
-                       "Args: " + " ".join(spec[1:]) in lines and "Type: stdio" in lines)
-        if not matches:
+
+            def matches(spec):
+                return (len(commands) == 1 and same_interpreter(commands[0], spec[0]) and
+                        "Args: " + " ".join(spec[1:]) in lines and "Type: stdio" in lines)
+        registered = next((location for location in (root, old_root)
+                           if location and matches(command(location))), None)
+        if not registered:
             raise BridgeError(f"An existing {name} registration points elsewhere. Remove or rename it in the host before connecting.")
-    write_adapter(adapter)
-    if existing.returncode:
-        args = (["mcp", "add", name, "--", *spec] if host == "codex" else
-                ["mcp", "add", "--scope", "user", "--transport", "stdio", name, "--", *spec])
-        if run(args).returncode:
-            raise BridgeError("The host could not register dandy. Check its MCP settings and retry Connect.")
+        if name == OLD_SERVER_NAME and can_rename(host, existing.stdout):
+            # Add before removing, so a failure leaves a working connection.
+            write_adapter(directory / "browser_mcp.py")
+            if run(registration(SERVER_NAME, command(root))).returncode == 0:
+                if run(removal(OLD_SERVER_NAME)).returncode == 0:
+                    registered = root
+                else:
+                    run(removal(SERVER_NAME))
+        directory = registered / host
+        private_directory(directory)
+    write_adapter(directory / "browser_mcp.py")
+    if existing.returncode and run(registration(SERVER_NAME, command(root))).returncode:
+        raise BridgeError("The host could not register dandy. Check its MCP settings and retry Connect.")
     atomic_write(directory / "binding", os.fsencode(pair_dir))
 
 

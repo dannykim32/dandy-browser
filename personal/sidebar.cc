@@ -221,7 +221,7 @@ constexpr std::array<std::u16string_view, 6> kIconNames = {
 const ui::ClipboardFormatType& OrganizationDragFormat() {
   static const base::NoDestructor<ui::ClipboardFormatType> format(
       ui::ClipboardFormatType::CustomPlatformType(
-          "org.personal-chromium.organization-node"));
+          "io.github.dannykim32.dandy.organization-node"));
   return *format;
 }
 

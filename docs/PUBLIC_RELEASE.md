@@ -9,7 +9,7 @@ Use Dandy as a second browser for testing. Production Safe Browsing is not confi
 ## Install from the disk image
 
 1. In **Apple menu → About This Mac**, check that **Chip** says Apple M-series. Download the file ending in **mac-arm64.dmg**.
-2. Quit any running copy of Dandy or Personal Chromium with **⌘Q**. Double-click the DMG. If a window doesn't appear, select **Install Dandy** under **Locations** in Finder.
+2. Quit any running copy of Dandy, including an early preview under its former name, with **⌘Q**. Double-click the DMG. If a window doesn't appear, select **Install Dandy** under **Locations** in Finder.
 3. Drag **Dandy** onto the **Applications** folder in that window. Wait for the copy to finish.
 4. Eject **Install Dandy** in Finder. Open **Applications** with **⇧⌘A** in Finder and double-click **Dandy** there.
 5. Confirm the app name if macOS asks whether to open it. Stop if macOS says it is damaged or the developer cannot be verified. Do not disable Gatekeeper or remove quarantine.
@@ -24,7 +24,7 @@ Choose **From Arc** or **From Chrome** in the sidebar, or **Start fresh** to bro
 
 With an update-enabled build installed in Applications, use **Space options → Check for updates…** or leave automatic updates on. When a verified update is ready, save any unfinished work and choose **Restart to update** at the bottom of the sidebar. The update can also install when you quit normally. **Space options → Turn off automatic updates** disables future scheduled checks.
 
-For Beta 1, Beta 2 or any build without that menu item, check [Releases](https://github.com/dannykim32/dandy-browser/releases) regularly. Read the notes, quit Dandy, back up your profile and repeat the installation steps. Choose **Replace** when Finder asks. Dandy reuses Personal Chromium profiles, spaces and Keychain entries. Avoid running both applications or opening an upgraded profile in an older build.
+For Beta 1, Beta 2 or any build without that menu item, check [Releases](https://github.com/dannykim32/dandy-browser/releases) regularly. Read the notes, quit Dandy, back up your profile and repeat the installation steps. Choose **Replace** when Finder asks. Dandy reuses profiles, spaces and Keychain entries from early previews. Avoid running both applications or opening an upgraded profile in an older build.
 
 To remove the app, quit it and move Dandy from Applications to the Trash. This leaves your local browsing data on the Mac. Revoke any connections under **Settings → Model access** before uninstalling.
 

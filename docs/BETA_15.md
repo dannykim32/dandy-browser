@@ -16,6 +16,10 @@ This is the same decision used when a page opens. The check covers the exact sit
 
 The test address `https://site-warning.dandy.test/` now says it is a test. It works even when the list is unavailable.
 
+## Assistant connections are named `dandy`
+
+If you connected Codex or Claude Code during an early preview, clicking **Connect** in this build moves that entry to `dandy`. [What changes and what stays](MODEL_CLIENT_SETUP.md).
+
 ## For maintainers
 
 Refreshing the list stops at a provider redirect without contacting its target, limits total download time and replaces the snapshot only after the complete new file is checked.
@@ -44,6 +48,7 @@ Then check by hand:
 3. **Offline.** Turn off networking and restart. The row and the test address must behave the same.
 4. **Expiry.** In a disposable virtual machine, set the clock 20 and 31 days after the collection date. Expect Outdated, then Unavailable with sites still opening.
 5. **Upgrade.** Upgrade a copy of a Beta 14 test profile. Confirm its bookmark, cookie and Spaces remain.
-6. **Default build.** Confirm the updater is absent: `strings` on the framework must not find `dandy-site-protection-dev-url`.
+6. **Connector.** With a disposable macOS account that has an old registration, click **Connect**. The assistant must list `dandy` once and open a page. Restart Dandy and confirm it still works.
+7. **Default build.** Confirm the updater is absent: `strings` on the framework must not find `dandy-site-protection-dev-url`.
 
 Run the full [beta qualification](../CONTRIBUTING.md#repeatable-beta-checks) before any release decision.

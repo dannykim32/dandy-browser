@@ -8,7 +8,7 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
 const workspace = resolve(process.env.CHROMIUM_WORKSPACE ?? '.chromium');
-const out = resolve(process.env.PERSONAL_CHROMIUM_TEST_OUT ?? resolve(workspace, 'src/out/Personal'));
+const out = resolve(process.env.DANDY_TEST_OUT ?? resolve(workspace, 'src/out/Personal'));
 const deps = resolve(workspace, 'src/third_party/devtools-frontend/src/node_modules');
 const {default: puppeteer} = await import(pathToFileURL(resolve(deps,
   'puppeteer-core/lib/puppeteer/puppeteer-core.js')));

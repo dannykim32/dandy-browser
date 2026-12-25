@@ -37,7 +37,7 @@ def inspect_bundle(bundle):
         raise SetupError("Unexpected app or profile identity")
     count = 0
     seen = set()
-    with tempfile.TemporaryDirectory(prefix="personal-chromium-verify-") as temp:
+    with tempfile.TemporaryDirectory(prefix="dandy-verify-") as temp:
         for path in bundle.rglob("*"):
             if path.is_symlink() and not path.resolve().is_relative_to(bundle):
                 raise SetupError("Bundle symlink escapes: " + str(path.relative_to(bundle)))

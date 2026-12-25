@@ -1022,13 +1022,10 @@ std::string InstallClient(const base::FilePath& script,
                           const base::FilePath& dir,
                           bool refresh);
 
-// Startup only. No host CLI, registration edits or grant changes. Skip the
-// interpreter entirely when the bound client is already up to date.
-void RefreshClient(base::FilePath script,
-                   std::string host,
-                   base::FilePath dir) {
-  const auto root = base::GetHomeDir().AppendASCII(
-      "Library/Application Support/Personal Chromium Connectors");
+bool ClientNeedsRefresh(const base::FilePath& script,
+                        const std::string& host,
+                        const base::FilePath& dir,
+                        const base::FilePath& root) {
   const auto client = root.AppendASCII(host);
   const auto adapter = client.AppendASCII("browser_mcp.py");
   const auto binding = client.AppendASCII("binding");
@@ -1036,11 +1033,26 @@ void RefreshClient(base::FilePath script,
   if (base::IsLink(root) || base::IsLink(client) || base::IsLink(adapter) ||
       base::IsLink(binding) || !base::PathExists(script) ||
       !base::ReadFileToStringWithMaxSize(binding, &path, 8192) ||
-      path != dir.value() || !base::PathExists(adapter) ||
-      base::ContentsEqual(script, adapter)) {
-    return;
+      path != dir.value() || !base::PathExists(adapter)) {
+    return false;
   }
-  InstallClient(script, host, dir, true);
+  return !base::ContentsEqual(script, adapter);
+}
+
+// Startup only. No host CLI, registration edits or grant changes. Skip the
+// interpreter entirely when the bound client is already up to date.
+void RefreshClient(base::FilePath script,
+                   std::string host,
+                   base::FilePath dir) {
+  const auto support =
+      base::GetHomeDir().AppendASCII("Library/Application Support");
+  // The second folder predates the Dandy name. Connect moves clients out of it.
+  if (ClientNeedsRefresh(script, host, dir,
+                         support.AppendASCII("Dandy Connectors")) ||
+      ClientNeedsRefresh(script, host, dir,
+                         support.AppendASCII("Personal Chromium Connectors"))) {
+    InstallClient(script, host, dir, true);
+  }
 }
 
 class Pairings final : public base::SupportsUserData::Data {

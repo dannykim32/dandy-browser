@@ -88,7 +88,7 @@ Embedded frames, canvas-only controls, third-party SSO and credential entry rema
 
 ## Reproduce
 
-1. Build `chrome` and `workspace_browser_tests` in the development output. From a fresh clone the drivers use `.chromium/src/out/Personal`. For another checkout, set `CHROMIUM_WORKSPACE` to the same absolute path used for the build. A custom test output can be selected with `PERSONAL_CHROMIUM_TEST_OUT`. Use a macOS testing window for the native test process. The native browser harness and disposable headless launches use mock keychain storage. Everyday profiles keep their normal macOS storage.
+1. Build `chrome` and `workspace_browser_tests` in the development output. From a fresh clone the drivers use `.chromium/src/out/Personal`. For another checkout, set `CHROMIUM_WORKSPACE` to the same absolute path used for the build. A custom test output can be selected with `DANDY_TEST_OUT`. Use a macOS testing window for the native test process. The native browser harness and disposable headless launches use mock keychain storage. Everyday profiles keep their normal macOS storage.
 2. With Python 3.11+ and Node.js 24 with npm, install the comparison tools into the ignored build directory. Default runs reuse downloaded HTML and may need network access on the first run to fill the cache.
 
 ```sh

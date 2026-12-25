@@ -20,7 +20,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / ".build"
 WORKSPACE = Path(os.environ.get("CHROMIUM_WORKSPACE", ROOT / ".chromium")).expanduser().resolve()
-DEFAULT_OUT = Path(os.environ.get("PERSONAL_CHROMIUM_TEST_OUT", WORKSPACE / "src/out/Personal")).expanduser().resolve()
+DEFAULT_OUT = Path(os.environ.get("DANDY_TEST_OUT", WORKSPACE / "src/out/Personal")).expanduser().resolve()
 CORPUS = Path(__file__).with_name("page-corpus.json")
 LOGIN = {"log in", "sign in", "login", "sign-in", "signin"}
 
