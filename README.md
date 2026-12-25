@@ -12,9 +12,13 @@ Dandy is an open-source Mac browser built around that idea. Give each project a 
 
 Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
-![Illustration of a Travel Space in Dandy. A train itinerary and hotel booking share one sidebar row and open side by side.](docs/trip.svg)
+## Dandy in 49 seconds
 
-*Does the train arrive before check-in? Drag the train tab onto the hotel tab. Both pages stay open, and the pair takes up one row in your sidebar.*
+Watch an Arc sidebar land in Dandy, find a train booking beside a hotel reservation, and open two windows with the same tabs. The last part shows optional access for Codex and Claude Code.
+
+https://github.com/user-attachments/assets/30f8c4f2-e702-42b3-81d8-28d32d4a1440
+
+[Watch the MP4 separately](https://github.com/user-attachments/assets/30f8c4f2-e702-42b3-81d8-28d32d4a1440) · [Try the split view yourself](#try-it-in-a-minute)
 
 > **Beta safety note** — Dandy checks a limited offline list of phishing sites. Google Safe Browsing and live download verdicts are unavailable. Keep your usual browser for sensitive tasks. [Known limits](docs/RELEASE_STATUS.md)
 
