@@ -1,0 +1,16 @@
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index dba7e9f..9680a32 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1782,6 +1782,11 @@ std::string GetCountry() {
+ 
+ void RegisterLocalState(PrefRegistrySimple* registry) {
+   registry->RegisterDictionaryPref("personal.spaces");
++  registry->RegisterStringPref("personal.site_protection.agreed_host", "");
++  registry->RegisterTimePref("personal.site_protection.last_check",
++                             base::Time());
++  registry->RegisterTimePref("personal.site_protection.next_check",
++                             base::Time());
+   // Call outs to individual subsystems that register Local State (browser-wide)
+   // prefs en masse. See RegisterProfilePrefs for per-profile prefs. Please
+   // keep this list alphabetized.

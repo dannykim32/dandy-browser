@@ -3,8 +3,8 @@
 import("//testing/test.gni")
 
 declare_args() {
-  # Read signed phishing data from a loopback fixture named on the command line.
-  # Local development only. No configuration in config/ may set this.
+  # Accept two command line switches that read signed phishing lists from a
+  # loopback fixture. Local development only. No file in config/ may set this.
   dandy_site_protection_dev_updates = false
 }
 
@@ -639,6 +639,16 @@ source_set("browser_import") {
   frameworks = [ "AppKit.framework" ]
 }
 
+# The macOS app updater. Phishing list updates follow its preference.
+source_set("updates") {
+  sources = [
+    "updates.h",
+    "updates_mac.mm",
+  ]
+  public_deps = [ "//base" ]
+  frameworks = [ "AppKit.framework" ]
+}
+
 source_set("sidebar") {
   sources = [
     "recent_tab_navigation.cc",
@@ -651,8 +661,6 @@ source_set("sidebar") {
     "site_notices.h",
     "smart_tab_names.cc",
     "smart_tab_names.h",
-    "updates.h",
-    "updates_mac.mm",
   ]
   public_deps = [ "//ui/views" ]
   deps = [
@@ -678,6 +686,7 @@ source_set("sidebar") {
     ":split_view",
     ":tab_shortcut_dispatch",
     ":temporary_tab_clear",
+    ":updates",
     ":workspace",
     "//base",
     "//chrome/app/theme:theme_resources",
@@ -837,15 +846,12 @@ source_set("site_protection") {
     "//base",
   ]
   deps = [
+    ":site_protection_updater",
     "//content/public/browser",
     "//crypto",
     "//net",
     "//url",
   ]
-  if (dandy_site_protection_dev_updates) {
-    defines = [ "DANDY_SITE_PROTECTION_DEV_UPDATES" ]
-    deps += [ ":site_protection_updater" ]
-  }
 }
 
 source_set("site_protection_settings") {
@@ -857,16 +863,24 @@ source_set("site_protection_settings") {
     "//base",
     "//content/public/browser",
   ]
-  deps = [ ":site_protection" ]
+  deps = [
+    ":site_protection",
+    ":site_protection_updater",
+  ]
 }
 
-# Not linked into the browser unless dandy_site_protection_dev_updates is set.
+# Always linked. Makes no request while site_protection_channel.inc is empty.
 source_set("site_protection_updater") {
   sources = [
+    "site_protection_channel.inc",
+    "site_protection_policy.cc",
+    "site_protection_policy.h",
     "site_protection_store.cc",
     "site_protection_store.h",
     "site_protection_updater.cc",
     "site_protection_updater.h",
+    "site_protection_updates.cc",
+    "site_protection_updates.h",
   ]
   public_deps = [
     ":site_protection_list",
@@ -876,8 +890,13 @@ source_set("site_protection_updater") {
     "//url",
   ]
   deps = [
+    ":updates",
     "//chrome/browser:browser_process",
     "//chrome/common:constants",
+    "//components/prefs",
     "//crypto",
   ]
+  if (dandy_site_protection_dev_updates) {
+    defines = [ "DANDY_SITE_PROTECTION_DEV_UPDATES" ]
+  }
 }

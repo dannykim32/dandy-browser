@@ -8,6 +8,8 @@
 namespace personal::updates {
 // A single process-wide updater serves every Space. Only release packaging
 // supplies the signed framework and the public key.
+// Runs `callback` when Ready() or Automatic() may have changed. The first call
+// starts the updater, and Available() is false until then.
 base::CallbackListSubscription Observe(base::RepeatingClosure callback);
 bool Available();
 bool Ready();

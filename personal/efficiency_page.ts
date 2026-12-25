@@ -1,5 +1,6 @@
 // Copyright 2026 Dandy Browser Authors.
 // SPDX-License-Identifier: MPL-2.0
+import 'chrome://resources/cr_elements/cr_toggle/cr_toggle.js';
 import './controls/settings_toggle_button.js';
 import './settings_page/settings_section.js';
 
@@ -12,10 +13,16 @@ import type {SettingsPlugin} from './settings_main/settings_plugin.js';
 import {getCss as sharedStyle} from './settings_shared_lit.css.js';
 import {CookieControlsMode} from './site_settings/constants.js';
 
-// The browser's answer about the list a navigation would use right now.
+// The browser's answer about the list a navigation would use right now, and
+// about automatic updates of it. `automatic` is 'unavailable' when this build
+// has nowhere to get updates, and the choice is then hidden.
 interface SiteProtection {
   health: 'active'|'outdated'|'unavailable';
   collected?: number;
+  automatic: 'unavailable'|'off'|'paused'|'on';
+  host: string;
+  tried: boolean;
+  checked?: number;
 }
 
 // Bind the same controls, policy indicators and preferences as the detailed
@@ -29,6 +36,9 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
       #protection p { margin: 2px 0 0; }
       #protection details { margin-top: 6px; }
       #protection summary { cursor: pointer; width: fit-content; }
+      #automatic { padding-block: 12px; }
+      #automatic p { margin: 2px 0 0; }
+      #automaticToggle { margin-inline-start: auto; }
     `];
   }
 
@@ -87,22 +97,69 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
     if (this.protection_ === 'failed') {
       return 'Status could not be read. Reload this page to try again.';
     }
-    const {health, collected} = this.protection_;
+    const {health, collected, automatic} = this.protection_;
+    const advice = {
+      unavailable: 'Update Dandy to get a newer list.',
+      off: 'Turn on automatic list updates or update Dandy.',
+      paused: 'Update Dandy to get a newer list.',
+      on: 'Dandy will keep trying to download a newer list.',
+    }[automatic];
     if (health === 'unavailable') {
       return 'Unavailable. Dandy has no usable list, so sites open without ' +
-          'this check. Update Dandy to get a newer list.';
+          `this check. ${advice}`;
     }
     const date = new Date(collected ?? NaN);
     const source = Number.isNaN(date.getTime()) ?
         'The list’s collection date is unknown.' :
-        `List collected ${date.toLocaleDateString(undefined, {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        })}.`;
+        `List collected ${this.day_(date)}.`;
     return health === 'active' ?
         `Active. ${source}` :
-        `Outdated but still in use. ${source} Update Dandy to get a newer list.`;
+        `Outdated but still in use. ${source} ${advice}`;
+  }
+
+  private day_(date: Date): string {
+    return date.toLocaleDateString(
+        undefined, {year: 'numeric', month: 'long', day: 'numeric'});
+  }
+
+  private automaticStatus_({automatic, checked, tried}: SiteProtection): string {
+    if (automatic === 'off') {
+      return 'Off.';
+    }
+    if (automatic === 'paused') {
+      return 'Paused because automatic app updates are off. Turn them on ' +
+          'under Space options to resume.';
+    }
+    const date = new Date(checked ?? NaN);
+    if (!Number.isNaN(date.getTime())) {
+      return `On. Last checked ${this.day_(date)}.`;
+    }
+    return tried ? 'On. No check has succeeded yet. Dandy will keep trying.' :
+                   'On. The first check happens within a few minutes.';
+  }
+
+  private onAutomaticChange_(e: CustomEvent<boolean>) {
+    // The browser records the choice, then sends the resulting state.
+    chrome.send('dandySetAutomaticSiteProtection', [e.detail]);
+  }
+
+  private renderAutomatic_() {
+    const status = this.protection_;
+    if (typeof status === 'string' || status.automatic === 'unavailable') {
+      return '';
+    }
+    return html`<div class="cr-row hr">
+      <div id="automatic" class="cr-padded-text">
+        <div id="automaticLabel">Update the phishing list automatically</div>
+        <p id="automaticDetails" class="cr-secondary-text">About once a day, Dandy downloads the same signed list for everyone from ${status.host}. That server can see your IP address and the time, but not the sites you open. If you turn this off, a downloaded list stays in use until it expires.</p>
+        <p id="automaticStatus" class="cr-secondary-text" role="status">${this.automaticStatus_(status)}</p>
+      </div>
+      <cr-toggle id="automaticToggle" aria-labelledby="automaticLabel"
+          aria-describedby="automaticDetails automaticStatus"
+          .checked="${status.automatic !== 'off'}"
+          @change="${this.onAutomaticChange_}">
+      </cr-toggle>
+    </div>`;
   }
 
   override render() {
@@ -141,9 +198,10 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
         <p id="protectionStatus" class="cr-secondary-text">${this.protectionStatus_()}</p>
         <details class="cr-secondary-text">
           <summary>What this checks</summary>
-          <p>Dandy compares the site you open with a list of reported phishing sites stored on this device. It does not send the address anywhere. New or unlisted sites can still be dangerous. Dandy does not check downloads for malware.</p>
+          <p>Dandy compares the site you open with a list of reported phishing sites stored on this device. It does not send the address anywhere, even when list updates are on. New or unlisted sites can still be dangerous. Dandy does not check downloads for malware.</p>
         </details>
       </div></div>
+      ${this.renderAutomatic_()}
       <div class="cr-row hr"><div class="cr-padded-text">
         <a href="/cookies">Cookie exceptions</a> ·
         <a href="/performance">Performance settings</a>

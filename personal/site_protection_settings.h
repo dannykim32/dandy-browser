@@ -9,8 +9,8 @@
 #include "content/public/browser/web_ui_message_handler.h"
 
 namespace personal {
-// Read-only status for Settings → Privacy and resources. While the row is on
-// the page, sends the new answer whenever it changes.
+// Status and the automatic update choice for Settings → Privacy and resources.
+// While the row is on the page, sends the new answer whenever it changes.
 class SiteProtectionSettings final : public content::WebUIMessageHandler {
  public:
   SiteProtectionSettings();
@@ -21,11 +21,13 @@ class SiteProtectionSettings final : public content::WebUIMessageHandler {
   void OnJavascriptDisallowed() override;
   void Watch(const base::ListValue& args);
   void Unwatch(const base::ListValue& args);
+  void SetAutomatic(const base::ListValue& args);
   void Stop();
   void Schedule();
   void Send();
 
   base::CallbackListSubscription changed_;
+  base::CallbackListSubscription automatic_changed_;
   // Recalculates after the Mac wakes, unlike an ordinary timer.
   base::WallClockTimer timer_;
 };

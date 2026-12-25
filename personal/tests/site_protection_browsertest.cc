@@ -14,6 +14,7 @@
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
+#include "base/functional/callback_helpers.h"
 #include "base/path_service.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -47,6 +48,7 @@
 #include "net/test/embedded_test_server/http_request.h"
 #include "net/test/embedded_test_server/http_response.h"
 #include "personal/site_protection_updater.h"
+#include "personal/site_protection_updates.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/page_transition_types.h"
@@ -327,6 +329,9 @@ class SiteProtectionUpdaterTest : public SiteProtectionTest {
             -> std::unique_ptr<net::test_server::HttpResponse> {
           base::AutoLock lock(lock_);
           requests_.push_back(request);
+          if (hang_) {
+            return std::make_unique<net::test_server::HungResponse>();
+          }
           auto response =
               std::make_unique<net::test_server::BasicHttpResponse>();
           response->set_code(code_);
@@ -351,6 +356,10 @@ class SiteProtectionUpdaterTest : public SiteProtectionTest {
     body_ = std::move(body);
     code_ = code;
   }
+  void Hang() {
+    base::AutoLock lock(lock_);
+    hang_ = true;
+  }
   std::vector<net::test_server::HttpRequest> Requests() {
     base::AutoLock lock(lock_);
     return requests_;
@@ -359,16 +368,20 @@ class SiteProtectionUpdaterTest : public SiteProtectionTest {
   // saved list was installed.
   bool Restart() {
     SetSiteProtectionForTesting(&clock_, std::nullopt);
+    updater_ = std::make_unique<Updater>(
+        Config(), g_browser_process->shared_url_loader_factory(), &clock_,
+        base::BindLambdaForTesting([&] { return allowed_; }),
+        base::BindRepeating(&InstallSiteProtectionUpdate), base::DoNothing());
+    base::test::TestFuture<bool> loaded;
+    updater_->Start(loaded.GetCallback());
+    return loaded.Get();
+  }
+  Updater::Config Config() {
     Updater::Config config;
     config.url = server_.GetURL("/list");
     config.keys.push_back(signer_.trusted());
     config.directory = directory_.GetPath();
-    updater_ = std::make_unique<Updater>(
-        std::move(config), g_browser_process->shared_url_loader_factory(),
-        &clock_, base::BindRepeating(&InstallSiteProtectionUpdate));
-    base::test::TestFuture<bool> loaded;
-    updater_->Start(loaded.GetCallback());
-    return loaded.Get();
+    return config;
   }
   Updater::Outcome Fetch() {
     base::test::TestFuture<Updater::Outcome> done;
@@ -380,6 +393,7 @@ class SiteProtectionUpdaterTest : public SiteProtectionTest {
   }
 
   base::ScopedTempDir directory_;
+  bool allowed_ = true;
   std::unique_ptr<Updater> updater_;
 
  private:
@@ -387,6 +401,7 @@ class SiteProtectionUpdaterTest : public SiteProtectionTest {
   base::Lock lock_;
   std::string body_;
   net::HttpStatusCode code_ = net::HTTP_OK;
+  bool hang_ = false;
   std::vector<net::test_server::HttpRequest> requests_;
 };
 
@@ -527,6 +542,150 @@ IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, OfflineMakesNoRequest) {
   EXPECT_EQ(Updater::Outcome::kInstalled, Fetch());
 }
 
+IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, NoRequestWithoutAgreement) {
+  allowed_ = false;
+  Serve(signer_.File(1, Now(), {}));
+  EXPECT_FALSE(Restart());
+  EXPECT_FALSE(updater_->NextDelayForTesting());
+  EXPECT_EQ(Updater::Outcome::kNotAllowed, Fetch());
+  EXPECT_TRUE(Requests().empty());
+
+  // Agreeing plans a request soon, not at once.
+  allowed_ = true;
+  updater_->Reconsider();
+  EXPECT_GE(updater_->NextDelayForTesting(), base::Minutes(1));
+  EXPECT_LE(updater_->NextDelayForTesting(), base::Minutes(6));
+
+  // Withdrawing during a request ends it and plans no other.
+  Hang();
+  base::test::TestFuture<Updater::Outcome> done;
+  updater_->FetchForTesting(done.GetCallback());
+  EXPECT_TRUE(base::test::RunUntil([&] { return !Requests().empty(); }));
+  allowed_ = false;
+  updater_->Reconsider();
+  EXPECT_EQ(Updater::Outcome::kNotAllowed, done.Get());
+  EXPECT_FALSE(updater_->NextDelayForTesting());
+}
+
+IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, RestartingDoesNotAskAgain) {
+  // The published list can be days old when it is downloaded.
+  SetAge(base::Days(10));
+  Serve(signer_.File(1, Now() - 5 * protection::kDay, {}));
+  ASSERT_EQ(Updater::Outcome::kInstalled, Fetch());
+  EXPECT_GE(updater_->NextDelayForTesting(), base::Hours(24));
+  EXPECT_LE(updater_->NextDelayForTesting(), base::Hours(28));
+  EXPECT_TRUE(Restart());
+  EXPECT_GE(updater_->NextDelayForTesting(), base::Hours(24));
+
+  // A failure waits across a restart too.
+  Serve("", net::HTTP_INTERNAL_SERVER_ERROR);
+  ASSERT_EQ(Updater::Outcome::kFailed, Fetch());
+  EXPECT_TRUE(Restart());
+  EXPECT_GE(updater_->NextDelayForTesting(), base::Minutes(10));
+
+  // Losing the saved list is worth asking about soon.
+  base::ScopedAllowBlockingForTesting allow;
+  ASSERT_TRUE(base::DeleteFile(Saved("list")));
+  EXPECT_FALSE(Restart());
+  EXPECT_LE(updater_->NextDelayForTesting(), base::Minutes(6));
+}
+
+// The choice in Settings, through the real page.
+IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, SettingsControlsUpdates) {
+  updater_.reset();
+  auto row = [&](const std::string& expression) {
+    // Part of the script, because Settings does not allow eval().
+    return content::EvalJs(contents(), base::StrCat({R"(
+      (async () => {
+        for (let n = 0; n < 200; ++n) {
+          const page = document.querySelector('settings-ui')?.shadowRoot
+              ?.querySelector('settings-main')?.shadowRoot
+              ?.querySelector('dandy-efficiency-page')?.shadowRoot;
+          const status =
+              page?.querySelector('#protectionStatus')?.textContent.trim();
+          if (status && !status.startsWith('Checking')) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+            return String()", expression, R"( ?? 'missing').trim();
+          }
+          await new Promise(resolve => setTimeout(resolve, 25));
+        }
+        return 'timeout';
+      })()
+    )"})).ExtractString();
+  };
+  const std::string kStatus =
+      "page.querySelector('#automaticStatus')?.textContent";
+  const std::string kChecked =
+      "page.querySelector('#automaticToggle')?.checked";
+  const std::string kClick =
+      "page.querySelector('#automaticToggle').click()";
+  auto open_settings = [&] {
+    ASSERT_TRUE(content::NavigateToURL(contents(), GURL("about:blank")));
+    ASSERT_TRUE(content::NavigateToURL(contents(),
+                                       GURL("chrome://settings/efficiency")));
+  };
+
+  // A build without a channel shows no choice.
+  protection::SetChannelForTesting(std::nullopt, {});
+  open_settings();
+  EXPECT_EQ("missing", row(kStatus));
+
+  bool app_updates_off = false;
+  auto start = [&](Updater::Config config) {
+    protection::SetChannelForTesting(
+        std::move(config),
+        base::BindLambdaForTesting([&] { return app_updates_off; }));
+    base::test::TestFuture<void> loaded;
+    EXPECT_TRUE(protection::StartUpdatesOnce(
+        base::BindRepeating(&InstallSiteProtectionUpdate),
+        loaded.GetCallback()));
+    EXPECT_TRUE(loaded.Wait());
+  };
+  auto planned = [] {
+    return protection::GetUpdaterForTesting()
+        ->NextDelayForTesting()
+        .has_value();
+  };
+  start(Config());
+  open_settings();
+  EXPECT_EQ("Off.", row(kStatus));
+  EXPECT_EQ("false", row(kChecked));
+  EXPECT_FALSE(planned());
+
+  row(kClick);
+  EXPECT_TRUE(row(kStatus).starts_with("On. The first check"));
+  EXPECT_TRUE(planned());
+
+  // The app-update preference wins, and the choice is remembered.
+  app_updates_off = true;
+  protection::GetUpdaterForTesting()->Reconsider();
+  EXPECT_FALSE(planned());
+  open_settings();
+  EXPECT_TRUE(row(kStatus).starts_with("Paused because automatic app"));
+  EXPECT_EQ("true", row(kChecked));
+  app_updates_off = false;
+  start(Config());
+  EXPECT_TRUE(planned());
+
+  // A new host has to be agreed to again.
+  auto moved = Config();
+  GURL::Replacements host;
+  host.SetHostStr("localhost");
+  moved.url = moved.url.ReplaceComponents(host);
+  start(std::move(moved));
+  EXPECT_EQ(protection::Automatic::kOff,
+            protection::GetAutomaticStatus().state);
+  EXPECT_FALSE(planned());
+
+  start(Config());
+  open_settings();
+  row(kClick);
+  EXPECT_EQ("Off.", row(kStatus));
+  EXPECT_FALSE(planned());
+  EXPECT_TRUE(Requests().empty());
+  protection::SetChannelForTesting(std::nullopt, {});
+}
+
 #if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
 // Starts the real browser with the development switches and a saved list. The
 // tests above build an Updater themselves and never touch this wiring.
@@ -571,6 +730,10 @@ IN_PROC_BROWSER_TEST_F(SiteProtectionStartupTest, SavedListCoversFirstPage) {
   EXPECT_EQ("Possible phishing site",
             content::EvalJs(contents, "document.title"));
   EXPECT_EQ(Source::kUpdate, SiteProtectionStatus().source);
+  // The switches name a server. Contacting it still needs the setting.
+  EXPECT_EQ(protection::Automatic::kOff,
+            protection::GetAutomaticStatus().state);
+  EXPECT_FALSE(protection::GetUpdaterForTesting()->NextDelayForTesting());
 }
 #endif  // defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
 }  // namespace

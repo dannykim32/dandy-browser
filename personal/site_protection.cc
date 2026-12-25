@@ -27,12 +27,8 @@
 #include "crypto/hash.h"
 #include "net/base/net_errors.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+#include "personal/site_protection_updates.h"
 #include "url/gurl.h"
-
-#if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
-// GN cannot see the matching conditional dependency in BUILD.gn.
-#include "personal/site_protection_updater.h"  // nogncheck
-#endif
 
 namespace personal {
 namespace {
@@ -44,11 +40,9 @@ using protection::Source;
 // list is usable, so it says nothing about whether real checks are active.
 constexpr std::string_view kTestHost = "site-warning.dandy.test";
 
-#if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
-// Provisional. Replace it with a value based on the measurements that
-// docs/BETA_15.md asks for before any production use.
+// Ten starts on a warm machine waited 62 to 79 ms. This is a bound for a stuck
+// disk, not an expected wait.
 constexpr auto kHoldLimit = base::Seconds(2);
-#endif
 
 struct State {
   raw_ptr<const base::Clock> clock = base::DefaultClock::GetInstance();
@@ -194,13 +188,11 @@ class SiteProtection final : public content::NavigationThrottle {
 }  // namespace
 
 void AddSiteProtection(content::NavigationThrottleRegistry& registry) {
-#if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
-  if (protection::StartDevelopmentUpdatesOnce(
+  if (protection::StartUpdatesOnce(
           base::BindRepeating(&InstallSiteProtectionUpdate),
           base::BindOnce(&SavedSiteProtectionRead))) {
     HoldPagesForSavedSiteProtection(kHoldLimit);
   }
-#endif
   if (registry.GetNavigationHandle().IsInMainFrame()) {
     registry.AddThrottle(std::make_unique<SiteProtection>(registry));
   }

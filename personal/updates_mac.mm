@@ -103,6 +103,8 @@ void SetAutomatic(bool enabled) {
   auto updater = Session().controller.updater;
   updater.automaticallyChecksForUpdates = enabled;
   updater.automaticallyDownloadsUpdates = enabled;
+  // Phishing list updates pause while app updates are off.
+  Listeners().Notify();
 }
 void Check() {
   if (Session().controller.updater.canCheckForUpdates)

@@ -9,11 +9,25 @@
 #include "base/time/time.h"
 #include "content/public/browser/web_ui.h"
 #include "personal/site_protection.h"
+#include "personal/site_protection_updates.h"
 
 namespace personal {
 namespace {
 // Also notices, within an hour, that someone changed the computer's clock.
 constexpr auto kLongestWait = base::Hours(1);
+
+const char* Name(protection::Automatic state) {
+  switch (state) {
+    case protection::Automatic::kUnavailable:
+      return "unavailable";
+    case protection::Automatic::kOff:
+      return "off";
+    case protection::Automatic::kPaused:
+      return "paused";
+    case protection::Automatic::kOn:
+      return "on";
+  }
+}
 
 base::DictValue Status() {
   const auto status = SiteProtectionStatus();
@@ -33,6 +47,14 @@ base::DictValue Status() {
     // Milliseconds, for JavaScript's Date.
     result.Set("collected", static_cast<double>(status.collected) * 1000);
   }
+  const auto automatic = protection::GetAutomaticStatus();
+  result.Set("automatic", Name(automatic.state));
+  result.Set("host", automatic.host);
+  result.Set("tried", automatic.tried);
+  if (!automatic.checked.is_null()) {
+    result.Set("checked",
+               automatic.checked.InMillisecondsFSinceUnixEpoch());
+  }
   return result;
 }
 }  // namespace
@@ -49,6 +71,10 @@ void SiteProtectionSettings::RegisterMessages() {
       "dandyUnwatchSiteProtection",
       base::BindRepeating(&SiteProtectionSettings::Unwatch,
                           base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "dandySetAutomaticSiteProtection",
+      base::BindRepeating(&SiteProtectionSettings::SetAutomatic,
+                          base::Unretained(this)));
 }
 
 void SiteProtectionSettings::OnJavascriptDisallowed() {
@@ -60,6 +86,8 @@ void SiteProtectionSettings::Watch(const base::ListValue& args) {
   AllowJavascript();
   changed_ = ObserveSiteProtection(base::BindRepeating(
       &SiteProtectionSettings::Send, base::Unretained(this)));
+  automatic_changed_ = protection::ObserveAutomatic(base::BindRepeating(
+      &SiteProtectionSettings::Send, base::Unretained(this)));
   Schedule();
   ResolveJavascriptCallback(args[0], Status());
 }
@@ -68,8 +96,14 @@ void SiteProtectionSettings::Unwatch(const base::ListValue& args) {
   Stop();
 }
 
+void SiteProtectionSettings::SetAutomatic(const base::ListValue& args) {
+  CHECK_EQ(args.size(), 1u);
+  protection::SetAutomatic(args[0].GetBool());
+}
+
 void SiteProtectionSettings::Stop() {
   changed_ = {};
+  automatic_changed_ = {};
   timer_.Stop();
 }
 

@@ -5,26 +5,19 @@
 #include <algorithm>
 #include <utility>
 
-#include "base/base_paths.h"
-#include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/files/file_util.h"
 #include "base/files/important_file_writer.h"
 #include "base/functional/bind.h"
-#include "base/functional/callback_helpers.h"
-#include "base/no_destructor.h"
-#include "base/path_service.h"
 #include "base/rand_util.h"
-#include "base/strings/string_number_conversions.h"
 #include "base/task/thread_pool.h"
-#include "base/time/default_clock.h"
+#include "base/time/clock.h"
 #include "chrome/browser/browser_process.h"
-#include "chrome/common/chrome_paths.h"
+#include "components/prefs/pref_service.h"
 #include "crypto/keypair.h"
 #include "crypto/sign.h"
 #include "net/base/load_flags.h"
 #include "net/base/network_change_notifier.h"
-#include "net/base/url_util.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
@@ -35,8 +28,8 @@ namespace {
 constexpr char kListFile[] = "list";
 constexpr char kFloorFile[] = "floor";
 constexpr size_t kMaxFloorBytes = 128;
-constexpr auto kInterval = base::Hours(24);
-constexpr auto kSpread = base::Hours(4);
+constexpr auto kInterval = base::Seconds(kCheckInterval);
+constexpr auto kSpread = base::Seconds(kCheckSpread);
 constexpr auto kOfflineRetry = base::Minutes(30);
 
 constexpr net::BackoffEntry::Policy kBackoff = {
@@ -97,15 +90,20 @@ Updater::Config::~Config() = default;
 Updater::Updater(Config config,
                  scoped_refptr<network::SharedURLLoaderFactory> factory,
                  const base::Clock* clock,
-                 base::RepeatingCallback<void(Update)> install)
+                 base::RepeatingCallback<bool()> allowed,
+                 base::RepeatingCallback<void(Update)> install,
+                 base::RepeatingClosure checked)
     : config_(std::move(config)),
       factory_(std::move(factory)),
       clock_(clock),
+      allowed_(std::move(allowed)),
       install_(std::move(install)),
+      checked_(std::move(checked)),
       files_(base::ThreadPool::CreateSequencedTaskRunner(
           {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
            base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN})),
-      backoff_(&kBackoff) {}
+      backoff_(&kBackoff),
+      timer_(clock, nullptr) {}
 Updater::~Updater() = default;
 
 // static
@@ -144,16 +142,42 @@ void Updater::Loaded(base::OnceCallback<void(bool)> done,
   if (found) {
     Install(std::move(*update));
   }
-  // Starting the browser repeatedly must not mean downloading repeatedly.
-  const auto due =
-      base::Time::FromTimeT(active_ ? active_->collected : 0) + kInterval;
-  const auto wait =
-      std::clamp(due - clock_->Now(), base::TimeDelta(), kInterval);
-  timer_.Start(
-      FROM_HERE,
-      wait + base::RandTimeDelta(base::Minutes(1), base::Minutes(6)), this,
-      &Updater::Fetch);
+  loaded_ = true;
+  Reconsider();
   std::move(done).Run(found);
+}
+
+void Updater::Reconsider() {
+  if (!allowed_.Run()) {
+    timer_.Stop();
+    // Dropping the loader cancels the request. A complete download that is
+    // already being checked is kept.
+    if (loader_) {
+      loader_.reset();
+      Finish(Outcome::kNotAllowed);
+    }
+  } else if (loaded_ && !busy_ && !timer_.IsRunning()) {
+    ScheduleFirst();
+  }
+}
+
+void Updater::ScheduleFirst() {
+  const int64_t now = clock_->Now().ToTimeT();
+  const int64_t next = g_browser_process->local_state()
+                           ->GetTime(kNextCheckPref)
+                           .ToTimeT();
+  Schedule(base::Seconds(FirstWait(
+      next, active_ && active_->UsableAt(now), now, base::RandDouble())));
+}
+
+void Updater::Schedule(base::TimeDelta wait) {
+  timer_.Start(FROM_HERE, clock_->Now() + wait, this, &Updater::Fetch);
+}
+
+std::optional<base::TimeDelta> Updater::NextDelayForTesting() const {
+  return timer_.IsRunning()
+             ? std::optional(timer_.desired_run_time() - clock_->Now())
+             : std::nullopt;
 }
 
 void Updater::FetchForTesting(base::OnceCallback<void(Outcome)> done) {
@@ -165,8 +189,12 @@ void Updater::Fetch() {
   if (busy_) {
     return;
   }
-  busy_ = true;
   timer_.Stop();
+  if (!allowed_.Run()) {
+    Finish(Outcome::kNotAllowed);
+    return;
+  }
+  busy_ = true;
   if (net::NetworkChangeNotifier::IsOffline()) {
     Finish(Outcome::kOffline);
     return;
@@ -186,15 +214,15 @@ void Updater::Fetch() {
     semantics {
       sender: "Dandy site protection"
       description: "Download the same signed public phishing list for local matching."
-      trigger: "Daily, only in development builds with a loopback fixture."
+      trigger: "About once a day, after someone turns on automatic list updates."
       data: "Fixed URL and application name. No sites, hashes or identifiers."
       destination: OTHER
-      destination_other: "A developer's loopback server"
+      destination_other: "The public host named in Settings"
     }
     policy {
       cookies_allowed: NO
-      setting: "Off unless a development build receives two command line switches."
-      policy_exception_justification: "Development feature of Dandy."
+      setting: "Settings, Privacy and resources. Off by default."
+      policy_exception_justification: "Dandy has no enterprise policies."
     })");
   loader_ = network::SimpleURLLoader::Create(std::move(request), annotation);
   loader_->SetTimeoutDuration(base::Seconds(60));
@@ -235,15 +263,24 @@ void Updater::Checked(Accepted accepted) {
 
 void Updater::Finish(Outcome outcome) {
   busy_ = false;
-  base::TimeDelta wait = kOfflineRetry + base::RandTimeDeltaUpTo(kOfflineRetry);
-  if (outcome == Outcome::kFailed) {
-    backoff_.InformOfRequest(false);
-    wait = backoff_.GetTimeUntilRelease();
-  } else if (outcome != Outcome::kOffline) {
-    backoff_.Reset();
-    wait = kInterval + base::RandTimeDeltaUpTo(kSpread);
+  if (outcome != Outcome::kNotAllowed) {
+    base::TimeDelta wait =
+        kOfflineRetry + base::RandTimeDeltaUpTo(kOfflineRetry);
+    PrefService* prefs = g_browser_process->local_state();
+    if (outcome == Outcome::kFailed) {
+      backoff_.InformOfRequest(false);
+      wait = backoff_.GetTimeUntilRelease();
+    } else if (outcome != Outcome::kOffline) {
+      backoff_.Reset();
+      wait = kInterval + base::RandTimeDeltaUpTo(kSpread);
+      prefs->SetTime(kLastCheckPref, clock_->Now());
+    }
+    prefs->SetTime(kNextCheckPref, clock_->Now() + wait);
+    if (allowed_.Run()) {
+      Schedule(wait);
+    }
+    checked_.Run();
   }
-  timer_.Start(FROM_HERE, wait, this, &Updater::Fetch);
   if (done_) {
     std::move(done_).Run(outcome);
   }
@@ -252,34 +289,6 @@ void Updater::Finish(Outcome outcome) {
 void Updater::Install(Update update) {
   active_ = update.stamp();
   install_.Run(std::move(update));
-}
-
-bool StartDevelopmentUpdatesOnce(base::RepeatingCallback<void(Update)> install,
-                                 base::OnceClosure loaded) {
-  static bool started = false;
-  if (std::exchange(started, true)) {
-    return false;
-  }
-  const auto& command = *base::CommandLine::ForCurrentProcess();
-  Updater::Config config;
-  config.url =
-      GURL(command.GetSwitchValueASCII("dandy-site-protection-dev-url"));
-  Updater::Key key{.id = "development"};
-  if (!config.url.SchemeIsHTTPOrHTTPS() || !net::IsLocalhost(config.url) ||
-      !base::HexStringToSpan(
-          command.GetSwitchValueASCII("dandy-site-protection-dev-key"),
-          key.key) ||
-      !base::PathService::Get(chrome::DIR_USER_DATA, &config.directory)) {
-    return false;
-  }
-  config.keys.push_back(std::move(key));
-  config.directory = config.directory.Append("Dandy Site Protection Development");
-  static base::NoDestructor<std::unique_ptr<Updater>> updater;
-  *updater = std::make_unique<Updater>(
-      std::move(config), g_browser_process->shared_url_loader_factory(),
-      base::DefaultClock::GetInstance(), std::move(install));
-  (*updater)->Start(base::IgnoreArgs<bool>(std::move(loaded)));
-  return true;
 }
 
 }  // namespace personal::protection
