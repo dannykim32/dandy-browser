@@ -2,11 +2,31 @@
 #ifndef PERSONAL_SITE_PROTECTION_H_
 #define PERSONAL_SITE_PROTECTION_H_
 
+#include <optional>
+
+#include "personal/site_protection_list.h"
+
+namespace base {
+class Clock;
+}
 namespace content {
 class NavigationThrottleRegistry;
 }
 
+// Local phishing checks. Call everything here on the UI thread.
 namespace personal {
 void AddSiteProtection(content::NavigationThrottleRegistry& registry);
-}
+
+// The list a navigation would use right now. Settings shows this same answer.
+protection::Selection SiteProtectionStatus();
+
+// Offers an already authenticated list. The bundled list stays available, and
+// SiteProtectionStatus() decides between them each time.
+void InstallSiteProtectionUpdate(protection::Update update);
+
+// Null restores the system clock. Pass an empty update to drop the current one.
+void SetSiteProtectionForTesting(const base::Clock* clock,
+                                 std::optional<protection::Update> update);
+int64_t BundledListDateForTesting();
+}  // namespace personal
 #endif

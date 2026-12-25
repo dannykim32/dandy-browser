@@ -3,6 +3,7 @@
 import './controls/settings_toggle_button.js';
 import './settings_page/settings_section.js';
 
+import {sendWithPromise} from 'chrome://resources/js/cr.js';
 import {CrLitElement, css, html} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {NetworkPredictionOptions} from './performance_page/constants.js';
 import {MemorySaverModeState} from './performance_page/performance_metrics_proxy.js';
@@ -11,6 +12,12 @@ import type {SettingsPlugin} from './settings_main/settings_plugin.js';
 import {getCss as sharedStyle} from './settings_shared_lit.css.js';
 import {CookieControlsMode} from './site_settings/constants.js';
 
+// The browser's answer about the list a navigation would use right now.
+interface SiteProtection {
+  health: 'active'|'outdated'|'unavailable';
+  collected?: number;
+}
+
 // Bind the same controls, policy indicators and preferences as the detailed
 // pages. Opening this view must never write or normalize a preference.
 class EfficiencyPage extends CrLitElement implements SettingsPlugin {
@@ -18,7 +25,52 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
     return [sharedStyle(), css`
       settings-section.cr-centered-card-container { min-width: 0; }
       h2 { font-size: inherit; font-weight: 500; margin: 0; }
+      #protection { padding-block: 12px; }
+      #protection p { margin: 2px 0 0; }
+      #protection details { margin-top: 6px; }
+      #protection summary { cursor: pointer; width: fit-content; }
     `];
+  }
+
+  static override get properties() {
+    return {protection_: {type: Object}};
+  }
+  private accessor protection_: SiteProtection|null = null;
+
+  override connectedCallback() {
+    super.connectedCallback();
+    document.addEventListener('visibilitychange', this.refreshProtection_);
+    this.refreshProtection_();
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    document.removeEventListener('visibilitychange', this.refreshProtection_);
+  }
+
+  // A page left open for days must not keep showing an old answer.
+  private refreshProtection_ = async () => {
+    if (document.visibilityState === 'visible') {
+      this.protection_ =
+          await sendWithPromise<SiteProtection>('dandySiteProtectionStatus');
+    }
+  };
+
+  private protectionStatus_(): string {
+    if (!this.protection_) {
+      return 'Checking the list';
+    }
+    const {health, collected} = this.protection_;
+    if (health === 'unavailable' || collected === undefined) {
+      return 'Unavailable. Dandy has no usable list, so sites open without ' +
+          'this check. Update Dandy to get a newer list.';
+    }
+    const date = new Date(collected).toLocaleDateString(
+        undefined, {year: 'numeric', month: 'long', day: 'numeric'});
+    return health === 'active' ?
+        `Active. List collected ${date}.` :
+        `Outdated but still in use. List collected ${date}. ` +
+            'Update Dandy to get a newer list.';
   }
 
   override render() {
@@ -52,6 +104,14 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
           .numericCheckedValue="${MemorySaverModeState.ENABLED}"
           .numericUncheckedValues="${[MemorySaverModeState.DISABLED]}">
       </settings-toggle-button>
+      <div class="cr-row hr"><div id="protection" class="cr-padded-text">
+        <div>Local phishing checks</div>
+        <p id="protectionStatus" class="cr-secondary-text">${this.protectionStatus_()}</p>
+        <details class="cr-secondary-text">
+          <summary>What this checks</summary>
+          <p>Dandy compares the site you open with a list of reported phishing sites stored on this device. It does not send the address anywhere. New or unlisted sites can still be dangerous. Dandy does not check downloads for malware.</p>
+        </details>
+      </div></div>
       <div class="cr-row hr"><div class="cr-padded-text">
         <a href="/cookies">Cookie exceptions</a> ·
         <a href="/performance">Performance settings</a>

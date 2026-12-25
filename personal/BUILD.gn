@@ -376,8 +376,10 @@ test("workspace_browser_tests") {
     "//components/security_interstitials/content:security_interstitial_page",
     "//components/tabs:public",
     "//content/test:test_support",
+    "//crypto",
     "//extensions:test_support",
     "//net:test_support",
+    "//services/network/public/cpp",
     "//testing/gtest",
     "//ui/accessibility",
     "//ui/base:data_exchange",
@@ -803,17 +805,37 @@ source_set("github_folder_view") {
   ]
 }
 
+source_set("site_protection_list") {
+  sources = [
+    "site_protection_list.cc",
+    "site_protection_list.h",
+  ]
+}
+
 source_set("site_protection") {
   sources = [
     "reported_hosts.inc",
     "site_protection.cc",
     "site_protection.h",
   ]
+  public_deps = [ ":site_protection_list" ]
   deps = [
     "//base",
     "//content/public/browser",
     "//crypto",
     "//net",
     "//url",
+  ]
+}
+
+source_set("site_protection_settings") {
+  sources = [
+    "site_protection_settings.cc",
+    "site_protection_settings.h",
+  ]
+  public_deps = [ "//content/public/browser" ]
+  deps = [
+    ":site_protection",
+    "//base",
   ]
 }

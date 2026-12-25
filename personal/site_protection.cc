@@ -5,9 +5,16 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 
+#include "base/memory/raw_ptr.h"
+#include "base/no_destructor.h"
+#include "base/strings/escape.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/time/default_clock.h"
 #include "base/time/time.h"
+#include "content/public/browser/browser_thread.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
@@ -19,6 +26,22 @@
 namespace personal {
 namespace {
 #include "personal/reported_hosts.inc"
+
+using protection::Source;
+
+// A reserved address that shows the warning on demand. It works even when no
+// list is usable, so it says nothing about whether real checks are active.
+constexpr std::string_view kTestHost = "site-warning.dandy.test";
+
+struct State {
+  raw_ptr<const base::Clock> clock = base::DefaultClock::GetInstance();
+  std::optional<protection::Update> update;
+};
+State& GetState() {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  static base::NoDestructor<State> state;
+  return *state;
+}
 
 // No script, remote resources, reflected URL, or link to the reported site.
 constexpr char kWarning[] = R"HTML(<!doctype html>
@@ -36,33 +59,59 @@ details{font-size:.85rem;margin-top:2rem}summary{cursor:pointer}pre{white-space:
 <p>Dandy stopped this page before it loaded. This site could be trying to steal your sign-in details.</p>
 <p>Go back or close this tab. If you need the service, use a trusted bookmark.</p>
 <details><summary>Why was this blocked?</summary>
-<p>The exact hostname appeared on both PhishDestroy and Phishing.Database when this version was built. Lists can be wrong. Report a mistake through Dandy’s GitHub repository without including personal information.</p>
-<pre>)HTML";
+<p>)HTML";
+constexpr char kReportedReason[] =
+    "The exact hostname appeared on both PhishDestroy and Phishing.Database "
+    "when Dandy’s list was collected. Lists can be wrong. Report a mistake "
+    "through Dandy’s GitHub repository without including personal information.";
+constexpr char kTestReason[] =
+    "This is Dandy’s test address, not a reported site. This warning appears "
+    "even if the phishing list is out of date. Check the list under Settings → "
+    "Privacy and resources.";
 
-bool Listed(const GURL& url) {
+enum class Match { kNone, kReported, kTest };
+
+Match Find(const GURL& url) {
   if (!url.SchemeIsHTTPOrHTTPS() || url.HostIsIPAddress()) {
-    return false;
+    return Match::kNone;
   }
   std::string_view host = url.host();
   if (host.ends_with('.')) {
     host.remove_suffix(1);
   }
-  const auto age = base::Time::Now() - base::Time::FromTimeT(kCollected);
-  // Don't keep blocking reassigned hosts from an old release indefinitely.
-  if (host != "site-warning.dandy.test" &&
-      (age < -base::Days(1) || age >= base::Days(30))) {
-    return false;
+  const bool is_test = host == kTestHost;
+  const Source source =
+      is_test ? Source::kBundled : SiteProtectionStatus().source;
+  if (source == Source::kNone) {
+    return Match::kNone;
   }
   auto hash = crypto::hash::Sha256(host);
   auto key = base::HexEncodeLower(base::span(hash).first<16>());
-  if (!std::binary_search(std::begin(kHosts), std::end(kHosts), key)) {
-    return false;
+  if (source == Source::kUpdate
+          ? !GetState().update->Contains(key)
+          : !std::binary_search(std::begin(kHosts), std::end(kHosts), key)) {
+    return Match::kNone;
+  }
+  if (is_test) {
+    return Match::kTest;
   }
   // A provider must never be able to block a public suffix or shared root.
   using namespace net::registry_controlled_domains;
-  return host == "site-warning.dandy.test" ||
-         HostHasRegistryControlledDomain(host, EXCLUDE_UNKNOWN_REGISTRIES,
-                                         INCLUDE_PRIVATE_REGISTRIES);
+  return HostHasRegistryControlledDomain(host, EXCLUDE_UNKNOWN_REGISTRIES,
+                                         INCLUDE_PRIVATE_REGISTRIES)
+             ? Match::kReported
+             : Match::kNone;
+}
+
+std::string WarningPage(Match match) {
+  std::string notices = kNotices;  // Escaped by the generator.
+  if (match == Match::kReported &&
+      SiteProtectionStatus().source == Source::kUpdate) {
+    notices = base::EscapeForHTML(GetState().update->notices());
+  }
+  return base::StrCat(
+      {kWarning, match == Match::kTest ? kTestReason : kReportedReason,
+       "</p><pre>", notices, "</pre></details></main></html>"});
 }
 
 class SiteProtection final : public content::NavigationThrottle {
@@ -75,12 +124,11 @@ class SiteProtection final : public content::NavigationThrottle {
 
  private:
   ThrottleCheckResult Check() {
-    if (!Listed(navigation_handle()->GetURL())) {
+    const Match match = Find(navigation_handle()->GetURL());
+    if (match == Match::kNone) {
       return PROCEED;
     }
-    return {
-        BLOCK_REQUEST, net::ERR_BLOCKED_BY_CLIENT,
-        std::string(kWarning) + kNotices + "</pre></details></main></html>"};
+    return {BLOCK_REQUEST, net::ERR_BLOCKED_BY_CLIENT, WarningPage(match)};
   }
 };
 }  // namespace
@@ -89,5 +137,30 @@ void AddSiteProtection(content::NavigationThrottleRegistry& registry) {
   if (registry.GetNavigationHandle().IsInMainFrame()) {
     registry.AddThrottle(std::make_unique<SiteProtection>(registry));
   }
+}
+
+protection::Selection SiteProtectionStatus() {
+  const State& state = GetState();
+  return protection::Select(kCollected,
+                            state.update ? &*state.update : nullptr,
+                            state.clock->Now().ToTimeT());
+}
+
+void InstallSiteProtectionUpdate(protection::Update update) {
+  State& state = GetState();
+  if (protection::Replaces(update, state.update ? &*state.update : nullptr)) {
+    state.update = std::move(update);
+  }
+}
+
+void SetSiteProtectionForTesting(const base::Clock* clock,
+                                 std::optional<protection::Update> update) {
+  State& state = GetState();
+  state.clock = clock ? clock : base::DefaultClock::GetInstance();
+  state.update = std::move(update);
+}
+
+int64_t BundledListDateForTesting() {
+  return kCollected;
 }
 }  // namespace personal
