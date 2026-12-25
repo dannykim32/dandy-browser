@@ -1,13 +1,17 @@
 # Dandy Browser release status
 
-## Beta 14
+## Beta 15
 
-[Beta 14](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.14) is signed and notarized for Apple Silicon. Build `8154.113.14` uses Chromium `159.0.8154.113`.
+[Beta 15](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.15) is signed and notarized for Apple Silicon. Build `8154.113.15` uses Chromium `159.0.8154.113`.
 
+- **Check the phishing list.** Open **Settings → Privacy and resources → Local phishing checks** to see when the list was collected and whether it’s still in use. Beta 15 ships the list with the app. Separate automatic list downloads are disabled.
+- **Keep existing assistant permissions.** New Codex and Claude Code connections use `dandy`. Reconnecting an older `personal_chromium` setup preserves its name and tool rules. [Connection guide](MODEL_CLIENT_SETUP.md)
 - **Browse.** ⌘T suggests history and bookmarks. ⇧⌘A finds open tabs. ⌘L selects the current address on one line. Choose **Commands** or type `>` to find actions.
 - **Connect an assistant.** Start from the welcome screen, New Tab or `>model`. Review permissions and try a sample prompt in Codex or Claude Code. Viewing the guide grants no access.
 
 ## What changed for assistants
+
+Beta 15 retains the following features introduced in Beta 14.
 
 - **Stay in your Space.** [Browse in assistant tabs](MODEL_CLIENT_SETUP.md#background-tabs-after-beta-13) lets a paired assistant work in another already open regular Space. The assistant keeps its original window if you focus a second view. Current-page and settings access still require the paired Space to be selected.
 - **Fewer leftover tabs.** The connector asks the assistant to call `finish_task` after success or failure. Dandy also checks on disconnect. It preserves tabs you claim, edit or explicitly ask to keep. A chat reply alone does not signal completion.
@@ -23,6 +27,8 @@
 
 ## Release checks
 
-The browser suite passed 294 headless phases and 33 visible phases. A signed Finder installation opened with one visible window and restarted successfully. Isolated upgrade checks from Beta 11 and Beta 13 preserved a test bookmark, cookie, local storage and Space catalog. Five requests reused one assistant tab and left none after disconnect. These checks used disposable profiles.
+[Beta 15 verification](BETA_15.md) covered 494 native cases and 190 offline tests. The signed disk image and update ZIP contain the same app. A disposable Beta 14 profile retained its bookmark, cookie, local storage and Space catalog through upgrade and restart. A legacy assistant connection preserved its name and disabled tools.
+
+**Earlier Beta 14 checks.** The browser suite passed 294 headless phases and 33 visible phases. A signed Finder installation opened with one visible window and restarted successfully. Isolated upgrade checks from Beta 11 and Beta 13 preserved a test bookmark, cookie, local storage and Space catalog. Five requests reused one assistant tab and left none after disconnect. These checks used disposable profiles.
 
 In the signed-in Grafana check, both Spaces were already open in the development build. The test used `vector(1)` in Explore and verified a table cell containing `1`. A macOS activation monitor counted zero switches to Dandy during the probes. The browser was brought forward separately for setup and inspection. The dashboard closed asynchronously and the sidebar returned to its original count. Sign-in prompts can still require attention. A separate local fixture checked that 50 JSON lookups reused a single tab.
