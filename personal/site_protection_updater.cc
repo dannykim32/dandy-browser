@@ -11,6 +11,7 @@
 #include "base/files/file_util.h"
 #include "base/files/important_file_writer.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/no_destructor.h"
 #include "base/path_service.h"
 #include "base/rand_util.h"
@@ -125,8 +126,13 @@ Accepted Updater::Check(const base::FilePath& directory,
 }
 
 void Updater::Start(base::OnceCallback<void(bool)> loaded) {
-  files_->PostTaskAndReplyWithResult(
+  // The first page may be waiting. Chromium holds back BEST_EFFORT work until
+  // startup is over, so `files_` could not answer in time. Nothing else touches
+  // these files until Loaded() starts the timer.
+  base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::USER_BLOCKING,
+       base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN},
       base::BindOnce(&Updater::Load, config_.directory, config_.keys,
                      clock_->Now().ToTimeT()),
       base::BindOnce(&Updater::Loaded, weak_.GetWeakPtr(), std::move(loaded)));
@@ -248,11 +254,11 @@ void Updater::Install(Update update) {
   install_.Run(std::move(update));
 }
 
-void StartDevelopmentUpdatesOnce(
-    base::RepeatingCallback<void(Update)> install) {
+bool StartDevelopmentUpdatesOnce(base::RepeatingCallback<void(Update)> install,
+                                 base::OnceClosure loaded) {
   static bool started = false;
   if (std::exchange(started, true)) {
-    return;
+    return false;
   }
   const auto& command = *base::CommandLine::ForCurrentProcess();
   Updater::Config config;
@@ -264,7 +270,7 @@ void StartDevelopmentUpdatesOnce(
           command.GetSwitchValueASCII("dandy-site-protection-dev-key"),
           key.key) ||
       !base::PathService::Get(chrome::DIR_USER_DATA, &config.directory)) {
-    return;
+    return false;
   }
   config.keys.push_back(std::move(key));
   config.directory = config.directory.Append("Dandy Site Protection Development");
@@ -272,7 +278,8 @@ void StartDevelopmentUpdatesOnce(
   *updater = std::make_unique<Updater>(
       std::move(config), g_browser_process->shared_url_loader_factory(),
       base::DefaultClock::GetInstance(), std::move(install));
-  (*updater)->Start();
+  (*updater)->Start(base::IgnoreArgs<bool>(std::move(loaded)));
+  return true;
 }
 
 }  // namespace personal::protection

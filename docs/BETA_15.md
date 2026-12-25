@@ -44,7 +44,7 @@ source_dir="${CHROMIUM_WORKSPACE:-$PWD/.chromium}/src"
 (cd "$source_dir" && "$OLDPWD/.tools/depot_tools/gn" check out/Personal '//personal:*')
 ```
 
-Expect 10 `SiteProtection` tests. The test program links the updater directly, so these pass or fail without showing anything about the browser's own startup.
+Expect 12 `SiteProtection` tests. The test program links the updater directly, so these pass or fail without showing anything about the browser's own startup.
 
 1. **Updater absent.** `grep -r dandy-site-protection-dev-url "$source_dir/out/Personal/Dandy.app"` must find nothing. In this component build, also search the `.dylib` files beside the app.
 2. **Test address first.** With a new profile, open `https://site-warning.dandy.test/` as the first page. It must warn.
@@ -70,7 +70,7 @@ echo 'dandy_site_protection_dev_updates = true' >> "$source_dir/out/ProtectionDe
   --test-launcher-jobs=1 --test-launcher-retry-limit=0
 ```
 
-Expect 11 `SiteProtection` tests. The extra one, `SiteProtectionStartupTest`, starts the browser with a saved signed list.
+Expect 13 `SiteProtection` tests. The extra one, `SiteProtectionStartupTest`, starts the browser with a saved signed list and a site from it as the first page.
 
 **Cold start with an expired bundle.** Use a disposable virtual machine whose clock is at least 30 days after the bundled list's collection date. The fixture is made for that clock.
 
@@ -78,18 +78,19 @@ Expect 11 `SiteProtection` tests. The extra one, `SiteProtectionStartupTest`, st
 profile="$(mktemp -d)"
 switches="$(python3 scripts/site_protection_fixture.py "$profile")"
 "$source_dir/out/ProtectionDev/Dandy.app/Contents/MacOS/Dandy" \
-  --user-data-dir="$profile" ${=switches} https://reported.example.org/
+  --user-data-dir="$profile" ${=switches} \
+  --enable-logging=stderr --vmodule=site_protection=1 https://reported.example.org/
 ```
 
 `${=switches}` is zsh syntax. The host is synthetic. A block shows Dandy's warning, and a miss shows a DNS error.
 
-| Record | Expected today |
+| Record | Expected |
 | --- | --- |
-| Was the first page blocked? | Probably not. The saved list loads in the background |
-| Was a reload a few seconds later blocked? | Yes |
+| Was the first page blocked? | Yes, every time |
+| The logged wait and its reason | `saved list read`, well under 2000 ms |
 | Does Settings say Active with the fixture's date? | Yes |
-| After quitting and restarting with the same command, was the first page blocked? | Probably not, for the same reason |
+| After quitting and restarting with the same command, was the first page blocked? | Yes |
 
-Repeat five times and note how often the first page is missed. [How the gap will be closed](SITE_PROTECTION.md#known-gap-the-first-page-after-a-cold-start) before any production use.
+Repeat five times, including once right after the machine restarts, when the disk cache is empty. Any `limit reached` means the first page was not checked against the saved list. Use the longest wait to [set the limit](SITE_PROTECTION.md#the-first-page-after-a-cold-start). Then open an ordinary site first and confirm the delay is not noticeable.
 
 Run the full [beta qualification](../CONTRIBUTING.md#repeatable-beta-checks) before any release decision.

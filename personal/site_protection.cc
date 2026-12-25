@@ -7,7 +7,10 @@
 #include <string_view>
 #include <utility>
 
+#include "base/callback_list.h"
 #include "base/functional/bind.h"
+#include "base/location.h"
+#include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/escape.h"
@@ -15,6 +18,8 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/time/default_clock.h"
 #include "base/time/time.h"
+#include "base/timer/elapsed_timer.h"
+#include "base/timer/timer.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
@@ -38,10 +43,22 @@ using protection::Source;
 // list is usable, so it says nothing about whether real checks are active.
 constexpr std::string_view kTestHost = "site-warning.dandy.test";
 
+#if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
+// Provisional. Replace it with a value based on the measurements that
+// docs/BETA_15.md asks for before any production use.
+constexpr auto kHoldLimit = base::Seconds(2);
+#endif
+
 struct State {
   raw_ptr<const base::Clock> clock = base::DefaultClock::GetInstance();
   std::optional<protection::Update> update;
   base::RepeatingClosureList changed;
+
+  // Set while a saved list is being read. `held` has one entry per held page.
+  bool holding = false;
+  base::OnceClosureList held;
+  base::OneShotTimer hold_limit;
+  base::ElapsedTimer hold_time;
 
   std::optional<protection::Stamp> stamp() const {
     return update ? std::optional(update->stamp()) : std::nullopt;
@@ -82,8 +99,12 @@ constexpr char kTestReason[] =
 
 enum class Match { kNone, kReported, kTest };
 
+bool CanBeReported(const GURL& url) {
+  return url.SchemeIsHTTPOrHTTPS() && !url.HostIsIPAddress();
+}
+
 Match Find(const GURL& url) {
-  if (!url.SchemeIsHTTPOrHTTPS() || url.HostIsIPAddress()) {
+  if (!CanBeReported(url)) {
     return Match::kNone;
   }
   std::string_view host = url.host();
@@ -129,25 +150,55 @@ class SiteProtection final : public content::NavigationThrottle {
  public:
   explicit SiteProtection(content::NavigationThrottleRegistry& registry)
       : NavigationThrottle(registry) {}
+  ~SiteProtection() override = default;
   const char* GetNameForLogging() override { return "DandySiteProtection"; }
   ThrottleCheckResult WillStartRequest() override { return Check(); }
   ThrottleCheckResult WillRedirectRequest() override { return Check(); }
 
  private:
   ThrottleCheckResult Check() {
+    ThrottleCheckResult result = Answer();
+    State& state = GetState();
+    if (result.action() != PROCEED || !state.holding ||
+        !CanBeReported(navigation_handle()->GetURL())) {
+      return result;
+    }
+    // Nothing has been requested from the site yet. Closing the tab destroys
+    // this object and with it the subscription.
+    held_ = state.held.Add(
+        base::BindOnce(&SiteProtection::Continue, base::Unretained(this)));
+    return DEFER;
+  }
+
+  void Continue() {
+    ThrottleCheckResult result = Answer();
+    // Either call may delete this object.
+    if (result.action() == PROCEED) {
+      Resume();
+    } else {
+      CancelDeferredNavigation(result);
+    }
+  }
+
+  ThrottleCheckResult Answer() {
     const Match match = Find(navigation_handle()->GetURL());
     if (match == Match::kNone) {
       return PROCEED;
     }
     return {BLOCK_REQUEST, net::ERR_BLOCKED_BY_CLIENT, WarningPage(match)};
   }
+
+  base::CallbackListSubscription held_;
 };
 }  // namespace
 
 void AddSiteProtection(content::NavigationThrottleRegistry& registry) {
 #if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
-  protection::StartDevelopmentUpdatesOnce(
-      base::BindRepeating(&InstallSiteProtectionUpdate));
+  if (protection::StartDevelopmentUpdatesOnce(
+          base::BindRepeating(&InstallSiteProtectionUpdate),
+          base::BindOnce(&SavedSiteProtectionRead))) {
+    HoldPagesForSavedSiteProtection(kHoldLimit);
+  }
 #endif
   if (registry.GetNavigationHandle().IsInMainFrame()) {
     registry.AddThrottle(std::make_unique<SiteProtection>(registry));
@@ -177,6 +228,32 @@ void InstallSiteProtectionUpdate(protection::Update update) {
     state.update = std::move(update);
     state.changed.Notify();
   }
+}
+
+void HoldPagesForSavedSiteProtection(base::TimeDelta limit) {
+  State& state = GetState();
+  state.holding = true;
+  state.hold_time = base::ElapsedTimer();
+  state.hold_limit.Start(FROM_HERE, limit,
+                         base::BindOnce(&SavedSiteProtectionRead));
+}
+
+void SavedSiteProtectionRead() {
+  State& state = GetState();
+  if (!state.holding) {
+    return;  // The limit passed first.
+  }
+  VLOG(1) << "Dandy stopped holding pages after "
+          << state.hold_time.Elapsed().InMilliseconds() << " ms, "
+          << (state.hold_limit.IsRunning() ? "saved list read" : "limit reached");
+  // Clear this first. Continuing a page can start another one.
+  state.holding = false;
+  state.hold_limit.Stop();
+  state.held.Notify();
+}
+
+bool IsHoldingPageForTesting() {
+  return !GetState().held.empty();
 }
 
 void SetSiteProtectionForTesting(const base::Clock* clock,

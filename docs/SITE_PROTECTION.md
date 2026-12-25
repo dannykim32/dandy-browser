@@ -113,16 +113,18 @@ Dandy.app/Contents/MacOS/Dandy --user-data-dir="$(mktemp -d)" \
 
 Only loopback addresses are accepted. The first download happens one to six minutes after the first page opens.
 
-## Known gap: the first page after a cold start
+## The first page after a cold start
 
-The saved update is read in the background, starting when the first page opens. **That first page is checked against the bundled list only.** If the bundled list has expired, a site named only in the saved update can open. Later pages are covered once the read finishes. The read is local and small, but its duration has not been measured on a real build.
+Reading the saved update starts with the first page of the session. Until the read finishes, Dandy holds web pages in the main frame before contacting the site, then checks them against the list it now has.
 
-This affects development builds only, since released builds have no saved update. Before production updates are enabled:
+- A page the bundled list already blocks is blocked at once. Dandy's own pages, IP addresses and embedded frames do not wait.
+- The wait ends after two seconds even if the read has not finished. The page then opens, checked against the bundled list only. The limit covers the whole read, so it does not restart for each page or redirect.
+- A list that arrives after the limit protects later pages. Pages already open are not checked again.
+- The read runs at high priority. Chromium holds back low-priority file work until startup is over, which would have used up the limit.
 
-1. Start the read during browser startup instead of at the first page.
-2. If a saved update might matter, hold the first page until the read finishes, with a short limit chosen from measurements.
-3. If the limit passes, open the page and keep Settings accurate. Protection must not stop browsing.
-4. Add a native test in which the first page of a session is a site listed only in the saved update.
+Two seconds is provisional. **Neither the usual wait nor how often the limit is reached has been measured**, because this code has not run in a Chromium build. If the wait is noticeable, start the read earlier in browser startup. That needs another Chromium patch, so it is left out until a measurement calls for it.
+
+Released builds have no saved update and never hold a page.
 
 ## Licensing
 
@@ -132,7 +134,7 @@ Both providers publish under the MIT license, checked December 25, 2026: [PhishD
 
 1. The owner decides whether to publish updates at all, where they are hosted and who holds the key.
 2. A production key exists outside the repository, with a tested backup.
-3. The first-page gap above is closed, and native tests pass on a Chromium build, including cold start, offline and upgrade.
+3. Native tests pass on a Chromium build, including cold start, offline and upgrade. The first-page wait is measured on a slow disk and its limit is set from that.
 4. A setting turns updates off, and turning off automatic app updates is respected.
 5. Privacy documentation names the host and what it can see.
 6. Publishing is rehearsed: refresh, review, sign, publish, correct a mistake.

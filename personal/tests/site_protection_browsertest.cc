@@ -30,6 +30,9 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/common/chrome_paths.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/common/referrer.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/test_navigation_observer.h"
@@ -46,6 +49,7 @@
 #include "personal/site_protection_updater.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "ui/base/page_transition_types.h"
 
 namespace personal {
 namespace {
@@ -222,6 +226,51 @@ IN_PROC_BROWSER_TEST_F(SiteProtectionTest, OlderUpdateNeverHidesBundledList) {
   InstallSiteProtectionUpdate(std::move(*update));
   EXPECT_EQ(Source::kBundled, SiteProtectionStatus().source);
   EXPECT_EQ(collected_, SiteProtectionStatus().collected);
+}
+
+IN_PROC_BROWSER_TEST_F(SiteProtectionTest, FirstPageWaitsForSavedList) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  SetAge(base::Days(31));
+  // Opens a page while the saved list is being read, then finishes the read.
+  auto open = [&](const std::string& host) {
+    HoldPagesForSavedSiteProtection(base::Minutes(5));
+    content::TestNavigationObserver navigation(contents());
+    contents()->GetController().LoadURL(
+        embedded_test_server()->GetURL(host, "/title1.html"),
+        content::Referrer(), ui::PAGE_TRANSITION_TYPED, std::string());
+    EXPECT_TRUE(base::test::RunUntil([] { return IsHoldingPageForTesting(); }));
+    auto update =
+        signer_.Open(signer_.File(1, Now(), {"reported.example.org"}), Now());
+    InstallSiteProtectionUpdate(std::move(*update));
+    SavedSiteProtectionRead();
+    navigation.Wait();
+    EXPECT_FALSE(IsHoldingPageForTesting());
+    return navigation.last_net_error_code();
+  };
+  EXPECT_EQ(net::ERR_BLOCKED_BY_CLIENT, open("reported.example.org"));
+  EXPECT_EQ("Possible phishing site",
+            content::EvalJs(contents(), "document.title"));
+  SetSiteProtectionForTesting(&clock_, std::nullopt);
+  EXPECT_EQ(net::OK, open("ordinary.example.org"));
+
+  // An address already known to be blocked does not wait.
+  HoldPagesForSavedSiteProtection(base::Minutes(5));
+  EXPECT_TRUE(HostBlocked(kTestAddress));
+  SavedSiteProtectionRead();
+}
+
+IN_PROC_BROWSER_TEST_F(SiteProtectionTest, StuckReadCannotStopBrowsing) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  SetAge(base::Days(31));
+  HoldPagesForSavedSiteProtection(base::Milliseconds(200));
+  EXPECT_FALSE(HostBlocked("reported.example.org"));
+  // The late list still protects the next page.
+  auto update =
+      signer_.Open(signer_.File(1, Now(), {"reported.example.org"}), Now());
+  ASSERT_TRUE(update);
+  InstallSiteProtectionUpdate(std::move(*update));
+  SavedSiteProtectionRead();
+  EXPECT_TRUE(HostBlocked("reported.example.org"));
 }
 
 // Never reloads Settings, so each change has to reach a page left open.
@@ -492,6 +541,9 @@ class SiteProtectionStartupTest : public InProcessBrowserTest {
     command->AppendSwitchASCII(
         "dandy-site-protection-dev-key",
         base::HexEncodeLower(signer_.trusted().key));
+    // Makes the reported site the very first page of the session.
+    set_open_about_blank_on_browser_launch(false);
+    command->AppendArg("https://reported.example.org/");
   }
   bool SetUpUserDataDirectory() override {
     base::FilePath directory;
@@ -510,14 +562,15 @@ class SiteProtectionStartupTest : public InProcessBrowserTest {
   Signer signer_{"development"};
 };
 
-IN_PROC_BROWSER_TEST_F(SiteProtectionStartupTest, SavedListLoadsAtStartup) {
-  EXPECT_TRUE(base::test::RunUntil(
-      [] { return SiteProtectionStatus().source == Source::kUpdate; }));
-  host_resolver()->AddRule("*", "127.0.0.1");
-  ASSERT_TRUE(embedded_test_server()->Start());
-  EXPECT_FALSE(content::NavigateToURL(
-      browser()->GetTabStripModel()->GetActiveWebContents(),
-      embedded_test_server()->GetURL("reported.example.org", "/title1.html")));
+IN_PROC_BROWSER_TEST_F(SiteProtectionStartupTest, SavedListCoversFirstPage) {
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  // A blocked page counts as a failed load. Only its content matters here.
+  std::ignore = content::WaitForLoadStop(contents);
+  EXPECT_EQ(GURL("https://reported.example.org/"),
+            contents->GetLastCommittedURL());
+  EXPECT_EQ("Possible phishing site",
+            content::EvalJs(contents, "document.title"));
+  EXPECT_EQ(Source::kUpdate, SiteProtectionStatus().source);
 }
 #endif  // defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
 }  // namespace

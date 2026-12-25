@@ -75,7 +75,7 @@ class Updater {
   base::TimeDelta NextDelayForTesting() const { return timer_.GetCurrentDelay(); }
 
  private:
-  // Both run on `files_`.
+  // Both read and write files, so neither may run on the UI thread.
   static std::optional<Update> Load(const base::FilePath& directory,
                                     const std::vector<Key>& keys,
                                     int64_t now);
@@ -108,7 +108,10 @@ class Updater {
 
 // Does nothing unless both development switches name a loopback URL and a key.
 // Compiled into the browser only with dandy_site_protection_dev_updates=true.
-void StartDevelopmentUpdatesOnce(base::RepeatingCallback<void(Update)> install);
+// Returns true if this call started reading the saved list. `loaded` then runs
+// later, after any saved list was installed.
+bool StartDevelopmentUpdatesOnce(base::RepeatingCallback<void(Update)> install,
+                                 base::OnceClosure loaded);
 
 }  // namespace personal::protection
 #endif  // PERSONAL_SITE_PROTECTION_UPDATER_H_

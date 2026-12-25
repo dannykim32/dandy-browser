@@ -32,6 +32,14 @@ base::CallbackListSubscription ObserveSiteProtection(
 // SiteProtectionStatus() decides between them each time.
 void InstallSiteProtectionUpdate(protection::Update update);
 
+// Holds main-frame web pages that would otherwise open, because a saved list is
+// still being read. Held pages are checked again when the read finishes, or
+// after `limit`, so a stuck disk cannot stop browsing. The limit covers the
+// whole read. It does not restart for each page or redirect.
+void HoldPagesForSavedSiteProtection(base::TimeDelta limit);
+void SavedSiteProtectionRead();
+bool IsHoldingPageForTesting();
+
 // Null restores the system clock. Pass an empty update to drop the current one.
 void SetSiteProtectionForTesting(const base::Clock* clock,
                                  std::optional<protection::Update> update);
