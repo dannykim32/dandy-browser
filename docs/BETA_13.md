@@ -118,6 +118,8 @@ Try `https://site-warning.dandy.test/` in this development build. This reserved 
 
 **Coverage is limited.** The list expires 30 days after collection and refreshes with a browser build. There is no live reputation check or download verdict here. New threats, pages on other hosts and embedded resources can be missed. A listed host can recover before expiry. Report a mistaken block without including browsing history, account details or private URLs. Production Google Safe Browsing remains unconfigured.
 
+[Beta 15 development builds](BETA_15.md) show the list’s date and state in Settings.
+
 ### Maintainer checks
 
 Run `python3 scripts/site_protection.py` to check the snapshot offline. Release staging requires a snapshot under seven days old. To refresh, run `python3 scripts/site_protection.py --refresh` on the build machine, review both provider digests, overlap and notices, then commit and rebuild. Only that explicit command contacts the two providers. Recheck feed terms and false positives before distribution. The local table keeps sorted 128-bit SHA-256 prefixes and the [source licenses](../NOTICE.md#phishing-list-data). Hashes are a compact lookup format. They do not make public hostnames secret.

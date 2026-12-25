@@ -76,7 +76,7 @@ One-time connections use a fresh panel and require approval of the connecting cl
 
 ## Online protection and extensions
 
-The [offline phishing check](BETA_13.md#offline-phishing-warnings) compares main-frame destinations to an exact-host list locally, including in Incognito. The check sends no URL, hostname, hash or input to a list provider. It does not inspect passwords or compare sign-ins. Opening the optional Welcome tour makes no remote requests. The browser neither stores tour completion preferences nor reports tour usage to Dandy.
+The [offline phishing check](BETA_13.md#offline-phishing-warnings) compares main-frame destinations to an exact-host list locally, including in Incognito. The check sends no URL, hostname, hash or input to a list provider. In [Beta 15 development builds](BETA_15.md), **Settings → Privacy and resources** shows when the list was collected and whether it is still in use. Opening Settings makes no request. It does not inspect passwords or compare sign-ins. Opening the optional Welcome tour makes no remote requests. The browser neither stores tour completion preferences nor reports tour usage to Dandy.
 
 The beta has no production Safe Browsing key. Local development tested site warnings with an owner-supplied Safe Browsing key after its database initialized; a first visit before initialization loaded, and download-verdict requests returned HTTP 403. Do not treat this snapshot as having Chrome-equivalent online protection.
 

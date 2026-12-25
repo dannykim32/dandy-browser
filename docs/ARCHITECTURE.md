@@ -38,3 +38,7 @@ The repository contains the owned browser sources, a lockfile and patches. The b
 Two regular windows can share one Space. Inactive pages move between native tab strips. A temporary second view shares the original sidebar ID, with independent scroll and form state. Navigation to a different URL makes it a separate tab. Explicit copies always have their own IDs. The local tab finder searches one Space, while address suggestions use Chromium’s profile providers.
 
 The installed MCP connector searches packaged guides locally. The browser validates each settings request against the paired host, Space, expiry and access level. Only Space presentation and PR organization have setters. A bounded per-grant history supports conditional undo. Page tools cannot grant settings access.
+
+## Local phishing checks
+
+One function chooses between the list compiled into the app and, in development builds, a signed update. The navigation check and the Settings row both call it. Lookups read memory only. The chooser and file reader use the standard library alone, so the offline suite runs the production code. [List choice](../personal/site_protection_list.cc) · [Navigation check](../personal/site_protection.cc) · [Design and update format](SITE_PROTECTION.md)

@@ -36,4 +36,4 @@ SOFTWARE.
 
 ## Phishing list data
 
-The development build includes an intersection of the [PhishDestroy active domains](https://github.com/phishdestroy/destroylist) and [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) lists. The respective [PhishDestroy license](licenses/PhishDestroy.txt) and [Phishing.Database license](licenses/Phishing.Database.txt) apply to that data. The local warning page includes both notices.
+The development build includes an intersection of the [PhishDestroy active domains](https://github.com/phishdestroy/destroylist) and [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) lists. The respective [PhishDestroy license](licenses/PhishDestroy.txt) and [Phishing.Database license](licenses/Phishing.Database.txt) apply to that data. The local warning page includes both notices. The signed file format in `docs/SITE_PROTECTION.md` carries them with the data.
