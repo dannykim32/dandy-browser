@@ -7,6 +7,7 @@ Keys are generated per run in a temporary directory and discarded.
 from datetime import datetime, timedelta, timezone
 import hashlib
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import site_protection as protection
 import site_protection_feed as feed
 import site_protection_fixture as fixture
+import site_protection_publish as publishing
 
 NOW = datetime(2026, 12, 23, tzinfo=timezone.utc)
 
@@ -70,6 +72,7 @@ class ListCoreTest(unittest.TestCase):
         subprocess.run([compiler, "-std=c++20", "-Wall", "-Wextra", "-Werror", "-g",
                         *sanitizers(compiler, cls.work), "-I", ROOT,
                         ROOT / "personal/site_protection_list.cc",
+                        ROOT / "personal/site_protection_policy.cc",
                         ROOT / "personal/site_protection_store.cc",
                         ROOT / "tests/site_protection_list_test.cc", "-o", cls.binary], check=True)
         cls.table = snapshot()
@@ -94,6 +97,111 @@ class ListCoreTest(unittest.TestCase):
         self.assertEqual(run(data.replace(b"count: 140", b"count: 141"), NOW), ["rejected"])
         self.assertEqual(run(data, NOW + timedelta(days=30)), ["rejected"])
         self.assertEqual(run(data, NOW + timedelta(days=30, seconds=-1))[0], "7")
+
+
+    def test_browser_and_tools_read_a_channel_the_same_way(self):
+        key, other = "ab" * 32, "0" + "1" * 63
+        url = "https://lists.example.org/v1/phishing-list.txt"
+        for address, keys in ((url, f"a {key}"), (url, f"\na {key}\nb-2 {other}\n"),
+                              ("https://x-1.example.org/a", f"{'k' * 32} {key}")):
+            with self.subTest(address=address, keys=keys):
+                parsed = feed.parse_channel(address, keys)
+                expected = [address.split("/")[2]] + [part for name, value in parsed.keys.items()
+                                                      for part in (name, value.hex())]
+                self.assertEqual(subprocess.check_output([self.binary, "channel", address, keys], text=True).split(),
+                                 expected)
+        good = f"a {key}"
+        bad = [(address, good) for address in (
+            "", "http://lists.example.org/a", "HTTPS://lists.example.org/a", "https://lists.example.org",
+            "https://lists.example.org/", "https://lists.example.org/a/", "https://lists.example.org/../a",
+            "https://lists.example.org/a//b", "https://lists.example.org/a?b", "https://lists.example.org/a#b",
+            "https://lists.example.org/%61", "https://lists.example.org:8443/a", "https://u@lists.example.org/a",
+            "https://localhost/a", "https://127.0.0.1/a", "https://[::1]/a", "https://Lists.example.org/a",
+            "https://-a.example.org/a", "https://a..example.org/a", "https://example.org./a",
+            "https://lists.example.org/a b", "https://lists.example.org/a\n", "https://lists.example.org/é",
+            "https://lists.example.org/" + "a" * 200)]
+        bad += [(url, keys) for keys in (
+            "", key, f"a  {key}", f"a {key} ", f"a {key.upper()}", f"a {key[:-1]}", f"A {key}", f" {key}",
+            f"development {key}", f"test {key}", f"{'k' * 33} {key}", f"a {key}\r\n", f"a {key}\na {other}",
+            f"a {key}\nb {key}", "\n".join(f"k{i} {i:064x}" for i in range(5)))]
+        for address, keys in bad:
+            with self.subTest(address=address, keys=keys):
+                self.assertEqual(subprocess.check_output([self.binary, "channel", address, keys]), b"off")
+                with self.assertRaises(ValueError):
+                    feed.parse_channel(address, keys)
+
+
+class DistributionOffTest(unittest.TestCase):
+    def test_no_channel_is_pinned(self):
+        """Change this only when the owner has approved a host and holds the keys."""
+        self.assertFalse(feed.channel())
+        self.assertFalse(feed.parse_channel("", ""))
+
+    def test_half_filled_channel_is_an_error_not_silently_off(self):
+        text = feed.CHANNEL.read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "channel.inc"
+            for old, new in (('kChannelUrl = ""', 'kChannelUrl = "https://a.example.org/b"'),
+                             ('R"()"', f'R"(a {"1" * 64})"'), ('R"()"', '""')):
+                with self.subTest(new=new):
+                    self.assertEqual(text.count(old), 1)
+                    path.write_text(text.replace(old, new))
+                    with self.assertRaises(ValueError):
+                        feed.channel(path)
+
+    def test_preferences_are_registered_under_the_names_in_use(self):
+        patch = (ROOT / "patches/0064-register-site-protection-preferences.patch").read_text()
+        source = "".join((ROOT / "personal" / name).read_text()
+                         for name in ("site_protection_updater.h", "site_protection_updates.cc"))
+        used = set(re.findall(r'"(personal\.site_protection\.\w+)"', source))
+        self.assertEqual(len(used), 3)
+        self.assertEqual(set(re.findall(r'"(personal\.site_protection\.\w+)"', patch)), used)
+
+
+class PublishingTest(unittest.TestCase):
+    def test_rehearsal(self):
+        if not ed25519_available():
+            self.skipTest("This OpenSSL cannot sign with Ed25519")
+        steps = []
+        publishing.rehearse(steps.append)
+        self.assertGreater(len(steps), 30)
+
+    def test_commands_do_nothing_without_a_channel(self):
+        with mock.patch("socket.socket", side_effect=AssertionError("network")), \
+                mock.patch("builtins.print"), tempfile.TemporaryDirectory() as directory:
+            with mock.patch.object(sys, "argv", ["publish", "status"]):
+                publishing.main()
+            for command in (["prepare"], ["publish", "--key-id", "a", "--private-key", "b"]):
+                with mock.patch.object(sys, "argv", ["publish", *command, "--site", directory, "--candidate",
+                                                     f"{directory}/candidate", "--first"]):
+                    with self.assertRaisesRegex(ValueError, "Nothing was done"):
+                        publishing.main()
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_prepare_leaves_the_bundled_list_alone(self):
+        before = protection.TABLE.read_bytes()
+        names = "".join(f"shared{i}.example.org\n" for i in range(140))
+        data = {url: (names + "".join(f"only{j}-{i}.example.org\n" for i in range(10000))).encode()
+                for j, url in enumerate(protection.SOURCES.values())}
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(protection, "fetch", side_effect=data.__getitem__):
+            site, candidate = Path(directory) / "site", Path(directory) / "candidate"
+            site.mkdir()
+            result = publishing.prepare(site, candidate, feed.Channel("https://a.example.org/b"), NOW, first=True)
+            self.assertEqual(result, (140, 140, 0, 0.0))
+            self.assertEqual(protection.check(candidate.read_text(), NOW), 140)
+        self.assertEqual(protection.TABLE.read_bytes(), before)
+
+    def test_exceptions_are_left_out_and_refused(self):
+        names = ["accounts.google.com", "www.paypal.com", *(f"shared{i}.example.org" for i in range(140))]
+        sources = {name: "\n".join([*names, *(f"only{j}-{i}.example.org" for i in range(10000))]).encode()
+                   for j, name in enumerate(protection.SOURCES)}
+        table = protection.build(sources, NOW)
+        self.assertEqual(protection.check(table, NOW), 140)
+        with mock.patch.object(protection, "exceptions", return_value=set()):
+            unsafe = protection.build(sources, NOW)
+        with self.assertRaisesRegex(ValueError, "exceptions"):
+            protection.check(unsafe, NOW)
 
 
 class DevelopmentOnlyTest(unittest.TestCase):
@@ -181,7 +289,7 @@ class SignedFeedTest(unittest.TestCase):
             for host in ("reported.example.org", "example.org", "real-site.com"):
                 with self.assertRaises(ValueError):
                     fixture.write(user_data, host, collected)
-        updater = (ROOT / "personal/site_protection_updater.cc").read_text()
+        updater = (ROOT / "personal/site_protection_updates.cc").read_text()
         self.assertIn(f'"{fixture.FOLDER}"', updater)
         self.assertIn(f'.id = "{fixture.KEY_ID}"', updater)
 

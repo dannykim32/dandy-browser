@@ -17,7 +17,7 @@ import site_protection
 import site_protection_feed
 
 FOLDER = "Dandy Site Protection Development"
-KEY_ID = "development"  # Fixed in personal/site_protection_updater.cc.
+KEY_ID = "development"  # Fixed in personal/site_protection_updates.cc.
 
 
 def write(user_data, host, collected):

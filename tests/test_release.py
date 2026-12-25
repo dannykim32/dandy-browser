@@ -256,6 +256,17 @@ class ReleaseTests(unittest.TestCase):
                     release.stage_release(args)
             self.assertFalse(args.stage.exists())
 
+    def test_half_filled_list_channel_stops_release_before_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = argparse.Namespace(stage=Path(directory) / "stage", bundle=Path(directory) / "Browser.app")
+            with mock.patch.object(release, "run", return_value=""), \
+                    mock.patch.object(release, "verify_build_record"), \
+                    mock.patch("site_protection.verify_snapshot"), \
+                    mock.patch("site_protection_feed.channel", side_effect=ValueError("no keys")):
+                with self.assertRaisesRegex(release.SetupError, "no keys"):
+                    release.stage_release(args)
+            self.assertFalse(args.stage.exists())
+
     def test_staging_refuses_unrecorded_build_before_creating_output(self):
         with tempfile.TemporaryDirectory() as directory:
             stage = Path(directory) / "release"

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # Copyright 2026 Dandy Browser Authors.
 # SPDX-License-Identifier: MPL-2.0
-"""Package the reviewed phishing snapshot as signed data. Development only.
+"""Package a reviewed phishing snapshot as signed data.
 
-Nothing here contacts a network. No released Dandy build reads this format, and
-no production key exists. The format is described in docs/SITE_PROTECTION.md
-and read by personal/site_protection_list.cc.
+Nothing here contacts a network. The format is described in
+docs/SITE_PROTECTION.md and read by personal/site_protection_list.cc. To publish
+for released builds use site_protection_publish.py, which adds the checks that
+need the pinned keys and the list already published.
 
 Signing and verification use OpenSSL's Ed25519. Keep the private key outside
 this repository.
@@ -32,6 +33,50 @@ PAYLOAD = re.compile(
     re.escape(MAGIC) + r"\nversion: ([1-9]\d{0,14})\ncollected: ([1-9]\d{0,14})\n"
     r"expires: ([1-9]\d{0,14})\ncount: ([1-9]\d{0,14})\n"
     r"((?:source: \S+ [0-9a-f]{64} https://\S+\n){2})notices: ([1-9]\d{0,14})\n", re.A)
+
+
+CHANNEL = site_protection.ROOT / "personal/site_protection_channel.inc"
+HOST_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+CHANNEL_URL = re.compile(
+    rf"https://((?:{HOST_LABEL}\.)+[a-z]{{2,63}})/([A-Za-z0-9][\w.-]*(?:/[A-Za-z0-9][\w.-]*)*)", re.A)
+
+
+class Channel:
+    """The pinned address and public keys. Falsy while distribution is off."""
+
+    def __init__(self, url="", keys=None):
+        self.url, self.keys = url, keys or {}
+
+    def __bool__(self):
+        return bool(self.url)
+
+    @property
+    def name(self):
+        return self.url.rsplit("/", 1)[1]
+
+
+def parse_channel(url, lines):
+    """The same rules as OpenChannel(), but a mistake is an error, not "off"."""
+    keys = {}
+    for line in filter(None, lines.split("\n")):
+        match = re.fullmatch(r"([a-z0-9-]{1,32}) ([0-9a-f]{64})", line)
+        if (not match or match[1] in {"development", "test"} or match[1] in keys
+                or bytes.fromhex(match[2]) in keys.values()):
+            raise ValueError("Invalid public key in the channel file")
+        keys[match[1]] = bytes.fromhex(match[2])
+    if not url and not keys:
+        return Channel()
+    if not CHANNEL_URL.fullmatch(url) or len(url) > 200 or not 1 <= len(keys) <= 4:
+        raise ValueError("The channel needs a plain https URL and one to four keys")
+    return Channel(url, keys)
+
+
+def channel(path=CHANNEL):
+    match = re.search(r'^constexpr std::string_view kChannelUrl = "([^"]*)";\n.*?'
+                      r'^constexpr std::string_view kChannelKeys = R"\(([^)]*)\)";$', path.read_text(), re.M | re.S)
+    if not match:
+        raise ValueError("Unreadable channel file")
+    return parse_channel(match[1], match[2])
 
 
 def openssl(*args):

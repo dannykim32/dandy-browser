@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "personal/site_protection_policy.h"
 #include "personal/site_protection_store.h"
 
 using namespace personal::protection;
@@ -404,7 +405,51 @@ std::string Read(const char* path) {
 
 // With no arguments, runs the contract. With UPDATE PAYLOAD NOW KEY..., opens a
 // file written by the Python tool and prints what C++ made of it.
+void Agreement() {
+  CHECK(AutomaticState("", "", false) == Automatic::kUnavailable);
+  CHECK(AutomaticState("", "old.example.org", false) ==
+        Automatic::kUnavailable);
+  CHECK(AutomaticState("a.example.org", "", false) == Automatic::kOff);
+  // Agreement to one host does not carry over to another.
+  CHECK(AutomaticState("a.example.org", "b.example.org", false) ==
+        Automatic::kOff);
+  CHECK(AutomaticState("a.example.org", "a.example.org", true) ==
+        Automatic::kPaused);
+  CHECK(AutomaticState("a.example.org", "a.example.org", false) ==
+        Automatic::kOn);
+}
+
+void Waiting() {
+  // Never at once, so starting the browser is not itself a request.
+  CHECK(FirstWait(0, false, kNow, 0) == kStartDelay);
+  CHECK(FirstWait(0, true, kNow, 1) == kStartDelay + kStartSpread);
+  // Restarting does not bring the next request forward.
+  CHECK(FirstWait(kNow + 1000, true, kNow, 0) == 1000 + kStartDelay);
+  CHECK(FirstWait(kNow - 1000, true, kNow, 0) == kStartDelay);
+  // Without a list there is no reason to wait.
+  CHECK(FirstWait(kNow + 1000, false, kNow, 0) == kStartDelay);
+  // A clock that was years ahead cannot postpone updates for years.
+  CHECK(FirstWait(kNow + 900 * kDay, true, kNow, 0) ==
+        kCheckInterval + kCheckSpread + kStartDelay);
+}
+
 int main(int argc, char** argv) {
+  if (argc == 4 && std::string(argv[1]) == "channel") {
+    const auto channel = OpenChannel(argv[2], argv[3]);
+    if (!channel) {
+      std::cout << "off";
+      return 0;
+    }
+    std::cout << channel->host << std::flush;
+    for (const auto& key : channel->keys) {
+      std::cout << ' ' << key.id << ' ' << std::flush;
+      for (uint8_t byte : key.key) {
+        std::printf("%02x", byte);
+      }
+      std::fflush(stdout);
+    }
+    return 0;
+  }
   if (argc >= 4) {
     const auto payload = Read(argv[2]);
     const std::array<TrustedKey, 1> keys{TrustedKey{"test-key", kKeyA}};
@@ -434,5 +479,7 @@ int main(int argc, char** argv) {
   FresherListSurvives();
   ExpiredListRecovers();
   FailedWrites();
+  Agreement();
+  Waiting();
   std::cout << "Site protection list contract passed" << std::endl;
 }

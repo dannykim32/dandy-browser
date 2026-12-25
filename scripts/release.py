@@ -104,8 +104,11 @@ def stage_release(args):
     provenance = verify_build_record(checkout, args.bundle)
     # Staging runs in the source checkout. Signing kits need no network or feeds.
     import site_protection
+    import site_protection_feed
     try:
         site_protection.verify_snapshot()
+        # Off is fine. Half filled in would ship as silently off.
+        site_protection_feed.channel()
     except (ValueError, OSError) as error:
         raise SetupError(str(error)) from error
     report = inspect_bundle(args.bundle)

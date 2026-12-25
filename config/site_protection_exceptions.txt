@@ -1,0 +1,49 @@
+# Hosts Dandy never lists, whatever the providers report. One exact host per
+# line. "www." is covered too. Both the bundled list and published updates
+# leave these out, and a list that contains one fails its checks.
+#
+# Widely used sign-in and service hosts, where one provider mistake would lock
+# many people out. Add a confirmed false report below with the date and link.
+accounts.google.com
+amazon.com
+apple.com
+appleid.apple.com
+bankofamerica.com
+bing.com
+chase.com
+cloudflare.com
+discord.com
+docs.google.com
+drive.google.com
+dropbox.com
+duckduckgo.com
+facebook.com
+github.com
+gmail.com
+google.com
+icloud.com
+instagram.com
+linkedin.com
+live.com
+login.live.com
+login.microsoftonline.com
+mail.google.com
+microsoft.com
+netflix.com
+office.com
+outlook.com
+paypal.com
+proton.me
+raw.githubusercontent.com
+reddit.com
+slack.com
+stripe.com
+wellsfargo.com
+whatsapp.com
+wikipedia.org
+x.com
+yahoo.com
+youtube.com
+zoom.us
+
+# Confirmed false reports
