@@ -14,9 +14,11 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 ## Dandy in 49 seconds
 
-Does the train arrive before check-in? Watch me import a sample Arc sidebar, find the train tab and open it beside the hotel booking. Then see how two windows share one Space and how to give Codex or Claude Code its own tabs.
+**Fifty tabs open. Where’s the one you actually need?**
 
-https://github.com/user-attachments/assets/30f8c4f2-e702-42b3-81d8-28d32d4a1440
+Find it by name and open it beside the page you’re reading. Bring your folders over from Arc, share one sidebar across two windows and give Codex or Claude Code its own background tabs.
+
+https://github.com/user-attachments/assets/290fbdad-b680-4bb9-bf31-bd8c04c12cb5
 
 > **Beta safety note** — Dandy checks a limited offline list of phishing sites. Google Safe Browsing and live download verdicts are unavailable. Keep your usual browser for sensitive tasks. [Known limits](docs/RELEASE_STATUS.md)
 
