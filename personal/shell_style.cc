@@ -8,7 +8,13 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/ui_features.h"
+#include "content/public/browser/favicon_status.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/web_contents.h"
+#include "personal/identity.h"
 #include "personal/workspace.h"
+#include "ui/base/models/image_model.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/views/view.h"
 
@@ -29,9 +35,19 @@ int ShellOverlayCenterX(const gfx::Rect& window, int sidebar, int overlay_width)
   return std::clamp(center, window.x() + inset, window.right() - inset);
 }
 
+ui::ImageModel CommittedSiteIcon(content::WebContents* contents) {
+  auto* entry = contents->GetController().GetLastCommittedEntry();
+  if (!entry || entry->GetVirtualURL() != contents->GetVisibleURL() ||
+      !entry->GetFavicon().valid || entry->GetFavicon().image.IsEmpty()) {
+    return {};
+  }
+  return ui::ImageModel::FromImage(entry->GetFavicon().image);
+}
+
 bool UseShell(BrowserWindowInterface* browser) {
   return browser && browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
          browser->GetProfile()->IsRegularProfile() &&
+         !SpaceIdentity::IsStandalone(browser) &&
          !features::IsWebUIToolbarEnabled();
 }
 void SetShellCollapsed(views::View* browser_view, bool collapsed) {
@@ -66,16 +82,15 @@ ShellPalette Palette(BrowserWindowInterface* browser, bool dark) {
                                0xfffcf9ef, 0xffe7dcc1};
   if (dark) {
     return theme == "lavender"
-               ? ShellPalette{0xff25233b, 0xfff5f2ff, 0xffcec8f2,
-                              0xff49416a, 0xff353054}
+               ? ShellPalette{0xff25233b, 0xfff5f2ff, 0xffcec8f2, 0xff49416a,
+                              0xff353054}
                : ShellPalette{0xff142f2b, 0xffeefff9, 0xffbce5d8,
-                              0xff28574b, 0xff1c4239};
+                              0xff28574b, 0xff1c4239, 0xff9adbdc};
   }
-  return theme == "lavender"
-             ? ShellPalette{0xffe6e3ff, 0xff261e51, 0xff564d80,
-                            0xfffdfcff, 0xffd5cff9}
-             : ShellPalette{0xffcdf3e3, 0xff103e35, 0xff376355,
-                            0xfff8fffc, 0xffb9e6d3};
+  return theme == "lavender" ? ShellPalette{0xffe6e3ff, 0xff261e51, 0xff564d80,
+                                            0xfffdfcff, 0xffd5cff9}
+                             : ShellPalette{0xffdcf0e8, 0xff123931, 0xff3c6056,
+                                            0xfffbfffd, 0xffc4e3d8, 0xff206578};
 }
 
 ShellToolbarLayout::ShellToolbarLayout(views::View* browser_view,

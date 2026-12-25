@@ -45,21 +45,40 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
 @interface PersonalLinkTitlebarView : NSView
 @property(nonatomic, copy) NSString* spaceName;
 @property(nonatomic, strong) NSImage* icon;
-@property(nonatomic, copy) NSString* host;
+@property(nonatomic, strong) NSButton* addressButton;
+@property(nonatomic) base::RepeatingClosure editCallback;
 @property(nonatomic) CGFloat actionWidth;
 @property(nonatomic, strong) NSColor* leadingColor;
 @property(nonatomic, strong) NSColor* trailingColor;
 @property(nonatomic, strong) NSColor* inkColor;
+- (void)editAddress:(id)sender;
 @end
 
 @implementation PersonalLinkTitlebarView
 @synthesize spaceName = _spaceName;
 @synthesize icon = _icon;
-@synthesize host = _host;
+@synthesize addressButton = _addressButton;
+@synthesize editCallback = _editCallback;
 @synthesize actionWidth = _actionWidth;
 @synthesize leadingColor = _leadingColor;
 @synthesize trailingColor = _trailingColor;
 @synthesize inkColor = _inkColor;
+
+- (NSDictionary*)chipText {
+  NSMutableParagraphStyle* chipStyle = [[NSMutableParagraphStyle alloc] init];
+  chipStyle.lineBreakMode = NSLineBreakByTruncatingTail;
+  return @{
+    NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold],
+    NSForegroundColorAttributeName : self.inkColor,
+    NSParagraphStyleAttributeName : chipStyle
+  };
+}
+
+- (NSRect)chipFrame {
+  const CGFloat width =
+      MIN(170, [self.spaceName sizeWithAttributes:[self chipText]].width + 44);
+  return NSMakeRect(80, NSMidY(self.bounds) - 12, width, 24);
+}
 
 - (void)drawRect:(NSRect)dirtyRect {
   NSRect bounds = self.bounds;
@@ -68,16 +87,8 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
                                     endingColor:self.trailingColor];
   [gradient drawInRect:bounds angle:0];
 
-  NSMutableParagraphStyle* chipStyle = [[NSMutableParagraphStyle alloc] init];
-  chipStyle.lineBreakMode = NSLineBreakByTruncatingTail;
-  NSDictionary* chipText = @{
-    NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold],
-    NSForegroundColorAttributeName : self.inkColor,
-    NSParagraphStyleAttributeName : chipStyle
-  };
-  CGFloat chipWidth =
-      MIN(170, [self.spaceName sizeWithAttributes:chipText].width + 44);
-  NSRect chip = NSMakeRect(80, (NSHeight(bounds) - 24) / 2, chipWidth, 24);
+  NSDictionary* chipText = [self chipText];
+  NSRect chip = [self chipFrame];
   [[[NSColor whiteColor] colorWithAlphaComponent:0.45] setFill];
   [[NSBezierPath bezierPathWithRoundedRect:chip xRadius:12 yRadius:12] fill];
   [self.icon drawInRect:NSMakeRect(NSMinX(chip) + 9, NSMidY(chip) - 8, 16, 16)];
@@ -86,25 +97,25 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
                                         NSMidY(chip) - chipHeight / 2,
                                         NSWidth(chip) - 40, chipHeight)
                withAttributes:chipText];
+}
 
-  // Preserve the window center while keeping long names out of the host.
-  const CGFloat inset = MAX(NSMaxX(chip), self.actionWidth) + 12;
-  const CGFloat hostWidth = MIN(270, NSWidth(bounds) - 2 * inset);
-  if (hostWidth >= 100) {
-    NSMutableParagraphStyle* centered = [[NSMutableParagraphStyle alloc] init];
-    centered.alignment = NSTextAlignmentCenter;
-    centered.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    NSDictionary* hostText = @{
-      NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
-      NSForegroundColorAttributeName : self.inkColor,
-      NSParagraphStyleAttributeName : centered
-    };
-    const CGFloat hostHeight = [self.host sizeWithAttributes:hostText].height;
-    [self.host drawInRect:NSMakeRect(NSMidX(bounds) - hostWidth / 2,
-                                     NSMidY(bounds) - hostHeight / 2,
-                                     hostWidth, hostHeight)
-          withAttributes:hostText];
-  }
+- (void)editAddress:(id)sender {
+  if (!_editCallback.is_null())
+    _editCallback.Run();
+}
+
+- (void)layout {
+  [super layout];
+  // The gradient sits behind the native title bar. Keep only the address
+  // button above it, leaving the rest draggable and the window controls live.
+  const CGFloat left = NSMaxX([self chipFrame]) + 12;
+  const CGFloat right = NSWidth(self.bounds) - self.actionWidth - 12;
+  const CGFloat width = MAX(0, MIN(270, right - left));
+  const CGFloat x = MAX(left, MIN(NSMidX(self.bounds) - width / 2, right - width));
+  self.addressButton.hidden = width < 44;
+  self.addressButton.frame = [self convertRect:NSMakeRect(
+      x, NSMidY(self.bounds) - kActionHeight / 2, width, kActionHeight)
+                                        toView:self.superview];
 }
 @end
 
@@ -131,12 +142,15 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
                    backgroundColor:(NSColor*)backgroundColor
                       openCallback:(base::RepeatingClosure)openCallback
                       menuCallback:(base::RepeatingClosure)menuCallback;
+@property(nonatomic, weak) NSWindow* addressEditor;
 - (void)setActionEnabled:(BOOL)enabled;
 - (void)setMenuExpanded:(BOOL)expanded;
-- (void)installShortcutForWindow:(NSWindow*)window;
+- (void)installShortcutsForWindow:(NSWindow*)window
+                        titlebar:(PersonalLinkTitlebarView*)titlebar;
 @end
 
 @implementation PersonalLinkActionView
+@synthesize addressEditor = _addressEditor;
 - (instancetype)initWithSpaceName:(NSString*)spaceName
                           inkColor:(NSColor*)inkColor
                         mutedColor:(NSColor*)mutedColor
@@ -293,29 +307,39 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
   [self setNeedsDisplay:YES];
 }
 
-- (void)installShortcutForWindow:(NSWindow*)window {
+- (void)installShortcutsForWindow:(NSWindow*)window
+                        titlebar:(PersonalLinkTitlebarView*)titlebar {
   NSInteger windowNumber = window.windowNumber;
   __weak PersonalLinkActionView* weakAction = self;
-  _shortcutMonitor = [NSEvent
-      addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
-                                  handler:^NSEvent*(NSEvent* event) {
-                                    if (event.windowNumber != windowNumber)
-                                      return event;
-                                    NSUInteger modifiers = event.modifierFlags &
-                                        (NSEventModifierFlagCommand |
-                                         NSEventModifierFlagControl |
-                                         NSEventModifierFlagOption |
-                                         NSEventModifierFlagShift);
-                                    if (modifiers != NSEventModifierFlagCommand ||
-                                        ![[event.charactersIgnoringModifiers
-                                            lowercaseString] isEqualToString:@"o"])
-                                      return event;
-                                    PersonalLinkActionView* action = weakAction;
-                                    if (!action || !action->_openButton.enabled)
-                                      return event;
-                                    [action openLink:nil];
-                                    return nil;
-                                  }];
+  __weak PersonalLinkTitlebarView* weakTitlebar = titlebar;
+  NSEvent* (^handleKey)(NSEvent*) = ^NSEvent*(NSEvent* event) {
+    PersonalLinkActionView* action = weakAction;
+    NSWindow* editor = action.addressEditor;
+    const bool editing = editor && event.windowNumber == editor.windowNumber;
+    if (!action || (!editing && event.windowNumber != windowNumber))
+      return event;
+    NSUInteger modifiers = event.modifierFlags &
+        (NSEventModifierFlagCommand | NSEventModifierFlagControl |
+         NSEventModifierFlagOption | NSEventModifierFlagShift);
+    NSString* key = event.charactersIgnoringModifiers.lowercaseString;
+    if ([key isEqualToString:@"l"] &&
+        (modifiers == NSEventModifierFlagCommand ||
+         modifiers == NSEventModifierFlagControl)) {
+      [weakTitlebar editAddress:nil];
+      return nil;
+    }
+    if ([key isEqualToString:@"o"] && modifiers == NSEventModifierFlagCommand) {
+      // A blank lookup has no destination. Keep the shortcut from falling
+      // through to Chromium's Open File command while the button is disabled.
+      if (!editing && action->_openButton.enabled)
+        [action openLink:nil];
+      return nil;
+    }
+    return event;
+  };
+  _shortcutMonitor =
+      [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                           handler:handleKey];
 }
 
 - (void)dealloc {
@@ -338,10 +362,22 @@ PersonalLinkActionView* ActionView(NSWindow* window) {
 }
 
 namespace personal {
+bool IsQuickLookupDeadKey(BrowserWindowInterface* source) {
+  NSEvent* event = NSApp.currentEvent;
+  if (event.type != NSEventTypeKeyDown ||
+      event.window !=
+          source->GetWindow()->GetNativeWindow().GetNativeNSWindow()) {
+    return false;
+  }
+  return
+      [event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"n"];
+}
+
 void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
                                     const Space& space,
                                     const ShellPalette& palette,
                                     std::string_view host,
+                                    base::RepeatingClosure edit_callback,
                                     base::RepeatingClosure open_callback,
                                     base::RepeatingClosure menu_callback) {
   NSWindow* window =
@@ -362,10 +398,22 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
       initWithFrame:NSMakeRect(0, NSMaxY(frame.bounds) - height,
                                NSWidth(frame.bounds), height)];
   titlebar.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-  titlebar.spaceName = String(space.name);
-  titlebar.icon = gfx::NSImageFromImageSkia(
-      gfx::CreateVectorIcon(SpaceVectorIcon(space), 16, palette.ink));
-  titlebar.host = String(host);
+  titlebar.spaceName = String(space.DisplayName());
+  titlebar.icon = gfx::NSImageFromImageSkia(gfx::CreateVectorIcon(
+      SpaceVectorIcon(space), 16, SpaceInk(space, palette.surface)));
+  titlebar.editCallback = std::move(edit_callback);
+  auto* address = [NSButton buttonWithTitle:String(host)
+                                    target:titlebar
+                                    action:@selector(editAddress:)];
+  address.autoresizingMask = NSViewMinYMargin;
+  address.bordered = NO;
+  address.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+  address.lineBreakMode = NSLineBreakByTruncatingMiddle;
+  address.contentTintColor = Color(palette.ink);
+  address.toolTip = @"Edit or copy address (⌘L)";
+  address.accessibilityLabel = @"Edit address";
+  address.accessibilityValue = String(host);
+  titlebar.addressButton = address;
   titlebar.leadingColor = Color(palette.surface);
   titlebar.trailingColor = Color(palette.selected);
   titlebar.inkColor = Color(palette.ink);
@@ -373,12 +421,12 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
   window.titleVisibility = NSWindowTitleHidden;
   auto* accessory = [[NSTitlebarAccessoryViewController alloc] init];
   auto* action = [[PersonalLinkActionView alloc]
-      initWithSpaceName:String(space.name)
-              inkColor:Color(palette.ink)
-            mutedColor:Color(palette.muted)
-       backgroundColor:Color(palette.selected)
-          openCallback:std::move(open_callback)
-          menuCallback:std::move(menu_callback)];
+      initWithSpaceName:String(space.DisplayName())
+               inkColor:Color(palette.ink)
+             mutedColor:Color(palette.muted)
+        backgroundColor:Color(palette.selected)
+           openCallback:std::move(open_callback)
+           menuCallback:std::move(menu_callback)];
   // Match the unified toolbar's full height so the action's center agrees
   // with the traffic lights, space badge and hostname.
   auto* wrapper = [[NSView alloc]
@@ -389,7 +437,10 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
   accessory.view = wrapper;
   accessory.layoutAttribute = NSLayoutAttributeRight;
   [window addTitlebarAccessoryViewController:accessory];
-  [action installShortcutForWindow:window];
+  [frame addSubview:address positioned:NSWindowAbove relativeTo:nil];
+  titlebar.needsLayout = YES;
+  [titlebar layoutSubtreeIfNeeded];
+  [action installShortcutsForWindow:window titlebar:titlebar];
 }
 
 void UpdateExternalLinkPreviewHost(BrowserWindowInterface* preview,
@@ -400,10 +451,17 @@ void UpdateExternalLinkPreviewHost(BrowserWindowInterface* preview,
     if (![view isKindOfClass:[PersonalLinkTitlebarView class]])
       continue;
     auto* titlebar = static_cast<PersonalLinkTitlebarView*>(view);
-    titlebar.host = String(host);
-    titlebar.needsDisplay = YES;
+    titlebar.addressButton.title = String(host);
+    titlebar.addressButton.accessibilityValue = String(host);
     return;
   }
+}
+
+void SetExternalLinkPreviewEditor(BrowserWindowInterface* preview,
+                                  views::Widget* editor) {
+  NSWindow* window =
+      preview->GetWindow()->GetNativeWindow().GetNativeNSWindow();
+  ActionView(window).addressEditor = editor->GetNativeWindow().GetNativeNSWindow();
 }
 
 void SetExternalLinkPreviewActionEnabled(BrowserWindowInterface* preview,

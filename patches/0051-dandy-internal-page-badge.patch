@@ -1,0 +1,86 @@
+--- a/chrome/browser/ui/views/location_bar/BUILD.gn
++++ b/chrome/browser/ui/views/location_bar/BUILD.gn
+@@ -106,6 +106,7 @@
+ 
+     deps += [
+       "//chrome/app:generated_resources",
++      "//chrome/app/theme:theme_resources",
+       "//chrome/app/vector_icons",
+       "//chrome/browser:primitives",
+       "//chrome/browser/actor/ui",
+--- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
++++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
+@@ -97,6 +97,7 @@
+ #include "chrome/browser/web_applications/link_capturing_features.h"
+ #include "chrome/common/chrome_features.h"
+ #include "chrome/grit/generated_resources.h"
++#include "chrome/grit/theme_resources.h"
+ #include "components/commerce/core/commerce_feature_list.h"
+ #include "components/content_settings/core/browser/host_content_settings_map.h"
+ #include "components/contextual_search/input_state_model.h"
+@@ -2591,16 +2592,25 @@
+     return GetOmniboxController()->edit_model()->GetAddContextIcon(dip_size);
+   }
+ 
+-  return omnibox_view_
+-             ? omnibox_view_->GetIcon(
+-                   dip_size, location_icon_view_->GetForegroundColor(),
+-                   View::GetColorProvider()->GetColor(kColorOmniboxResultsIcon),
+-                   View::GetColorProvider()->GetColor(
+-                       kColorOmniboxResultsStarterPackIcon),
+-                   View::GetColorProvider()->GetColor(
+-                       kColorOmniboxAnswerIconGM3Foreground),
+-                   std::move(on_icon_fetched), dark_mode)
+-             : ui::ImageModel();
++  if (!omnibox_view_) {
++    return {};
++  }
++  auto icon = omnibox_view_->GetIcon(
++      dip_size, location_icon_view_->GetForegroundColor(),
++      View::GetColorProvider()->GetColor(kColorOmniboxResultsIcon),
++      View::GetColorProvider()->GetColor(kColorOmniboxResultsStarterPackIcon),
++      View::GetColorProvider()->GetColor(kColorOmniboxAnswerIconGM3Foreground),
++      std::move(on_icon_fetched), dark_mode);
++  // Let Chromium select the indicator first. Only substitute its product
++  // glyph, preserving security, extension, search and website identities.
++  if (icon.IsVectorIcon()) {
++    const auto* glyph = icon.GetVectorIcon().vector_icon();
++    if (glyph == &omnibox::kChromeProductIcon ||
++        glyph == &omnibox::kProductChromeRefreshOldIcon) {
++      return ui::ImageModel::FromResourceId(IDR_PRODUCT_LOGO_16);
++    }
++  }
++  return icon;
+ }
+ 
+ OmniboxPopupUI* LocationBarView::GetOmniboxPopupUI() {
+--- a/chrome/browser/ui/toolbar/app_menu_model.cc
++++ b/chrome/browser/ui/toolbar/app_menu_model.cc
+@@ -2619,11 +2619,7 @@
+     AddItemWithIcon(
+         IDC_SET_BROWSER_AS_DEFAULT,
+         l10n_util::GetStringUTF16(IDS_SET_BROWSER_AS_DEFAULT_MENU_ITEM),
+-        ui::ImageModel::FromVectorIcon(
+-            features::IsRoundedIconsEnabled()
+-                ? omnibox::kChromeProductIcon
+-                : omnibox::kProductChromeRefreshOldIcon,
+-            ui::kColorMenuIcon, kDefaultIconSize));
++        ui::ImageModel::FromResourceId(IDR_PRODUCT_LOGO_16));
+     SetElementIdentifierAt(GetItemCount() - 1,
+                            AppMenuModel::kSetBrowserAsDefaultMenuItem);
+     return true;
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -4396,11 +4396,7 @@
+           .SetActionId(kActionSetBrowserAsDefault)
+           .SetText(
+               l10n_util::GetStringUTF16(IDS_SET_BROWSER_AS_DEFAULT_MENU_ITEM))
+-          .SetImage(ui::ImageModel::FromVectorIcon(
+-              features::IsRoundedIconsEnabled()
+-                  ? omnibox::kChromeProductIcon
+-                  : omnibox::kProductChromeRefreshOldIcon,
+-              ui::kColorMenuIconOnEmphasizedBackground))
++          .SetImage(ui::ImageModel::FromResourceId(IDR_PRODUCT_LOGO_16))
+           .SetProperty(views::kElementIdentifierKey,
+                        AppMenuModel::kSetBrowserAsDefaultMenuItem)
+           .SetVisible(

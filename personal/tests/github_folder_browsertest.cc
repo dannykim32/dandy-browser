@@ -1,12 +1,17 @@
 // Copyright 2026 Personal Chromium Authors.
 // SPDX-License-Identifier: MPL-2.0
+#include "personal/github_folder.h"
+
 #include <atomic>
+
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
+#include "base/test/test_future.h"
 #include "base/values.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_commands.h"
@@ -19,9 +24,10 @@
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/url_loader_interceptor.h"
-#include "personal/github_folder.h"
+#include "personal/browser_import.h"
 #include "personal/identity.h"
 #include "personal/organization_prefs.h"
+#include "personal/workspace.h"
 #include "ui/accessibility/ax_node_data.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/events/event_constants.h"
@@ -29,9 +35,12 @@
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/label_button.h"
+#include "ui/views/controls/combobox/combobox.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/test/button_test_api.h"
+#include "ui/views/test/combobox_test_api.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/widget/widget.h"
 namespace personal {
 namespace {
 std::string Search(
@@ -110,6 +119,502 @@ class GitHubFolderBrowserTest : public InProcessBrowserTest {
  public:
   GitHubFolderBrowserTest() { UseSoftwareCompositing(); }
 };
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       LiveImportRequiresReviewAndSourceMarker) {
+  std::atomic<int> requests{0};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        if (params->url_request.url.host() != "github.com") {
+          return false;
+        }
+        ++requests;
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\n\n", Page(),
+            params->client.get());
+        return true;
+      }));
+  auto& controller = WorkspaceController::Get();
+  for (bool opt_in : {false, true}) {
+    migration::Plan plan;
+    plan.name = opt_in ? "Connected" : "Offline";
+    plan.spaces.push_back({"Engineering", "", OrganizationModel(), true});
+    plan.spaces.push_back({"Other", "", OrganizationModel(), false});
+    plan.enable_live_github = opt_in;
+    base::test::TestFuture<std::string> result;
+    migration::Commit(std::move(plan), result.GetCallback());
+    ASSERT_FALSE(result.Get().empty());
+    const auto other = controller.Spaces().back().id;
+    controller.Select(result.Get());
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      auto* active = controller.presented_browser();
+      return active && SpaceIdentity::GetId(active) == result.Get();
+    }));
+    auto* profile = controller.presented_browser()->GetProfile();
+    ASSERT_NE(profile, browser()->GetProfile());
+    auto* folder = GitHubFolder::ForProfile(profile);
+    ASSERT_TRUE(folder);
+    EXPECT_EQ(opt_in, folder->Enabled(result.Get()));
+    EXPECT_FALSE(folder->Enabled(other));
+    ASSERT_TRUE(base::test::RunUntil([&] { return !folder->loading(); }));
+    EXPECT_EQ(opt_in ? 1u : 0u, folder->items().size());
+    EXPECT_EQ(opt_in, requests.load() > 0);
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, AssignedOnlyRowsAreOptional) {
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        const bool assigned =
+            url.query().find("assignee%3A") != std::string::npos;
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\n\n",
+            PagedPage(assigned ? 8 : 7, false), params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  ASSERT_TRUE(folder);
+  const auto id = SpaceIdentity::GetId(browser());
+  folder->SetEnabled(id, true);
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return FindNamed(root, u"Your PRs (1)") != nullptr; }));
+  EXPECT_FALSE(FindNamed(root, u"Signed in as @fixture-user"));
+  EXPECT_FALSE(FindNamed(root, u"Open GitHub"));
+  auto* header = FindNamed(root, u"Pull Requests");
+  ASSERT_TRUE(header);
+  EXPECT_TRUE(header->GetViewAccessibility().GetCachedDescription().contains(
+      u"@fixture-user"));
+  EXPECT_TRUE(FindNamed(root, u"Your PRs (1)"));
+  EXPECT_FALSE(FindNamedPrefix(root, u"Review requested ("));
+  EXPECT_FALSE(FindNamedPrefix(root, u"Assigned to you ("));
+  EXPECT_TRUE(FindNamedPrefix(root, u"PR 7,"));
+  EXPECT_FALSE(FindNamedPrefix(root, u"PR 8,"));
+  auto* settings = FindNamed(root, u"Pull request settings");
+  ASSERT_TRUE(settings);
+  views::test::ButtonTestApi(views::Button::AsButton(settings))
+      .NotifyDefaultMouseClick();
+  auto* option = FindNamed(root, u"Include assigned PRs (1)");
+  ASSERT_TRUE(option);
+  views::test::ButtonTestApi(views::Button::AsButton(option))
+      .NotifyDefaultMouseClick();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return FindNamedPrefix(root, u"PR 8,") != nullptr; }));
+  EXPECT_TRUE(FindNamed(root, u"Assigned to you (1)"));
+  EXPECT_TRUE(folder->IncludeAssignments(id));
+  EXPECT_FALSE(folder->IncludeAssignments("other"));
+  EXPECT_EQ(2u, folder->items().size());
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, PRE_SectionChoicesPersist) {
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  folder->ToggleSection("engineering", GitHubFilter::kAuthored);
+  folder->ToggleSection("engineering", GitHubFilter::kReview);
+  folder->SetSort("engineering", GitHubSort::kNewest);
+  folder->ToggleGrouping("engineering");
+  folder->ToggleAssignments("engineering");
+  folder->ToggleSection("engineering", GitHubFilter::kAssigned);
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, SectionChoicesPersist) {
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  EXPECT_TRUE(folder->SectionCollapsed("engineering", GitHubFilter::kAuthored));
+  EXPECT_FALSE(folder->SectionCollapsed("engineering", GitHubFilter::kReview));
+  EXPECT_EQ(folder->SortFor("engineering"), GitHubSort::kNewest);
+  EXPECT_EQ(folder->SortFor("other"), GitHubSort::kUpdated);
+  EXPECT_TRUE(folder->GroupByRepository("engineering"));
+  EXPECT_FALSE(folder->GroupByRepository("other"));
+  EXPECT_TRUE(folder->IncludeAssignments("engineering"));
+  EXPECT_TRUE(folder->SectionCollapsed("engineering", GitHubFilter::kAssigned));
+  EXPECT_FALSE(folder->SectionCollapsed("other", GitHubFilter::kAuthored));
+  EXPECT_TRUE(folder->SectionCollapsed("other", GitHubFilter::kReview));
+  EXPECT_FALSE(folder->IncludeAssignments("other"));
+  EXPECT_FALSE(folder->SectionCollapsed("other", GitHubFilter::kAssigned));
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, SectionsKeepOpenTabsReachable) {
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        std::string body = "<title>Review fixture</title>";
+        if (url.path() == "/search") {
+          if (url.query().find("review-requested") != std::string::npos) {
+            body = "<meta name='user-login' content='fixture-user'><main>";
+            for (int i = 1; i <= 25; ++i) {
+              const auto number = base::NumberToString(i);
+              const std::string repo =
+                  i <= 20 ? "fixture/browser" : "other/browser";
+              body += "<a href='/" + repo + "/pull/" + number + "'>Review " +
+                      number + "</a>";
+            }
+            body += "</main>";
+          } else {
+            // One review is also assigned. It should appear only once.
+            body = PagedPage(url.query().find("author%3A") != std::string::npos
+                                 ? 50
+                                 : 1,
+                             false);
+          }
+        }
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\n\n", body,
+            params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  const auto space = SpaceIdentity::GetId(browser());
+  folder->SetEnabled(space, true);
+  constexpr char16_t kReviews[] = u"Review requested (25)";
+  constexpr char16_t kYours[] = u"Your PRs (1)";
+  constexpr char16_t kRow[] = u"Review 1, fixture/browser #1";
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return FindNamed(view, kReviews) && FindNamed(view, kYours);
+  }));
+  EXPECT_EQ(26u, folder->items().size());
+  EXPECT_TRUE(FindNamedPrefix(view, u"PR 50,"));
+  EXPECT_FALSE(FindNamed(view, kRow));
+  EXPECT_FALSE(FindNamed(view, u"Group by repository"));
+  auto click = [&](std::u16string_view name) {
+    auto* target = FindNamed(view, name);
+    ASSERT_TRUE(target);
+    auto* button = views::Button::AsButton(target);
+    ASSERT_TRUE(button);
+    views::test::ButtonTestApi(button).NotifyDefaultMouseClick();
+  };
+  click(kReviews);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return FindNamed(view, kRow) && FindNamedPrefix(view, u"Review 25,");
+  }));
+  EXPECT_FALSE(folder->SectionCollapsed(space, GitHubFilter::kReview));
+  EXPECT_TRUE(folder->SectionCollapsed("other", GitHubFilter::kReview));
+  click(kRow);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return IsSelected(FindNamed(view, kRow)); }));
+  const int tabs = browser()->GetTabStripModel()->count();
+  click(u"Pull request settings");
+  click(u"Group by repository");
+  constexpr char16_t kRepo[] = u"fixture/browser (20)";
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return FindNamed(view, kRepo) && FindNamed(view, u"other/browser (5)") &&
+           FindNamed(view, u"fixture/browser (1)") && !FindNamed(view, kRow) &&
+           IsSelected(FindNamedPrefix(view, u"Review fixture"));
+  }));
+  click(kRepo);
+  ASSERT_TRUE(
+      base::test::RunUntil([&] { return IsSelected(FindNamed(view, kRow)); }));
+  EXPECT_FALSE(FindNamedPrefix(view, u"PR 50,"));
+  EXPECT_FALSE(FindNamedPrefix(view, u"Review 25,"));
+  click(u"Group by repository");
+  click(u"Pull request settings");
+  ASSERT_TRUE(base::test::RunUntil([&] { return !FindNamed(view, kRepo); }));
+  click(kReviews);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !FindNamed(view, kRow) &&
+           IsSelected(FindNamedPrefix(view, u"Review fixture"));
+  }));
+  click(kYours);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return !FindNamedPrefix(view, u"PR 50,"); }));
+  EXPECT_FALSE(FindNamed(view, u"No open PRs here"));
+  click(kReviews);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return IsSelected(FindNamed(view, kRow)) &&
+           !FindNamedPrefix(view, u"Review fixture");
+  }));
+  EXPECT_FALSE(FindNamedPrefix(view, u"PR 50,"));
+  EXPECT_EQ(tabs, browser()->GetTabStripModel()->count());
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, CachedRowsStayCompactOnError) {
+  std::atomic<bool> offline{false};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        if (params->url_request.url.host() != "github.com")
+          return false;
+        const bool fail = offline.load();
+        content::URLLoaderInterceptor::WriteResponse(
+            fail ? "HTTP/1.1 503 Unavailable\nContent-Type: text/html\n\n"
+                 : "HTTP/1.1 200 OK\nContent-Type: text/html\nCache-Control: "
+                   "no-store\n\n",
+            fail ? "Unavailable" : Page(), params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  folder->SetEnabled(SpaceIdentity::GetId(browser()), true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !folder->loading() && FindNamedPrefix(root, u"Make tabs easier");
+  }));
+  offline = true;
+  folder->AllowRefreshForTesting();
+  folder->Refresh();
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* header = FindNamed(root, u"Pull Requests");
+    return folder->error() && header &&
+           header->GetViewAccessibility().GetCachedDescription().starts_with(
+               u"Cached for @");
+  }));
+  EXPECT_TRUE(FindNamedPrefix(root, u"Make tabs easier"));
+  EXPECT_TRUE(FindNamed(root, u"Refresh pull requests"));
+  EXPECT_FALSE(FindNamedPrefix(root, u"Cached for @"));
+  EXPECT_FALSE(FindNamed(root, base::UTF8ToUTF16(folder->message())));
+  EXPECT_FALSE(FindNamed(root, u"Couldn’t refresh"));
+  EXPECT_FALSE(FindNamed(root, u"Open GitHub"));
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       ActivityRankUsesWinningSection) {
+  std::vector<GitHubPullRequest> rows;
+  auto add = [&](int number, GitHubFilter role) {
+    GitHubPullRequest item;
+    item.url = "https://github.com/fixture/browser/pull/" +
+               base::NumberToString(number);
+    item.number = number;
+    item.review = role == GitHubFilter::kReview;
+    item.assigned = role == GitHubFilter::kAssigned;
+    item.authored = role == GitHubFilter::kAuthored;
+    rows.push_back(item);
+  };
+  add(1, GitHubFilter::kReview);
+  add(2, GitHubFilter::kReview);
+  add(3, GitHubFilter::kAssigned);
+  add(2, GitHubFilter::kAssigned);
+  add(4, GitHubFilter::kAuthored);
+  add(3, GitHubFilter::kAuthored);
+  add(1, GitHubFilter::kAuthored);
+  MergeGitHubPullRequests(&rows);
+  ASSERT_EQ(4u, rows.size());
+  EXPECT_EQ(2, rows[0].number);
+  EXPECT_TRUE(rows[0].assigned && rows[0].review);
+  EXPECT_EQ(4, rows[1].number);
+  EXPECT_EQ(3, rows[2].number);
+  EXPECT_EQ(1, rows[3].number);
+  EXPECT_TRUE(rows[3].review && rows[3].authored);
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       ActivityWindowAndOrganizationSignIn) {
+  std::atomic<int> bounded{0};
+  std::atomic<bool> fail{false};
+  std::atomic<bool> partial{true};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        const bool recent = url.query().contains("updated%3A%3E%3D");
+        if (recent) {
+          ++bounded;
+          EXPECT_TRUE(url.query().contains("Z+sort%3Aupdated-desc"));
+        }
+        std::string page = PagedPage(7, false);
+        if (!recent)
+          page.insert(page.find("</main>"),
+                      "<a href='/fixture/browser/pull/8'>PR 8</a>");
+        if (partial)
+          page +=
+              "<a href='/orgs/fixture/sso'>Single sign-on to see results in "
+              "the fixture organization</a>";
+        content::URLLoaderInterceptor::WriteResponse(
+            fail ? "HTTP/1.1 503 Unavailable\nContent-Type: text/html\n\n"
+                 : "HTTP/1.1 200 OK\nContent-Type: text/html\n\n",
+            page, params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  folder->SetEnabled(SpaceIdentity::GetId(browser()), true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !folder->loading() && FindNamed(root, u"Sign in for work PRs") &&
+           FindNamed(root, u"Your PRs (2)");
+  }));
+  EXPECT_EQ(0, folder->ActivityWeeks());
+  EXPECT_EQ(0, bounded.load());
+  auto* settings = FindNamed(root, u"Pull request settings");
+  ASSERT_TRUE(settings);
+  views::test::ButtonTestApi(views::Button::AsButton(settings))
+      .NotifyDefaultMouseClick();
+  auto* range = views::AsViewClass<views::Combobox>(
+      FindNamed(root, u"Filter by last update"));
+  ASSERT_TRUE(range);
+  partial = false;
+  views::test::ComboboxTestApi(range).PerformActionAt(3);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !folder->loading() && !FindNamed(root, u"Sign in for work PRs") &&
+           FindNamed(root, u"Your PRs (1)");
+  }));
+  EXPECT_EQ(4, folder->ActivityWeeks());
+  EXPECT_EQ(3, bounded.load());
+  {
+    GitHubFolder restored(browser()->GetProfile());
+    EXPECT_EQ(4, restored.ActivityWeeks());
+    EXPECT_EQ(1u, restored.items().size());
+  }
+  EXPECT_EQ(4, browser()
+                   ->GetProfile()
+                   ->GetPrefs()
+                   ->GetDict(kGitHubPref)
+                   .FindInt("activity_weeks")
+                   .value_or(-1));
+  folder->SetActivityWeeks(999);
+  EXPECT_EQ(4, folder->ActivityWeeks());
+  fail = true;
+  folder->SetActivityWeeks(2);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !folder->loading(); }));
+  EXPECT_TRUE(folder->error());
+  EXPECT_EQ(4, folder->ActivityWeeks());
+  EXPECT_EQ(1u, folder->items().size());
+  fail = false;
+  folder->SetActivityWeeks(0);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return !folder->loading() && FindNamed(root, u"Your PRs (2)"); }));
+  EXPECT_EQ(0, folder->ActivityWeeks());
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, SortAndApprovalMetadata) {
+  std::atomic<bool> fail_approval{false};
+  std::atomic<int> checks{0};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        const bool approval = url.query().contains("review%3Aapproved");
+        if (approval)
+          ++checks;
+        const bool fail = approval && fail_approval;
+        std::string body = Page("fixture-user", true);
+        if (url.query().contains("author%3A")) {
+          body = R"HTML(<meta name=user-login content=fixture-user>
+            <script type="application/json" data-target="react-app.embeddedData">
+            {"payload":{"blackbirdSearchRoute":{"type":"pullrequests","results":[
+              {"number":1,"repo":{"repository":{"owner_login":"f","name":"project"}},"created":"2025-01-01T09:00:00-07:00","reviewable_state":"ready"},
+              {"number":2,"repo":{"repository":{"owner_login":"f","name":"project"}},"created":"2025-01-01T16:01:00Z","reviewable_state":"draft"},
+              {"number":3,"repo":{"repository":{"owner_login":"f","name":"project"}},"created":"invalid","reviewable_state":"ready"}
+            ]}}}</script><main><a href="/f/project/pull/1">First</a>)HTML";
+          body += approval ? "<a href='/f/other/pull/3'>Other</a>"
+                           : "<a href='/f/project/pull/3'>Third</a><a "
+                             "href='/f/project/pull/2'>Second</a>";
+          body += "</main>";
+        }
+        content::URLLoaderInterceptor::WriteResponse(
+            fail ? "HTTP/1.1 503 Unavailable\nContent-Type: text/html\n\n"
+                 : "HTTP/1.1 200 OK\nContent-Type: text/html\n\n",
+            body, params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  const auto space = SpaceIdentity::GetId(browser());
+  folder->SetEnabled(space, true);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !folder->loading(); }));
+  EXPECT_EQ(1, checks.load());
+  ASSERT_EQ(folder->items().size(), 3u);
+  EXPECT_EQ(folder->items()[0].status, GitHubStatus::kApproved);
+  EXPECT_EQ(folder->items()[1].status, GitHubStatus::kReady);
+  EXPECT_TRUE(folder->items()[1].created.is_null());
+  EXPECT_EQ(folder->items()[2].status, GitHubStatus::kDraft);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return FindNamed(root, u"First, f/project #1") != nullptr; }));
+  auto* first = FindNamed(root, u"First, f/project #1");
+  EXPECT_TRUE(first->GetTooltipText().contains(u"Approved · Opened"));
+  ASSERT_TRUE(FindNamed(root, u"Second, f/project #2"));
+  ASSERT_TRUE(FindNamed(root, u"Third, f/project #3"));
+  EXPECT_TRUE(FindNamed(root, u"Second, f/project #2")
+                  ->GetTooltipText()
+                  .contains(u"Draft · Opened"));
+  EXPECT_TRUE(FindNamed(root, u"Third, f/project #3")
+                  ->GetTooltipText()
+                  .contains(u"Ready for review"));
+  auto* settings = FindNamed(root, u"Pull request settings");
+  ASSERT_TRUE(settings);
+  views::test::ButtonTestApi(views::Button::AsButton(settings))
+      .NotifyDefaultMouseClick();
+  auto* sort = views::AsViewClass<views::Combobox>(
+      FindNamed(root, u"Sort pull requests"));
+  ASSERT_TRUE(sort);
+  views::test::ComboboxTestApi(sort).PerformActionAt(1);
+  EXPECT_EQ(folder->SortFor(space), GitHubSort::kNewest);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    auto* a = FindNamed(root, u"First, f/project #1");
+    auto* b = FindNamed(root, u"Second, f/project #2");
+    if (!a || !b)
+      return false;
+    auto* list = a->parent()->parent();
+    return list == b->parent()->parent() &&
+           list->GetIndexOf(b->parent()) == 0 &&
+           list->GetIndexOf(a->parent()) == 1;
+  }));
+  root->GetWidget()->LayoutRootViewIfNecessary();
+  EXPECT_LT(FindNamed(root, u"Second, f/project #2")->GetBoundsInScreen().y(),
+            FindNamed(root, u"First, f/project #1")->GetBoundsInScreen().y());
+  auto sorted =
+      folder->SortedSection(GitHubFilter::kAuthored, folder->SortFor(space));
+  ASSERT_EQ(sorted.size(), 3u);
+  EXPECT_EQ(sorted[0]->number, 2);
+  EXPECT_EQ(sorted[1]->number, 1);
+  EXPECT_EQ(sorted[2]->number, 3);
+  EXPECT_EQ(folder->items()[0].number, 1);
+  EXPECT_EQ(checks.load(), 1);
+  fail_approval = true;
+  folder->AllowRefreshForTesting();
+  folder->Refresh();
+  ASSERT_TRUE(base::test::RunUntil([&] { return !folder->loading(); }));
+  EXPECT_EQ(checks.load(), 2);
+  ASSERT_EQ(folder->items().size(), 3u);
+  EXPECT_EQ(folder->items()[0].status, GitHubStatus::kReady);
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       ReviewWaitTracksContinuousRequests) {
+  std::atomic<int> step{0};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        std::string body = Page("fixture-user", true);
+        if (url.query().contains("review-requested")) {
+          body = "<meta name=user-login content=fixture-user><main>";
+          if (step > 0)
+            body += "<a href='/f/a/pull/2'>New</a>";
+          if (step != 2)
+            body += "<a href='/f/a/pull/1'>Old</a>";
+          body += "</main>";
+        }
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\n\n", body,
+            params->client.get());
+        return true;
+      }));
+  GitHubFolder folder(browser()->GetProfile());
+  folder.SetEnabled("fixture", true);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !folder.loading(); }));
+  ASSERT_EQ(folder.items().size(), 1u);
+  const auto seen = folder.items()[0].review_seen;
+  ASSERT_FALSE(seen.is_null());
+  for (int round = 1; round <= 3; ++round) {
+    step = round;
+    folder.AllowRefreshForTesting();
+    folder.Refresh();
+    ASSERT_TRUE(base::test::RunUntil([&] { return !folder.loading(); }));
+    auto rows =
+        folder.SortedSection(GitHubFilter::kReview, GitHubSort::kLongestReview);
+    ASSERT_EQ(rows.size(), round == 2 ? 1u : 2u);
+    EXPECT_EQ(rows.front()->number, round == 1 ? 1 : 2);
+    EXPECT_EQ(folder.items().front().number, 2);
+    if (round == 1)
+      EXPECT_EQ(rows.front()->review_seen, seen);
+    if (round == 3)
+      EXPECT_GT(rows.back()->review_seen, seen);
+  }
+}
+
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, ParseAndMergeTrustedTargets) {
   std::vector<GitHubPullRequest> results;
   bool limited = false;
@@ -166,6 +671,18 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   EXPECT_TRUE(separate->GetPrefs()->GetDict(kGitHubPref).empty());
   EXPECT_EQ(GitHubFolder::ForProfile(profile->GetPrimaryOTRProfile(true)),
             nullptr);
+  EXPECT_FALSE(folder.IncludeAssignments("fixture"));
+  folder.ToggleAssignments("fixture");
+  EXPECT_TRUE(folder.IncludeAssignments("fixture"));
+  EXPECT_FALSE(folder.IncludeAssignments("other"));
+  GitHubPullRequest item;
+  item.assigned = true;
+  EXPECT_TRUE(item.AssignedOnly());
+  item.authored = true;
+  EXPECT_FALSE(item.AssignedOnly());
+  item.authored = false;
+  item.review = true;
+  EXPECT_FALSE(item.AssignedOnly());
   folder.ToggleCollapsed("fixture");
   EXPECT_TRUE(folder.Collapsed("fixture"));
   EXPECT_FALSE(folder.Collapsed("other"));
@@ -313,6 +830,93 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
   EXPECT_TRUE(
       profile->GetPrefs()->GetDict(kGitHubPref).FindList("cache")->empty());
   EXPECT_FALSE(profile->GetPrefs()->GetDict(kGitHubPref).contains("token"));
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       OnlyConfirmedFinishedBackgroundTabsClose) {
+  std::atomic<bool> missing{false};
+  std::atomic<int> checks{0};
+  std::atomic<int> scenario{0};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        std::string body;
+        if (url.path() == "/search") {
+          body = Page("fixture-user", missing.load());
+        } else if (url.path() == "/favicon.ico") {
+          // The foreground tab can request its icon after the refresh starts.
+          // Only PR navigations are status checks.
+          content::URLLoaderInterceptor::WriteResponse(
+              "HTTP/1.1 204 No Content\n\n", "", params->client.get());
+          return true;
+        } else {
+          EXPECT_EQ(url.path(), "/fixture/browser/pull/7");
+          if (missing)
+            ++checks;
+          body = "<meta name='user-login' content='fixture-user'>"
+                 "<title>PR fixture</title><div data-component='PageHeader.Description'>"
+                 "<span data-component='StateLabel' data-status='";
+          body += scenario == 0 ? "pullOpen" : scenario == 1 ? "pullMerged"
+                                                             : "pullClosed";
+          body += "'></span></div><main>Closed</main>";
+        }
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\nCache-Control: no-store\n\n",
+            body, params->client.get());
+        return true;
+      }));
+  auto* folder = GitHubFolder::ForProfile(browser()->GetProfile());
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* tabs = browser()->GetTabStripModel();
+  const auto space = SpaceIdentity::GetId(browser());
+  constexpr char16_t kRow[] = u"Make tabs easier to find, fixture/browser #7";
+  for (int test = 0; test < 5; ++test) {
+    scenario = test;
+    missing = false;
+    folder->AllowRefreshForTesting();
+    folder->SetEnabled(space, true);
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return !folder->loading() && FindNamed(view, kRow);
+    }));
+    auto* row = views::AsViewClass<views::Button>(FindNamed(view, kRow));
+    ASSERT_TRUE(row);
+    views::test::ButtonTestApi(row).NotifyDefaultMouseClick();
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return tabs->count() == 2 && !tabs->GetActiveWebContents()->IsLoading() &&
+             tabs->GetActiveWebContents()->GetLastCommittedURL() ==
+                 GURL("https://github.com/fixture/browser/pull/7");
+    }));
+    auto* pr = tabs->GetActiveWebContents();
+    if (test != 3)
+      tabs->ActivateTabAt(0);
+    if (test == 4)
+      tabs->SetTabPinned(tabs->GetIndexOfWebContents(pr), true);
+    // A PR that simply aged out must remain open. Confirmed merges and
+    // closures should still be handled on subsequent filtered refreshes.
+    missing = true;
+    if (test == 0) {
+      folder->SetActivityWeeks(2);
+    } else {
+      folder->AllowRefreshForTesting();
+      folder->Refresh();
+    }
+    ASSERT_TRUE(base::test::RunUntil([&] {
+      return !folder->loading() && !folder->CheckingStatusForTesting() &&
+             !FindNamed(view, kRow);
+    }));
+    base::RunLoop().RunUntilIdle();
+    EXPECT_EQ(test + 1, checks.load());
+    if (test == 1 || test == 2) {
+      EXPECT_EQ(1, tabs->count()) << test;
+    } else {
+      ASSERT_EQ(2, tabs->count()) << test;
+      tabs->CloseWebContentsAt(tabs->GetIndexOfWebContents(pr),
+                               TabCloseTypes::CLOSE_NONE);
+    }
+    ASSERT_EQ(tabs->count(), 1);
+  }
 }
 
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,

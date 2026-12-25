@@ -1,0 +1,33 @@
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -1823,6 +1823,7 @@
+       ":global_keyboard_shortcuts_mac",
+       ":shutdown_watchdog_mac",
+       "//personal:external_link_preview",
++      "//personal:site_protection",
+       "//personal:workspace",
+       "//chrome/app_shim",
+       "//chrome/browser/apps/app_shim",
+--- a/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
++++ b/chrome/browser/chrome_content_browser_client_navigation_throttles.cc
+@@ -82,6 +82,9 @@
+ #include "extensions/buildflags/buildflags.h"
+ #include "extensions/common/extension_features.h"
+ #include "pdf/buildflags.h"
++#if BUILDFLAG(IS_MAC)
++#include "personal/site_protection.h"
++#endif
+ #include "services/network/public/mojom/referrer_policy.mojom.h"
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/mojom/loader/referrer.mojom.h"
+@@ -519,6 +522,10 @@
+   SkillsNavigationThrottle::MaybeCreateAndAdd(registry);
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ 
++#if BUILDFLAG(IS_MAC)
++  personal::AddSiteProtection(registry);
++#endif
++
+ #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
+   // g_browser_process->safe_browsing_service() may be null in unittests.
+   safe_browsing::SafeBrowsingUIManager* ui_manager =

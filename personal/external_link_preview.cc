@@ -4,9 +4,11 @@
 
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
+#include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
@@ -14,6 +16,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "chrome/browser/prefs/incognito_mode_prefs.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
@@ -25,6 +28,8 @@
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "personal/command_bar.h"
+#include "personal/identity.h"
 #include "personal/shell_style.h"
 #include "personal/space_icon.h"
 #include "personal/workspace.h"
@@ -43,6 +48,7 @@
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/widget/widget.h"
+#include "url/url_constants.h"
 
 namespace personal {
 namespace {
@@ -60,22 +66,24 @@ class SpaceOptionButton final : public views::Button {
     SetFocusBehavior(FocusBehavior::ALWAYS);
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 8), 8));
-    auto* icon = AddChildView(std::make_unique<views::ImageView>(
-        ui::ImageModel::FromVectorIcon(SpaceVectorIcon(space),
-                                       palette_.ink, 17)));
+    auto* icon = AddChildView(
+        std::make_unique<views::ImageView>(ui::ImageModel::FromVectorIcon(
+            SpaceVectorIcon(space), SpaceInk(space, palette_.surface), 17)));
     layout->set_cross_axis_alignment(views::BoxLayout::CrossAxisAlignment::kCenter);
     icon->SetPreferredSize(gfx::Size(26, 26));
     icon->SetBackground(views::CreateRoundedRectBackground(
         selected ? palette_.selected : palette_.surface, 6));
-    auto* name = AddChildView(std::make_unique<views::Label>(
-        base::UTF8ToUTF16(space.name)));
+    auto* name = AddChildView(
+        std::make_unique<views::Label>(base::UTF8ToUTF16(space.DisplayName())));
     name->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
     name->SetEnabledColor(palette_.ink);
     name->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    name->SetElideBehavior(gfx::ELIDE_TAIL);
+    name->SetElideBehavior(gfx::ELIDE_MIDDLE);
+    SetTooltipText(base::UTF8ToUTF16(space.DisplayName()));
+    GetViewAccessibility().SetIsSelected(selected);
     layout->SetFlexForView(name, 1);
     GetViewAccessibility().SetName(u"Open in " +
-                                   base::UTF8ToUTF16(space.name));
+                                   base::UTF8ToUTF16(space.DisplayName()));
     UpdateSurface();
   }
 
@@ -110,6 +118,12 @@ class SpaceOptionButton final : public views::Button {
 BEGIN_METADATA(SpaceOptionButton)
 END_METADATA
 
+std::string_view PreviewLabel(const GURL& url) {
+  if (url.IsAboutBlank())
+    return "Quick lookup";
+  return url.SchemeIsHTTPOrHTTPS() ? url.host() : "Page";
+}
+
 class ExternalLinkPicker final : public views::View,
                                  public content::WebContentsObserver,
                                  public views::TextfieldController {
@@ -127,7 +141,9 @@ class ExternalLinkPicker final : public views::View,
     auto* picker = new ExternalLinkPicker(preview, url, std::move(spaces),
                                           selected, palette);
     StyleExternalLinkPreviewWindow(
-        preview, picker->spaces_[selected], palette, url.host(),
+        preview, picker->spaces_[selected], palette, PreviewLabel(url),
+        base::BindRepeating(&ExternalLinkPicker::EditAddress,
+                            picker->weak_factory_.GetWeakPtr()),
         base::BindRepeating(&ExternalLinkPicker::OpenSelected,
                             picker->weak_factory_.GetWeakPtr()),
         base::BindRepeating(&ExternalLinkPicker::ToggleMenu,
@@ -157,6 +173,10 @@ class ExternalLinkPicker final : public views::View,
         bubble, views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
     picker->widget_ = widget;
     StyleExternalLinkPreviewMenu(widget);
+    if (url.IsAboutBlank()) {
+      SetExternalLinkPreviewActionEnabled(preview, false);
+      picker->EditAddress();
+    }
     return true;
   }
 
@@ -175,6 +195,8 @@ class ExternalLinkPicker final : public views::View,
     selected_ = selected;
     AddAccelerator(
         ui::Accelerator(ui::VKEY_O, ui::EF_PLATFORM_ACCELERATOR));
+    AddAccelerator(
+        ui::Accelerator(ui::VKEY_L, ui::EF_PLATFORM_ACCELERATOR));
     SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical,
         gfx::Insets::TLBR(8, 10, 8, 10), 4));
@@ -220,6 +242,10 @@ class ExternalLinkPicker final : public views::View,
   }
 
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    if (accelerator.key_code() == ui::VKEY_L) {
+      EditAddress();
+      return true;
+    }
     if (!opening_) {
       OpenSelected();
       return true;
@@ -231,9 +257,26 @@ class ExternalLinkPicker final : public views::View,
     if (preview_ && navigation->IsInPrimaryMainFrame() &&
         navigation->HasCommitted()) {
       url_ = navigation->GetURL();
-      UpdateExternalLinkPreviewHost(preview_.get(),
-          url_.SchemeIsHTTPOrHTTPS() ? url_.host() : "Page");
+      UpdateExternalLinkPreviewHost(preview_.get(), PreviewLabel(url_));
+      if (!opening_)
+        SetExternalLinkPreviewActionEnabled(preview_.get(),
+                                            url_.SchemeIsHTTPOrHTTPS());
     }
+  }
+
+  void EditAddress() {
+    if (!preview_ || opening_)
+      return;
+    if (widget_ && widget_->IsVisible())
+      DismissMenu();
+    if (editor_ && !editor_->GetWidget()->IsClosed()) {
+      editor_->FocusQuery();
+      return;
+    }
+    editor_ = CommandBar::Show(preview_.get(), {}, {},
+                               CommandBar::Mode::kEditAddress);
+    if (editor_)
+      SetExternalLinkPreviewEditor(preview_.get(), editor_->GetWidget());
   }
 
   void ToggleMenu() {
@@ -281,7 +324,8 @@ class ExternalLinkPicker final : public views::View,
   void OpenSelected() { OpenAt(selected_); }
 
   void OpenAt(size_t index) {
-    if (!preview_ || index >= spaces_.size() || opening_)
+    if (!preview_ || index >= spaces_.size() || opening_ ||
+        !url_.SchemeIsHTTPOrHTTPS())
       return;
     opening_ = true;
     SetExternalLinkPreviewActionEnabled(preview_.get(), false);
@@ -308,7 +352,8 @@ class ExternalLinkPicker final : public views::View,
       return;
     }
     opening_ = false;
-    SetExternalLinkPreviewActionEnabled(preview_.get(), true);
+    SetExternalLinkPreviewActionEnabled(preview_.get(),
+                                        url_.SchemeIsHTTPOrHTTPS());
     for (auto& row : rows_)
       row->SetEnabled(true);
     error_->SetText(u"Could not open this link in that space.");
@@ -321,6 +366,7 @@ class ExternalLinkPicker final : public views::View,
   }
 
   base::WeakPtr<BrowserWindowInterface> preview_;
+  base::WeakPtr<CommandBar> editor_;
   GURL url_;
   const std::vector<Space> spaces_;
   const ShellPalette palette_;
@@ -335,18 +381,19 @@ class ExternalLinkPicker final : public views::View,
   base::WeakPtrFactory<ExternalLinkPicker> weak_factory_{this};
 };
 
-}  // namespace
-
-bool MaybeOpenExternalLinkPreview(const StartupTabs& tabs, Profile* profile) {
-  if (!profile || !profile->IsRegularProfile() || tabs.size() != 1 ||
-      tabs.front().is_untrusted_launch || !tabs.front().url.is_valid() ||
-      !tabs.front().url.SchemeIsHTTPOrHTTPS())
+bool OpenPreview(Profile* profile,
+                 const GURL& url,
+                 BrowserWindowInterface* source) {
+  if (profile->ShutdownStarted() ||
+      GetBrowserWindowCreationStatusForProfile(*profile) !=
+          BrowserWindowInterface::CreationStatus::kOk)
     return false;
   auto spaces = WorkspaceController::Get().Spaces();
   if (spaces.empty())
     return false;
-  const std::string last_id =
-      profile->GetPrefs()->GetString("personal.last_active_space");
+  const auto last_id = source ? SpaceIdentity::GetId(source)
+                              : profile->GetPrefs()->GetString(
+                                    "personal.last_active_space");
   std::optional<size_t> selected;
   for (size_t index = 0; index < spaces.size(); ++index) {
     if (spaces[index].profile_directory !=
@@ -362,12 +409,16 @@ bool MaybeOpenExternalLinkPreview(const StartupTabs& tabs, Profile* profile) {
   // The preview must browse in the selected space's owning profile. If the
   // last-used Chromium profile has no registered space, preserve Chromium's
   // normal external URL behavior rather than showing a mismatched preview.
-  if (!selected)
+  if (!selected || (source && spaces[*selected].id != last_id))
     return false;
   BrowserWindowCreateParams params(BrowserWindowInterface::TYPE_POPUP, profile,
                                    true);
   params.personal_space_id = spaces[*selected].id;
   params.omit_from_session_restore = true;
+  if (source) {
+    params.initial_bounds = source->GetWindow()->GetBounds();
+    params.initial_bounds.ClampToCenteredSize(gfx::Size(900, 660));
+  }
   auto* preview = CreateBrowserWindow(std::move(params));
   if (!preview)
     return false;
@@ -379,7 +430,7 @@ bool MaybeOpenExternalLinkPreview(const StartupTabs& tabs, Profile* profile) {
   preview_view->SetProperty(kExternalLinkPreviewKey, true);
   preview_view->InvalidateLayout();
   content::OpenURLParams request(
-      tabs.front().url, content::Referrer(),
+      url, content::Referrer(),
       WindowOpenDisposition::kNewForegroundTab,
       ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
   if (!preview->OpenURL(request, {})) {
@@ -387,12 +438,33 @@ bool MaybeOpenExternalLinkPreview(const StartupTabs& tabs, Profile* profile) {
     return false;
   }
   preview->GetWindow()->Show();
-  if (!ExternalLinkPicker::Show(preview, tabs.front().url,
+  if (!ExternalLinkPicker::Show(preview, url,
                                 std::move(spaces), *selected)) {
     preview->GetWindow()->Close();
     return false;
   }
   return true;
+}
+
+}  // namespace
+
+bool OpenQuickWindow(BrowserWindowInterface* source) {
+  if (!CanChangeTabLayout(source) ||
+      source != WorkspaceController::Get().presented_browser())
+    return false;
+  auto* profile = source->GetProfile();
+  if (IncognitoModePrefs::ShouldOpenSubsequentBrowsersInIncognito(
+          *base::CommandLine::ForCurrentProcess(), profile))
+    return false;
+  return OpenPreview(profile, GURL(url::kAboutBlankURL), source);
+}
+
+bool MaybeOpenExternalLinkPreview(const StartupTabs& tabs, Profile* profile) {
+  if (!profile || !profile->IsRegularProfile() || tabs.size() != 1 ||
+      tabs.front().is_untrusted_launch || !tabs.front().url.is_valid() ||
+      !tabs.front().url.SchemeIsHTTPOrHTTPS())
+    return false;
+  return OpenPreview(profile, tabs.front().url, nullptr);
 }
 
 }  // namespace personal

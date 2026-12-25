@@ -1,0 +1,1833 @@
+{
+  "date": "2026-12-23",
+  "system": "Apple M5 Pro, 48 GB, macOS 26.7.3 arm64",
+  "chromium": "159.0.8154.113",
+  "brave": "1.101.68",
+  "agent-browser": "0.45.1",
+  "model": "Claude Code 2.1.357, Sonnet 5.6",
+  "workflows": {
+    "initial": {
+      "Dandy Beta 12": [
+        {
+          "round": 1,
+          "verified": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 18,
+          "errors": 5,
+          "request_tokens": 559,
+          "reply_tokens": 5759,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 456044,
+            "cache_creation_input_tokens": 25909,
+            "output_tokens": 2741
+          },
+          "seconds": 31.6,
+          "arguments_used": {
+            "plan": 3,
+            "task": 9,
+            "find": 6,
+            "read_after": 1,
+            "wait_ms": 3
+          },
+          "workflow_tabs_at_end": 8
+        },
+        {
+          "round": 2,
+          "verified": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 15,
+          "errors": 5,
+          "request_tokens": 545,
+          "reply_tokens": 2285,
+          "usage": {
+            "input_tokens": 34,
+            "cache_read_input_tokens": 460881,
+            "cache_creation_input_tokens": 23105,
+            "output_tokens": 2676
+          },
+          "seconds": 31.8,
+          "arguments_used": {
+            "plan": 1,
+            "task": 9,
+            "find": 5,
+            "read_after": 4,
+            "wait_ms": 5
+          },
+          "workflow_tabs_at_end": 8
+        },
+        {
+          "round": 3,
+          "verified": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 16,
+          "errors": 4,
+          "request_tokens": 523,
+          "reply_tokens": 2165,
+          "usage": {
+            "input_tokens": 34,
+            "cache_read_input_tokens": 460012,
+            "cache_creation_input_tokens": 22853,
+            "output_tokens": 2367
+          },
+          "seconds": 45.7,
+          "arguments_used": {
+            "plan": 1,
+            "task": 8,
+            "find": 5,
+            "read_after": 3,
+            "wait_ms": 3
+          },
+          "workflow_tabs_at_end": 8
+        }
+      ],
+      "Dandy Beta 11": [
+        {
+          "round": 1,
+          "verified": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 20,
+          "errors": 6,
+          "request_tokens": 597,
+          "reply_tokens": 4877,
+          "usage": {
+            "input_tokens": 34,
+            "cache_read_input_tokens": 509865,
+            "cache_creation_input_tokens": 30910,
+            "output_tokens": 3026
+          },
+          "seconds": 35.3,
+          "workflow_tabs_at_end": 8
+        },
+        {
+          "round": 2,
+          "verified": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 16,
+          "errors": 5,
+          "request_tokens": 544,
+          "reply_tokens": 1798,
+          "usage": {
+            "input_tokens": 36,
+            "cache_read_input_tokens": 502486,
+            "cache_creation_input_tokens": 7708,
+            "output_tokens": 2567
+          },
+          "seconds": 33.4,
+          "workflow_tabs_at_end": 8
+        },
+        {
+          "round": 3,
+          "verified": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 18,
+          "errors": 4,
+          "request_tokens": 582,
+          "reply_tokens": 3309,
+          "usage": {
+            "input_tokens": 36,
+            "cache_read_input_tokens": 526204,
+            "cache_creation_input_tokens": 10161,
+            "output_tokens": 2637
+          },
+          "seconds": 33.3,
+          "workflow_tabs_at_end": 9
+        }
+      ],
+      "agent-browser": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 29,
+          "errors": 1,
+          "request_tokens": 515,
+          "reply_tokens": 23870,
+          "usage": {
+            "input_tokens": 20,
+            "cache_read_input_tokens": 337989,
+            "cache_creation_input_tokens": 63752,
+            "output_tokens": 2556
+          },
+          "seconds": 41.0,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 22,
+          "errors": 0,
+          "request_tokens": 375,
+          "reply_tokens": 16845,
+          "usage": {
+            "input_tokens": 18,
+            "cache_read_input_tokens": 298366,
+            "cache_creation_input_tokens": 46570,
+            "output_tokens": 1974
+          },
+          "seconds": 39.9,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 31,
+          "errors": 0,
+          "request_tokens": 500,
+          "reply_tokens": 21526,
+          "usage": {
+            "input_tokens": 24,
+            "cache_read_input_tokens": 427752,
+            "cache_creation_input_tokens": 54394,
+            "output_tokens": 2487
+          },
+          "seconds": 57.5,
+          "workflow_tabs_at_end": 4
+        }
+      ]
+    },
+    "route fix": {
+      "Dandy Beta 12": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 22,
+          "errors": 1,
+          "request_tokens": 664,
+          "reply_tokens": 6335,
+          "usage": {
+            "input_tokens": 38,
+            "cache_read_input_tokens": 592709,
+            "cache_creation_input_tokens": 27371,
+            "output_tokens": 3186
+          },
+          "seconds": 36.9,
+          "arguments_used": {
+            "plan": 1,
+            "task": 8,
+            "find": 6,
+            "read_after": 5,
+            "wait_ms": 1
+          },
+          "workflow_tabs_at_end": 7
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 19,
+          "errors": 1,
+          "request_tokens": 572,
+          "reply_tokens": 3123,
+          "usage": {
+            "input_tokens": 36,
+            "cache_read_input_tokens": 498880,
+            "cache_creation_input_tokens": 21080,
+            "output_tokens": 2402
+          },
+          "seconds": 30.3,
+          "arguments_used": {
+            "plan": 1,
+            "task": 7,
+            "find": 7,
+            "read_after": 2,
+            "wait_ms": 4
+          },
+          "workflow_tabs_at_end": 6
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 20,
+          "errors": 0,
+          "request_tokens": 609,
+          "reply_tokens": 3526,
+          "usage": {
+            "input_tokens": 40,
+            "cache_read_input_tokens": 566217,
+            "cache_creation_input_tokens": 22153,
+            "output_tokens": 2955
+          },
+          "seconds": 36.2,
+          "arguments_used": {
+            "plan": 1,
+            "task": 8,
+            "find": 5,
+            "read_after": 5,
+            "wait_ms": 2
+          },
+          "workflow_tabs_at_end": 8
+        }
+      ],
+      "agent-browser": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 30,
+          "errors": 1,
+          "request_tokens": 495,
+          "reply_tokens": 23966,
+          "usage": {
+            "input_tokens": 20,
+            "cache_read_input_tokens": 348746,
+            "cache_creation_input_tokens": 58269,
+            "output_tokens": 2537
+          },
+          "seconds": 39.2,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 22,
+          "errors": 0,
+          "request_tokens": 414,
+          "reply_tokens": 14278,
+          "usage": {
+            "input_tokens": 22,
+            "cache_read_input_tokens": 374260,
+            "cache_creation_input_tokens": 42695,
+            "output_tokens": 2213
+          },
+          "seconds": 24.9,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 26,
+          "errors": 0,
+          "request_tokens": 467,
+          "reply_tokens": 21395,
+          "usage": {
+            "input_tokens": 20,
+            "cache_read_input_tokens": 335971,
+            "cache_creation_input_tokens": 53520,
+            "output_tokens": 2366
+          },
+          "seconds": 28.8,
+          "workflow_tabs_at_end": 4
+        }
+      ]
+    },
+    "sidebar coalescing": {
+      "Dandy Beta 12": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 20,
+          "errors": 1,
+          "request_tokens": 586,
+          "reply_tokens": 5406,
+          "usage": {
+            "input_tokens": 38,
+            "cache_read_input_tokens": 550504,
+            "cache_creation_input_tokens": 25113,
+            "output_tokens": 2427
+          },
+          "seconds": 50.8,
+          "arguments_used": {
+            "plan": 1,
+            "task": 7,
+            "find": 7,
+            "read_after": 2,
+            "wait_ms": 3
+          },
+          "workflow_tabs_at_end": 6
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 17,
+          "errors": 1,
+          "request_tokens": 550,
+          "reply_tokens": 2797,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 432597,
+            "cache_creation_input_tokens": 20416,
+            "output_tokens": 2281
+          },
+          "seconds": 28.2,
+          "arguments_used": {
+            "plan": 1,
+            "task": 7,
+            "find": 5,
+            "read_after": 4,
+            "wait_ms": 4
+          },
+          "workflow_tabs_at_end": 6
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 20,
+          "errors": 1,
+          "request_tokens": 600,
+          "reply_tokens": 3731,
+          "usage": {
+            "input_tokens": 38,
+            "cache_read_input_tokens": 556113,
+            "cache_creation_input_tokens": 22327,
+            "output_tokens": 2703
+          },
+          "seconds": 33.8,
+          "arguments_used": {
+            "plan": 1,
+            "task": 8,
+            "find": 7,
+            "read_after": 2,
+            "wait_ms": 1
+          },
+          "workflow_tabs_at_end": 7
+        }
+      ],
+      "agent-browser": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 27,
+          "errors": 1,
+          "request_tokens": 439,
+          "reply_tokens": 23663,
+          "usage": {
+            "input_tokens": 18,
+            "cache_read_input_tokens": 298104,
+            "cache_creation_input_tokens": 57366,
+            "output_tokens": 2274
+          },
+          "seconds": 30.6,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 26,
+          "errors": 2,
+          "request_tokens": 498,
+          "reply_tokens": 21069,
+          "usage": {
+            "input_tokens": 20,
+            "cache_read_input_tokens": 377702,
+            "cache_creation_input_tokens": 53644,
+            "output_tokens": 2515
+          },
+          "seconds": 26.0,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 30,
+          "errors": 1,
+          "request_tokens": 553,
+          "reply_tokens": 26636,
+          "usage": {
+            "input_tokens": 22,
+            "cache_read_input_tokens": 429372,
+            "cache_creation_input_tokens": 62228,
+            "output_tokens": 2721
+          },
+          "seconds": 34.0,
+          "workflow_tabs_at_end": 4
+        }
+      ]
+    },
+    "text runs and find waits": {
+      "Dandy Beta 12": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 19,
+          "errors": 1,
+          "request_tokens": 549,
+          "reply_tokens": 5373,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 461229,
+            "cache_creation_input_tokens": 25103,
+            "output_tokens": 2377
+          },
+          "seconds": 37.2,
+          "arguments_used": {
+            "plan": 1,
+            "task": 7,
+            "find": 7,
+            "read_after": 2,
+            "wait_ms": 3
+          },
+          "workflow_tabs_at_end": 6
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 15,
+          "errors": 0,
+          "request_tokens": 483,
+          "reply_tokens": 2680,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 427773,
+            "cache_creation_input_tokens": 19837,
+            "output_tokens": 2040
+          },
+          "seconds": 26.6,
+          "arguments_used": {
+            "plan": 1,
+            "task": 6,
+            "find": 4,
+            "read_after": 3,
+            "wait_ms": 4
+          },
+          "workflow_tabs_at_end": 6
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 16,
+          "errors": 0,
+          "request_tokens": 513,
+          "reply_tokens": 3158,
+          "usage": {
+            "input_tokens": 34,
+            "cache_read_input_tokens": 471468,
+            "cache_creation_input_tokens": 20687,
+            "output_tokens": 2138
+          },
+          "seconds": 29.6,
+          "arguments_used": {
+            "plan": 1,
+            "task": 6,
+            "find": 4,
+            "read_after": 4,
+            "wait_ms": 5
+          },
+          "workflow_tabs_at_end": 6
+        }
+      ],
+      "agent-browser": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 22,
+          "errors": 0,
+          "request_tokens": 403,
+          "reply_tokens": 21482,
+          "usage": {
+            "input_tokens": 18,
+            "cache_read_input_tokens": 301959,
+            "cache_creation_input_tokens": 53343,
+            "output_tokens": 2154
+          },
+          "seconds": 22.7,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 22,
+          "errors": 1,
+          "request_tokens": 412,
+          "reply_tokens": 22065,
+          "usage": {
+            "input_tokens": 22,
+            "cache_read_input_tokens": 420225,
+            "cache_creation_input_tokens": 54211,
+            "output_tokens": 2153
+          },
+          "seconds": 26.7,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 28,
+          "errors": 0,
+          "request_tokens": 458,
+          "reply_tokens": 15654,
+          "usage": {
+            "input_tokens": 20,
+            "cache_read_input_tokens": 334256,
+            "cache_creation_input_tokens": 45951,
+            "output_tokens": 2389
+          },
+          "seconds": 48.6,
+          "workflow_tabs_at_end": 4
+        }
+      ]
+    },
+    "final validation": {
+      "Dandy Beta 12": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 19,
+          "errors": 0,
+          "request_tokens": 620,
+          "reply_tokens": 2732,
+          "usage": {
+            "input_tokens": 28,
+            "cache_read_input_tokens": 363440,
+            "cache_creation_input_tokens": 26096,
+            "output_tokens": 2901
+          },
+          "seconds": 30.0,
+          "arguments_used": {
+            "plan": 1,
+            "task": 10,
+            "find": 10,
+            "read_after": 2,
+            "wait_ms": 5
+          },
+          "workflow_tabs_at_end": 10
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 15,
+          "errors": 0,
+          "request_tokens": 489,
+          "reply_tokens": 2790,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 421594,
+            "cache_creation_input_tokens": 20191,
+            "output_tokens": 2148
+          },
+          "seconds": 26.5,
+          "arguments_used": {
+            "plan": 1,
+            "task": 6,
+            "find": 4,
+            "read_after": 4,
+            "wait_ms": 5
+          },
+          "workflow_tabs_at_end": 6
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 16,
+          "errors": 0,
+          "request_tokens": 504,
+          "reply_tokens": 2407,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 421582,
+            "cache_creation_input_tokens": 22266,
+            "output_tokens": 2219
+          },
+          "seconds": 26.2,
+          "arguments_used": {
+            "plan": 1,
+            "task": 6,
+            "find": 5,
+            "read_after": 3,
+            "wait_ms": 5
+          },
+          "workflow_tabs_at_end": 6
+        }
+      ],
+      "agent-browser": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 26,
+          "errors": 1,
+          "request_tokens": 478,
+          "reply_tokens": 21991,
+          "usage": {
+            "input_tokens": 18,
+            "cache_read_input_tokens": 283914,
+            "cache_creation_input_tokens": 59996,
+            "output_tokens": 2564
+          },
+          "seconds": 24.6,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 28,
+          "errors": 1,
+          "request_tokens": 479,
+          "reply_tokens": 22301,
+          "usage": {
+            "input_tokens": 20,
+            "cache_read_input_tokens": 384061,
+            "cache_creation_input_tokens": 58356,
+            "output_tokens": 2499
+          },
+          "seconds": 35.5,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 28,
+          "errors": 0,
+          "request_tokens": 463,
+          "reply_tokens": 18398,
+          "usage": {
+            "input_tokens": 26,
+            "cache_read_input_tokens": 446995,
+            "cache_creation_input_tokens": 49327,
+            "output_tokens": 2556
+          },
+          "seconds": 44.9,
+          "workflow_tabs_at_end": 4
+        }
+      ]
+    },
+    "task slots": {
+      "Dandy Beta 12": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 17,
+          "errors": 1,
+          "request_tokens": 563,
+          "reply_tokens": 2000,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 411222,
+            "cache_creation_input_tokens": 24466,
+            "output_tokens": 2362
+          },
+          "seconds": 40.1,
+          "arguments_used": {
+            "plan": 1,
+            "task": 8,
+            "find": 7,
+            "read_after": 2,
+            "wait_ms": 3
+          },
+          "workflow_tabs_at_end": 6
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 19,
+          "errors": 0,
+          "request_tokens": 601,
+          "reply_tokens": 2187,
+          "usage": {
+            "input_tokens": 34,
+            "cache_read_input_tokens": 454928,
+            "cache_creation_input_tokens": 20069,
+            "output_tokens": 2662
+          },
+          "seconds": 30.9,
+          "arguments_used": {
+            "plan": 1,
+            "task": 9,
+            "find": 8,
+            "read_after": 3,
+            "wait_ms": 5
+          },
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 16,
+          "errors": 0,
+          "request_tokens": 507,
+          "reply_tokens": 3446,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 434292,
+            "cache_creation_input_tokens": 21203,
+            "output_tokens": 2177
+          },
+          "seconds": 25.3,
+          "arguments_used": {
+            "plan": 1,
+            "task": 6,
+            "find": 5,
+            "read_after": 3,
+            "wait_ms": 5
+          },
+          "workflow_tabs_at_end": 4
+        }
+      ],
+      "agent-browser": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 26,
+          "errors": 0,
+          "request_tokens": 471,
+          "reply_tokens": 21828,
+          "usage": {
+            "input_tokens": 22,
+            "cache_read_input_tokens": 394452,
+            "cache_creation_input_tokens": 59948,
+            "output_tokens": 2525
+          },
+          "seconds": 30.5,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 32,
+          "errors": 0,
+          "request_tokens": 544,
+          "reply_tokens": 23195,
+          "usage": {
+            "input_tokens": 24,
+            "cache_read_input_tokens": 445279,
+            "cache_creation_input_tokens": 60131,
+            "output_tokens": 2819
+          },
+          "seconds": 34.0,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 28,
+          "errors": 0,
+          "request_tokens": 467,
+          "reply_tokens": 26688,
+          "usage": {
+            "input_tokens": 22,
+            "cache_read_input_tokens": 390425,
+            "cache_creation_input_tokens": 64479,
+            "output_tokens": 2713
+          },
+          "seconds": 44.4,
+          "workflow_tabs_at_end": 4
+        }
+      ]
+    },
+    "resume after rejected action": {
+      "Dandy Beta 12": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 14,
+          "errors": 0,
+          "request_tokens": 460,
+          "reply_tokens": 3921,
+          "usage": {
+            "input_tokens": 30,
+            "cache_read_input_tokens": 407199,
+            "cache_creation_input_tokens": 27554,
+            "output_tokens": 2101
+          },
+          "seconds": 27.9,
+          "arguments_used": {
+            "plan": 1,
+            "task": 6,
+            "find": 4,
+            "read_after": 4,
+            "wait_ms": 3
+          },
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 15,
+          "errors": 0,
+          "request_tokens": 500,
+          "reply_tokens": 2294,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 417014,
+            "cache_creation_input_tokens": 21989,
+            "output_tokens": 2115
+          },
+          "seconds": 25.2,
+          "arguments_used": {
+            "plan": 1,
+            "task": 6,
+            "find": 4,
+            "read_after": 4,
+            "wait_ms": 6
+          },
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 18,
+          "errors": 0,
+          "request_tokens": 564,
+          "reply_tokens": 3593,
+          "usage": {
+            "input_tokens": 32,
+            "cache_read_input_tokens": 440877,
+            "cache_creation_input_tokens": 24442,
+            "output_tokens": 2558
+          },
+          "seconds": 36.0,
+          "arguments_used": {
+            "plan": 1,
+            "task": 7,
+            "find": 7,
+            "read_after": 2,
+            "wait_ms": 6
+          },
+          "workflow_tabs_at_end": 4
+        }
+      ],
+      "agent-browser": [
+        {
+          "round": 1,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 25,
+          "errors": 1,
+          "request_tokens": 441,
+          "reply_tokens": 19145,
+          "usage": {
+            "input_tokens": 30,
+            "cache_read_input_tokens": 537394,
+            "cache_creation_input_tokens": 50847,
+            "output_tokens": 2603
+          },
+          "seconds": 35.2,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 2,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 26,
+          "errors": 1,
+          "request_tokens": 449,
+          "reply_tokens": 21242,
+          "usage": {
+            "input_tokens": 20,
+            "cache_read_input_tokens": 356914,
+            "cache_creation_input_tokens": 53696,
+            "output_tokens": 2432
+          },
+          "seconds": 32.4,
+          "workflow_tabs_at_end": 4
+        },
+        {
+          "round": 3,
+          "verified": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "result_tabs": [
+            "SHOP",
+            "STATS",
+            "HR",
+            "DOCS"
+          ],
+          "calls": 28,
+          "errors": 2,
+          "request_tokens": 498,
+          "reply_tokens": 20862,
+          "usage": {
+            "input_tokens": 34,
+            "cache_read_input_tokens": 656236,
+            "cache_creation_input_tokens": 53940,
+            "output_tokens": 2672
+          },
+          "seconds": 64.1,
+          "workflow_tabs_at_end": 4
+        }
+      ]
+    }
+  },
+  "privacy": {
+    "candidate": {
+      "storage": "isolated",
+      "referrer": "origin",
+      "gpcHeader": false,
+      "gpcProperty": false,
+      "firstParty": true,
+      "thirdParty": false,
+      "ping": false
+    },
+    "baseline": {
+      "storage": "isolated",
+      "referrer": "origin",
+      "gpcHeader": false,
+      "gpcProperty": false,
+      "firstParty": true,
+      "thirdParty": true,
+      "ping": true
+    },
+    "chrome": {
+      "storage": "isolated",
+      "referrer": "origin",
+      "gpcHeader": false,
+      "gpcProperty": false,
+      "firstParty": true,
+      "thirdParty": true,
+      "ping": true
+    },
+    "brave": {
+      "storage": "isolated",
+      "referrer": "origin",
+      "gpcHeader": true,
+      "gpcProperty": true,
+      "firstParty": true,
+      "thirdParty": false,
+      "ping": true
+    }
+  },
+  "protocol": {
+    "source": "signed-in-workflows-159.json",
+    "prompt_sha256": [
+      "15ddf3eb168c0fabf18a50b5de68ad7b131c37a43d9b86eedcf11870c61d20fb",
+      "27efc85ca199a5e3deab6cda0a4bedc8ed2c6776365af4ef56c8a090101be834",
+      "43f0e8f2518e011a43783c30a9907ac3b5957ebf37246e635b15c3bd21f18403"
+    ]
+  },
+  "unscored": {
+    "final_host_check": "Both Claude clients exceeded 270 s in their first round with empty output and no task tabs. Second round stopped before any result. Retried both from an empty temporary working directory outside Documents."
+  },
+  "sidebar_trace": {
+    "before": {
+      "tabs": 35,
+      "refresh_tasks": 120,
+      "thread_ms": 413.44
+    },
+    "after": {
+      "tabs": 35,
+      "refresh_tasks": 52,
+      "thread_ms": 130.98
+    }
+  },
+  "resources": {
+    "order": [
+      [
+        "candidate",
+        "chrome",
+        "brave",
+        "baseline"
+      ],
+      [
+        "brave",
+        "baseline",
+        "chrome",
+        "candidate"
+      ],
+      [
+        "baseline",
+        "candidate",
+        "brave",
+        "chrome"
+      ]
+    ],
+    "trials": {
+      "candidate": [
+        {
+          "launch_ms": 468.09,
+          "open_ms": 30.56,
+          "one": {
+            "footprint_mib": 165.24,
+            "median_cpu": 0.182,
+            "mean_cpu": 0.234,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 550.97,
+            "median_cpu": 0.269,
+            "mean_cpu": 0.408,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 545.24,
+            "median_cpu": 0.784,
+            "mean_cpu": 3.424,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 192.02,
+            "median_cpu": 0.019,
+            "mean_cpu": 0.074,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 425.34,
+          "open_ms": 32.37,
+          "one": {
+            "footprint_mib": 163.68,
+            "median_cpu": 0.165,
+            "mean_cpu": 0.231,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 548.45,
+            "median_cpu": 0.38,
+            "mean_cpu": 0.501,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 544.14,
+            "median_cpu": 0.094,
+            "mean_cpu": 3.442,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 190.6,
+            "median_cpu": 0.016,
+            "mean_cpu": 0.094,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 430.31,
+          "open_ms": 30.05,
+          "one": {
+            "footprint_mib": 169.91,
+            "median_cpu": 0.19,
+            "mean_cpu": 0.241,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 551.11,
+            "median_cpu": 0.361,
+            "mean_cpu": 0.582,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 545.19,
+            "median_cpu": 0.235,
+            "mean_cpu": 3.292,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 191.63,
+            "median_cpu": 0.013,
+            "mean_cpu": 0.083,
+            "intervals": 6
+          }
+        }
+      ],
+      "chrome": [
+        {
+          "launch_ms": 350.72,
+          "open_ms": 21.7,
+          "one": {
+            "footprint_mib": 166.88,
+            "median_cpu": 0.194,
+            "mean_cpu": 0.223,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 541.55,
+            "median_cpu": 0.358,
+            "mean_cpu": 0.374,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 539.47,
+            "median_cpu": 0.323,
+            "mean_cpu": 3.137,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 187.41,
+            "median_cpu": 0.027,
+            "mean_cpu": 0.04,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 446.83,
+          "open_ms": 22.29,
+          "one": {
+            "footprint_mib": 161.82,
+            "median_cpu": 0.176,
+            "mean_cpu": 0.224,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 536.14,
+            "median_cpu": 0.424,
+            "mean_cpu": 0.41,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 534.78,
+            "median_cpu": 0.411,
+            "mean_cpu": 3.459,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 183.15,
+            "median_cpu": 0.012,
+            "mean_cpu": 0.039,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 444.47,
+          "open_ms": 24.97,
+          "one": {
+            "footprint_mib": 163.99,
+            "median_cpu": 0.211,
+            "mean_cpu": 0.214,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 547.63,
+            "median_cpu": 0.371,
+            "mean_cpu": 0.407,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 545.25,
+            "median_cpu": 0.242,
+            "mean_cpu": 3.486,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 187.84,
+            "median_cpu": 0.021,
+            "mean_cpu": 0.044,
+            "intervals": 6
+          }
+        }
+      ],
+      "brave": [
+        {
+          "launch_ms": 398.06,
+          "open_ms": 29.3,
+          "one": {
+            "footprint_mib": 136.55,
+            "median_cpu": 0.205,
+            "mean_cpu": 0.204,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 532.56,
+            "median_cpu": 0.242,
+            "mean_cpu": 0.503,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 530.83,
+            "median_cpu": 0.015,
+            "mean_cpu": 4.843,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 164.93,
+            "median_cpu": 0.045,
+            "mean_cpu": 0.063,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 341.42,
+          "open_ms": 25.26,
+          "one": {
+            "footprint_mib": 133.6,
+            "median_cpu": 0.146,
+            "mean_cpu": 0.165,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 525.91,
+            "median_cpu": 0.296,
+            "mean_cpu": 0.552,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 527.84,
+            "median_cpu": 0.013,
+            "mean_cpu": 4.318,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 163.59,
+            "median_cpu": 0.037,
+            "mean_cpu": 0.052,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 399.72,
+          "open_ms": 29.56,
+          "one": {
+            "footprint_mib": 133.54,
+            "median_cpu": 0.164,
+            "mean_cpu": 0.182,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 539.84,
+            "median_cpu": 0.28,
+            "mean_cpu": 0.515,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 541.03,
+            "median_cpu": 0.023,
+            "mean_cpu": 4.843,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 162.35,
+            "median_cpu": 0.041,
+            "mean_cpu": 0.061,
+            "intervals": 6
+          }
+        }
+      ],
+      "baseline": [
+        {
+          "launch_ms": 489.37,
+          "open_ms": 33.74,
+          "one": {
+            "footprint_mib": 168.18,
+            "median_cpu": 0.748,
+            "mean_cpu": 0.785,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 557.74,
+            "median_cpu": 1.995,
+            "mean_cpu": 2.084,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 552.16,
+            "median_cpu": 0.753,
+            "mean_cpu": 3.541,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 195.35,
+            "median_cpu": 0.022,
+            "mean_cpu": 0.088,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 430.26,
+          "open_ms": 35.37,
+          "one": {
+            "footprint_mib": 166.88,
+            "median_cpu": 0.976,
+            "mean_cpu": 0.988,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 551.24,
+            "median_cpu": 2.042,
+            "mean_cpu": 2.024,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 545.99,
+            "median_cpu": 1.032,
+            "mean_cpu": 3.836,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 192.04,
+            "median_cpu": 0.016,
+            "mean_cpu": 0.077,
+            "intervals": 6
+          }
+        },
+        {
+          "launch_ms": 445.92,
+          "open_ms": 36.62,
+          "one": {
+            "footprint_mib": 166.68,
+            "median_cpu": 1.007,
+            "mean_cpu": 1.062,
+            "intervals": 6
+          },
+          "tabs-20": {
+            "footprint_mib": 558.35,
+            "median_cpu": 1.939,
+            "mean_cpu": 2.141,
+            "intervals": 6
+          },
+          "idle-20": {
+            "footprint_mib": 552.32,
+            "median_cpu": 1.38,
+            "mean_cpu": 3.475,
+            "intervals": 6
+          },
+          "closed": {
+            "footprint_mib": 193.15,
+            "median_cpu": 0.017,
+            "mean_cpu": 0.069,
+            "intervals": 6
+          }
+        }
+      ]
+    }
+  }
+}

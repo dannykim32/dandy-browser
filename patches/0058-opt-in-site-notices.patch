@@ -1,0 +1,11 @@
+--- a/chrome/browser/ui/tabs/tab_strip_prefs.cc
++++ b/chrome/browser/ui/tabs/tab_strip_prefs.cc
+@@ -24,6 +24,8 @@
+   registry->RegisterDictionaryPref("personal.organization");
+   registry->RegisterDictionaryPref("personal.github");
+   registry->RegisterDictionaryPref("personal.model_clients");
++  registry->RegisterBooleanPref("dandy.site_notices", false);
++  registry->RegisterTimePref("dandy.site_notices_seen", base::Time());
+   registry->RegisterStringPref("personal.last_active_space", "");
+   registry->RegisterBooleanPref(prefs::kTabSearchPinnedToTabstrip, true);
+   registry->RegisterBooleanPref(prefs::kOrganizerPanelPinnedToTabstrip, true);

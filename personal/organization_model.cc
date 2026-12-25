@@ -35,8 +35,8 @@ OrganizationModel::OrganizationModel(OrganizationModel&&) = default;
 OrganizationModel& OrganizationModel::operator=(OrganizationModel&&) = default;
 
 const Node* OrganizationModel::Find(const std::string& id) const {
-  auto found = std::ranges::find(nodes_, id, &Node::id);
-  return found == nodes_.end() ? nullptr : &*found;
+  const auto found = positions_.find(id);
+  return found == positions_.end() ? nullptr : &nodes_[found->second];
 }
 
 std::vector<std::string> OrganizationModel::Children(
@@ -61,9 +61,10 @@ bool OrganizationModel::Restore(int version,
       node.favorite = false;
   if (nodes.size() > 100000)
     return Fail(error, "Too many organization items");
-  std::unordered_map<std::string, const Node*> index;
+  std::unordered_map<std::string, size_t> index;
+  index.reserve(nodes.size());
   for (const auto& node : nodes) {
-    if (!ValidId(node.id) || !index.emplace(node.id, &node).second)
+    if (!ValidId(node.id) || !index.emplace(node.id, index.size()).second)
       return Fail(error, "Invalid or duplicate item ID");
     if (node.saved_url.size() > 16384 || node.saved_title.size() > 4096 ||
         std::ranges::any_of(
@@ -95,12 +96,13 @@ bool OrganizationModel::Restore(int version,
     for (size_t depth = 0; !parent.empty(); ++depth) {
       auto found = index.find(parent);
       if (depth >= 64 || parent == node.id || found == index.end() ||
-          found->second->kind != Node::Kind::kFolder)
+          nodes[found->second].kind != Node::Kind::kFolder)
         return Fail(error, "Invalid folder ancestry");
-      parent = found->second->parent;
+      parent = nodes[found->second].parent;
     }
   }
   nodes_ = std::move(nodes);
+  positions_ = std::move(index);
   if (error)
     error->clear();
   return true;
@@ -230,6 +232,45 @@ bool OrganizationModel::SetCollapsed(const std::string& id,
   if (item == next.end() || item->kind != Node::Kind::kFolder)
     return Fail(error, "Folder no longer exists");
   item->collapsed = collapsed;
+  return Restore(4, std::move(next), error);
+}
+
+bool OrganizationModel::DeleteFolder(
+    const std::string& id,
+    const std::unordered_set<std::string>& live,
+    std::string* error) {
+  const auto* folder = Find(id);
+  if (!folder || folder->kind != Node::Kind::kFolder)
+    return Fail(error, "Folder no longer exists");
+  // Nodes are ordered for presentation, not necessarily parent before child.
+  std::unordered_multimap<std::string, std::string> children;
+  for (const auto& node : nodes_)
+    children.emplace(node.parent, node.id);
+  std::vector<std::string> pending{id};
+  std::unordered_set<std::string> removed;
+  while (!pending.empty()) {
+    auto [first, last] = children.equal_range(pending.back());
+    removed.insert(pending.back());
+    pending.pop_back();
+    for (; first != last; ++first)
+      pending.push_back(first->second);
+  }
+  std::vector<Node> next;
+  for (const auto& node : nodes_) {
+    if (!removed.contains(node.id)) {
+      next.push_back(node);
+    } else if (node.kind == Node::Kind::kTab &&
+               (live.contains(node.id) || node.favorite)) {
+      auto retained = node;
+      retained.parent.clear();
+      retained.saved = false;
+      if (!retained.favorite) {
+        retained.saved_url.clear();
+        retained.saved_title.clear();
+      }
+      next.push_back(std::move(retained));
+    }
+  }
   return Restore(4, std::move(next), error);
 }
 

@@ -23,19 +23,31 @@ class SidebarEditor final : public views::View,
   METADATA_HEADER(SidebarEditor, views::View)
 
  public:
-  enum class Purpose { kNewSpace, kRenameSpace, kRenamePinnedTab };
+  enum class Purpose {
+    kNewSpace,
+    kRenameSpace,
+    kRenamePinnedTab,
+    kDeleteFolder,
+    kDeleteSpace
+  };
   using Accept = base::RepeatingCallback<bool(Purpose, std::u16string, bool)>;
   SidebarEditor(Accept accept, base::RepeatingClosure cancel);
   ~SidebarEditor() override;
   void Open(Purpose purpose,
             std::u16string_view name,
             std::u16string accounts = {});
+  void Confirm(Purpose purpose,
+               std::u16string title,
+               std::u16string detail,
+               bool blocked = false);
   void SetPalette(ShellPalette palette);
   void SetError(std::u16string_view error);
   void FocusName();
   bool HandleKeyEvent(views::Textfield*, const ui::KeyEvent&) override;
 
  private:
+  void FocusConfirmation();
+  bool OnKeyPressed(const ui::KeyEvent& event) override;
   void Submit();
   void UpdateAccountNote();
   raw_ptr<views::Label> title_ = nullptr;
@@ -45,6 +57,7 @@ class SidebarEditor final : public views::View,
   raw_ptr<views::Label> error_ = nullptr;
   raw_ptr<views::LabelButton> accept_button_ = nullptr;
   raw_ptr<views::LabelButton> cancel_button_ = nullptr;
+  ShellPalette palette_{};
   Purpose purpose_ = Purpose::kNewSpace;
   std::u16string accounts_;
   Accept accept_;

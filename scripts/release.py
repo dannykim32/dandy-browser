@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 
+import dandy_updates
 from chromium import APP_NAME, BUNDLE_ID, DATA_DIRECTORY, ROOT, Checkout, SetupError, install_model_client_resources
 from provenance import RECORD_NAME, bundle_digest, signing_helpers, verify_build_record
 
@@ -52,6 +53,10 @@ def inspect_bundle(bundle):
             shutil.copyfile(path, probe)
             deps = run("otool", "-L", probe, capture=True).splitlines()[1:]
             for dep in deps:
+                # otool prints a new, unindented heading for each slice of
+                # a universal binary. Inspect dependencies in every slice.
+                if dep.startswith(f"{probe} (architecture ") and dep.endswith("):"):
+                    continue
                 target = dep.strip().split(" (", 1)[0]
                 if target.startswith("/") and not target.startswith(("/System/", "/usr/lib/")):
                     raise SetupError("Non-system absolute dependency: " + target)
@@ -97,16 +102,30 @@ def stage_release(args):
         raise SetupError("Commit source changes before staging a release")
     checkout = Checkout(ROOT, configuration="distribution")
     provenance = verify_build_record(checkout, args.bundle)
+    # Staging runs in the source checkout. Signing kits need no network or feeds.
+    import site_protection
+    try:
+        site_protection.verify_snapshot()
+    except (ValueError, OSError) as error:
+        raise SetupError(str(error)) from error
     report = inspect_bundle(args.bundle)
     stage.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=stage.parent, prefix=".release-stage-") as directory:
         pending = Path(directory) / "candidate"
-        record = copy_unsigned_stage(args.bundle, signing_helpers(args.bundle), pending, provenance, report)
+        record = copy_unsigned_stage(args.bundle, signing_helpers(args.bundle), pending, provenance, report, checkout.src)
+        if getattr(args, "beta", None) is not None:
+            sdk = pending / dandy_updates.ARCHIVE
+            shutil.copyfile(args.sparkle_archive, sdk)
+            app = pending / "unsigned" / (APP_NAME + ".app")
+            record["updates"] = dandy_updates.stage(app, sdk, args.beta)
+            record.update(inspect_bundle(app))
+            record["staged_bundle_sha256"] = bundle_digest(app)
+            save(pending, record)
         pending.rename(stage)
     print(json.dumps(record, indent=2))
 
 
-def copy_unsigned_stage(bundle, packaging, stage, provenance, report):
+def copy_unsigned_stage(bundle, packaging, stage, provenance, report, src):
     unsigned = stage / "unsigned"
     unsigned.mkdir(parents=True)
     run("ditto", bundle.resolve(), unsigned / (APP_NAME + ".app"))
@@ -121,7 +140,7 @@ def copy_unsigned_stage(bundle, packaging, stage, provenance, report):
     )
     for original, name in resource_files:
         shutil.copy2(original, resources / name)
-    install_model_client_resources(ROOT, staged_app)
+    install_model_client_resources(ROOT, staged_app, src)
     (resources / RECORD_NAME).write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
     shutil.copytree(packaging, unsigned / packaging.name, symlinks=True)
     if bundle_digest(unsigned / packaging.name) != provenance["packaging_sha256"]:
@@ -207,6 +226,10 @@ def sign_with_helpers(args, record, identity, packaging, work):
     # the tested unsigned artifact and never change a running bundle.
     for part in parts.get_parts(config).values():
         run("codesign", "--remove-signature", signed / part.path)
+    if "updates" in record:
+        record["updates"]["public_key"] = dandy_updates.prepare_signing(
+            signed / (APP_NAME + ".app"), args.stage / dandy_updates.ARCHIVE,
+            identity[0], record["updates"])
     asyncio.run(parts.sign_chrome(paths, config, sign_framework=True))
     verify_signed(signed / (APP_NAME + ".app"))
     if destination.exists() or destination.is_symlink():
@@ -267,6 +290,13 @@ def seal_release(args, record):
     if destination.exists():
         raise SetupError("Release archive already exists")
     run("ditto", "-c", "-k", "--keepParent", bundle, destination)
+    if "updates" in record:
+        try:
+            dandy_updates.seal(args.stage / dandy_updates.ARCHIVE, bundle,
+                               destination, record["updates"])
+        except Exception:
+            destination.unlink()
+            raise
     with destination.open("rb") as archive:
         digest = hashlib.file_digest(archive, "sha256").hexdigest()
     (args.stage / "SHA256SUMS").write_text(f"{digest}  {destination.name}\n")
@@ -285,7 +315,9 @@ def signing_kit(args, record):
     shutil.copytree(args.stage / "unsigned", kit / "unsigned", symlinks=True)
     shutil.copy2(args.stage / "release.json", kit / "release.json")
     (kit / "scripts").mkdir()
-    for name in ("release.py", "chromium.py", "provenance.py"):
+    if "updates" in record:
+        shutil.copy2(args.stage / dandy_updates.ARCHIVE, kit / dandy_updates.ARCHIVE)
+    for name in ("release.py", "chromium.py", "provenance.py", "dandy_updates.py"):
         shutil.copy2(ROOT / "scripts" / name, kit / "scripts" / name)
     shutil.copy2(ROOT / "chromium.lock.json", kit / "chromium.lock.json")
     (kit / "README.txt").write_text(
@@ -300,6 +332,14 @@ def signing_kit(args, record):
         "python3 scripts/release.py seal --stage .\n"
         "Return the final Dandy Browser ZIP, SHA256SUMS and release.json for signed-artifact acceptance.\n"
         "The notary-upload.zip is an intermediate, not a release.\n")
+    if "updates" in record:
+        with (kit / "README.txt").open("a") as guide:
+            guide.write(
+                "This kit enables automatic updates. Beta 3 creates or reuses the Dandy beta "
+                "Sparkle key on this signing Mac. Keep the key in the Keychain and back it up "
+                "securely. Use this same Mac and key for future betas. Return the signed "
+                "beta.xml alongside the exact sealed ZIP. Never edit the feed or include "
+                "the signing key in any handoff. Nothing is published automatically.\n")
     destination = args.stage / "Dandy-Browser-signing-kit.zip"
     run("ditto", "-c", "-k", "--keepParent", kit, destination)
     with destination.open("rb") as archive:
@@ -315,7 +355,12 @@ def main():
     parser.add_argument("--bundle", type=Path)
     parser.add_argument("--identity")
     parser.add_argument("--notary-profile")
+    parser.add_argument("--beta", type=int, help="Enable Sparkle for this numbered beta")
+    parser.add_argument("--sparkle-archive", type=Path, help=dandy_updates.DOWNLOAD)
     args = parser.parse_args()
+    if args.beta is not None or args.sparkle_archive:
+        if args.action != "stage" or args.beta is None or not args.sparkle_archive:
+            parser.error("Use --beta and --sparkle-archive together when staging")
     if args.action in ("inspect", "stage") and args.bundle is None:
         parser.error("--bundle is required")
     if args.action != "inspect" and args.stage is None:

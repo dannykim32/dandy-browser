@@ -1,25 +1,28 @@
-# Release status
+# Dandy Browser release status
 
-Dandy Browser is an experimental preview for Apple Silicon Macs. The new browser controls are in English. Updates are manual. Check [Releases](https://github.com/dannykim32/dandy-browser/releases) for available builds and [installation instructions](PUBLIC_RELEASE.md) before testing.
+## Beta 14
 
-The beta 1 [source snapshot](https://github.com/dannykim32/dandy-browser/tree/3348a6431a90885f63f338cb9cd2b1d81f229c78) targets Chromium 159.0.8154.113. Google reported 16 security fixes in its [December 17 desktop release](https://chromereleases.googleblog.com/2026/12/stable-channel-update-for-desktop_01147941507.html). The previous signed ZIP at `aa61232d5f3c` also uses .113 but predates the changes to splits, Clear, pull requests, assistant permissions and layout.
+[Beta 14](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.14) is signed and notarized for Apple Silicon. Build `8154.113.14` uses Chromium `159.0.8154.113`.
 
-## Evidence and limits
+- **Browse.** ⌘T suggests history and bookmarks. ⇧⌘A finds open tabs. ⌘L selects the current address on one line. Choose **Commands** or type `>` to find actions.
+- **Connect an assistant.** Start from the welcome screen, New Tab or `>model`. Review permissions and try a sample prompt in Codex or Claude Code. Viewing the guide grants no access.
 
-- On December 17, the polished candidate at `3348a6431a90` passed 376 native cases without a visible window (180 browser, 190 session and six organization cases). Seven restart setup phases are counted separately. It also passed 18 Model access layout combinations and four connector permission checks. Its 120 offline tests and the identity check against the pinned upstream files passed locally.
-- A preceding build of the feature changes passed 378 native cases, including the three visible macOS checks for extension popups and typing before switching spaces. Those visible checks have not been repeated on the final package. Actual trackpad delivery and completeness of live GitHub search results remain unverified on this build.
-- The earlier ZIP at `aa61232d5f3c` passed signature, stapled notarization and Gatekeeper checks. Each new package requires independent verification, including a quarantined Finder installation.
-- Earlier upgrade tests retained folders and pinned pages across three spaces. Cookies and local storage stayed separate across two Chromium profiles. Tests with disposable profiles confirmed that a paired assistant could reconnect after restart and lost access on revocation.
-- Spaces, persistent folders and pins, native split views and external-link routing have been exercised in disposable macOS sessions. Earlier builds also passed a normal-profile upgrade and signed-in GitHub review-request workflow. Future versions need their own install and upgrade checks.
-- Native extension tests cover a Manifest V3 popup, content script, background worker, storage isolation and a native-messaging fixture. A temporary LastPass account passed a bounded save/fill/update/restart test on an earlier build. Other vendor helpers, Web Store flows and single sign-on integrations can behave differently.
-- Local trials paired Codex and Claude Code with a browser space. In the Codex desktop pairing trial a second chat reused the grant, and site actions opened a menu and followed a link. [Interface limits](MODEL_CLIENT_SETUP.md) · [Comparative measurements](WEBSITE_AGENT_BENCHMARK.md)
-- Production Safe Browsing is unconfigured. In development, a configured key allowed site warnings after the database initialized. The initial empty-database check allowed the visit, and the download-verdict endpoint returned HTTP 403. [Protection and data flows](PRIVACY_AND_DATA.md)
-- Chromium's open media formats are available. H.264/AAC and Widevine are outside this build. Sync, complete Arc migration and parity across extensions and assistive technology remain open.
+## What changed for assistants
 
-## What to verify on a candidate
+- **Stay in your Space.** [Browse in assistant tabs](MODEL_CLIENT_SETUP.md#background-tabs-after-beta-13) lets a paired assistant work in another already open regular Space. The assistant keeps its original window if you focus a second view. Current-page and settings access still require the paired Space to be selected.
+- **Fewer leftover tabs.** The connector asks the assistant to call `finish_task` after success or failure. Dandy also checks on disconnect. It preserves tabs you claim, edit or explicitly ask to keep. A chat reply alone does not signal completion.
+- **Clearer errors.** Some services isolate direct API responses. Dandy explains when the assistant should use the regular website instead. In a signed-in Grafana check, Explore returned the expected constant while a different Space stayed selected. Both isolated query routes were refused, and the test tabs were cleaned up. This check used no production metrics.
 
-Run the [native qualification checks](../CONTRIBUTING.md#repeatable-beta-checks) and verify the signed ZIP separately. The website search behind Pull Requests checks open reviews, assignments and authored PRs. It reads up to ten pages and 100 results per search. Team coverage depends on which requests GitHub includes for that account. Search results are a convenience, and can be incomplete.
+## Before using Dandy
 
-## Before offering a download
+- **Protection.** Production Safe Browsing is unconfigured. Do not rely on Dandy for malicious site or download warnings. Chromium may report missing Google API keys. Use your usual browser for sensitive tasks. [Protection and data flows](PRIVACY_AND_DATA.md)
+- **Media and extensions.** H.264, AAC and Widevine are outside this build. Extension popups, native helpers, single sign-on and assistive technology can vary. The new controls are in English.
+- **Migration.** There is no browser sync. [Chrome and Arc imports](BROWSER_IMPORT.md) create a new profile each time. Passwords and signed-in sessions stay behind.
+- **GitHub.** The live folder depends on GitHub search, account permissions and organization sign-in. Results can be partial. Review wait measures time since Dandy first saw a request.
+- **Assistants.** A local connection can return signed-in page content to your model host. [Review permissions](MODEL_CLIENT_SETUP.md) before connecting. [Website comparisons](WEBSITE_AGENT_BENCHMARK.md) describe specific test runs, not a guarantee on every site.
 
-Review the Chromium pin and relevant fixes, test the exact release commit, generate notices and third-party credits, and build and stage the standalone app. Sign and notarize it, staple the result and verify the returned archive. On a second Mac, test the actual quarantined download through Finder, including first launch, restart, spaces, external links and extension behavior. A binary release also needs a verified private reporting route, known limitations and manual update instructions. [Distribution](DISTRIBUTION.md) · [Security reports](../SECURITY.md)
+## Release checks
+
+The browser suite passed 294 headless phases and 33 visible phases. A signed Finder installation opened with one visible window and restarted successfully. Isolated upgrade checks from Beta 11 and Beta 13 preserved a test bookmark, cookie, local storage and Space catalog. Five requests reused one assistant tab and left none after disconnect. These checks used disposable profiles.
+
+In the signed-in Grafana check, both Spaces were already open in the development build. The test used `vector(1)` in Explore and verified a table cell containing `1`. A macOS activation monitor counted zero switches to Dandy during the probes. The browser was brought forward separately for setup and inspection. The dashboard closed asynchronously and the sidebar returned to its original count. Sign-in prompts can still require attention. A separate local fixture checked that 50 JSON lookups reused a single tab.

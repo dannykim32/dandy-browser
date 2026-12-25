@@ -1,9 +1,17 @@
 # Security reports
 
-Dandy is an experimental browser with manual updates. Check the [latest release notes](https://github.com/dannykim32/dandy-browser/releases) before testing. Older previews do not receive backported fixes.
+Dandy is an experimental browser. Update-enabled macOS builds check a signed feed when automatic updates are on. Check the [latest release notes](https://github.com/dannykim32/dandy-browser/releases) before testing. Older previews do not receive backported fixes.
 
 Please do not post exploit details, credentials, private pages or browser profiles in a public issue. Use [Security → Report a vulnerability](https://github.com/dannykim32/dandy-browser/security/advisories/new) for a private report. If that option is unavailable, open a public issue titled **Private security contact requested** without technical details so the maintainer can arrange a private channel.
 
 Include the affected source commit or app version, macOS version, a minimal reproduction and the impact. Use a disposable profile and public or fictional data when possible.
 
-The project retains Chromium's process, profile, extension and credential ownership, but this fork does not claim identical Google Chrome service protection or security response times. [Distribution limits](docs/DISTRIBUTION.md) describe the unfinished signing, update and service work.
+The project retains Chromium's process, profile, extension and credential ownership, but this fork does not claim identical Google Chrome service protection or security response times. [Distribution limits](docs/DISTRIBUTION.md) describe release checks and remaining gaps. Production Safe Browsing is unconfigured. Do not rely on Dandy for malicious website or download warnings.
+
+The development branch adds [limited local phishing warnings](docs/BETA_13.md#offline-phishing-warnings) for hosts on two lists. The snapshot expires after 30 days. This does not resolve production Google Safe Browsing or download protection.
+
+## Chromium patch review
+
+The read-only **Chromium release watch** workflow checks the Apple silicon Stable feed daily when GitHub Actions is enabled on the default branch. Before a release or if the workflow is unavailable, run `python3 scripts/check_upstream_release.py --include-staged` locally. Exit 2 calls for review even during a partial rollout. Exit 1 means the check was inconclusive. A current pin does not establish that the released app is current or that all advisories have been addressed.
+
+Review [Chrome release notes](https://chromereleases.googleblog.com/) against the shipping browser and source pin. Prioritize applicable active exploitation and critical fixes without waiting for an unrelated feature release. Rebuild, verify and sign a new release and test the previous version's upgrade path. The watch cannot change the source pin, publish a release or contact browser users.

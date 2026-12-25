@@ -12,6 +12,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 import tempfile
 
 from provenance import IntegrityError, audit_source, record_build
@@ -26,11 +27,35 @@ DATA_DIRECTORY = "PersonalChromium"
 OUT = "out/Personal"
 
 
-def install_model_client_resources(root, app):
+def settings_search_terms(grdp):
+    # English suggestions for the native Settings search field. Labels can be
+    # feature-gated at runtime, so never present these as installed controls.
+    terms = set()
+    for message in ET.parse(grdp).iter("message"):
+        name = message.get("name", "")
+        text = " ".join((message.text or "").split())
+        if (name.startswith("IDS_SETTINGS_") and not len(message)
+                and not any(word in name for word in ("ARIA", "SUBTITLE", "DESCRIPTION", "TOAST", "ERROR"))
+                and 4 <= len(text) <= 70 and text[0].isalpha()
+                and not any(ch in text for ch in ".$?!{}<>")):
+            terms.add(text)
+    return sorted(terms)
+
+
+def install_model_client_resources(root, app, src=None):
     resources = app / "Contents/Resources"
-    for relative, name in (("scripts/model_bridge_mcp.py", "personal_model_bridge_mcp.py"),
-                           ("docs/MODEL_CLIENT_SETUP.md", "MODEL_ACCESS.md")):
-        shutil.copy2(root / relative, resources / name)
+    guides = ("BETA_13.md", "MODEL_CLIENT_SETUP.md", "PRIVACY_AND_DATA.md",
+              "BROWSER_IMPORT.md", "SMART_TAB_NAMES.md", "BETA_10.md")
+    documents = {name: (root / "docs" / name).read_text(encoding="utf-8") for name in guides}
+    script = (root / "scripts/model_bridge_mcp.py").read_text(encoding="utf-8")
+    source = src if src is not None else Checkout(root).src
+    labels = settings_search_terms(source / "chrome/app/settings_strings.grdp")
+    marker = "HELP_DOCUMENTS = {}  # Dandy release guide"
+    if script.count(marker) != 1:
+        raise SetupError("Connector has no unique Dandy guide marker.")
+    (resources / "personal_model_bridge_mcp.py").write_text(
+        script.replace(marker, "HELP_DOCUMENTS = " + repr(documents) + "\nSETTINGS_TERMS = " + repr(labels)), encoding="utf-8")
+    shutil.copy2(root / "docs/MODEL_CLIENT_SETUP.md", resources / "MODEL_ACCESS.md")
 
 
 class SetupError(Exception):
@@ -71,7 +96,15 @@ class Checkout:
         if configuration not in ("development", "distribution"):
             raise SetupError("Unknown build configuration.")
         self.configuration = configuration
-        self.out = "out/Distribution" if configuration == "distribution" else OUT
+        self.out = OUT
+        if configuration == "distribution":
+            # Moving a large GN output tree invalidates its cached commands.
+            # Accept only a distinct leaf under src/out for parallel builds.
+            leaf = os.environ.get("DANDY_DISTRIBUTION_OUT", "Distribution")
+            if (not leaf.isascii() or not leaf.isalnum() or
+                    leaf.lower() == Path(OUT).name.lower()):
+                raise SetupError("Expected a distribution output name such as Distribution2")
+            self.out = f"out/{leaf}"
         self.config_file = self.root / "config" / (
             "mac-arm64-distribution.gn" if configuration == "distribution" else "mac-arm64.gn")
         self.lock = json.loads((self.root / "chromium.lock.json").read_text())
@@ -258,6 +291,8 @@ class Checkout:
 
     def configuration_stamp(self):
         suffix = "-distribution" if self.configuration == "distribution" else ""
+        if suffix and self.out != "out/Distribution":
+            suffix += "-" + Path(self.out).name
         return self.workspace / (".configured-fingerprint" + suffix)
 
     def verify_patches(self):
@@ -355,7 +390,7 @@ class Checkout:
         run(self.depot / "autoninja", "-C", self.out, "-j", str(jobs), *targets, cwd=self.src, env=self.env)
         app = self.verify_app()
         if self.configuration == "development":
-            install_model_client_resources(self.root, app)
+            install_model_client_resources(self.root, app, self.src)
         if record_provenance:
             self.verify_artwork(app)
             after = audit_source(self)

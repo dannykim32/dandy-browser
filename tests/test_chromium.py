@@ -19,6 +19,27 @@ spec.loader.exec_module(chromium)
 
 
 class CheckoutTests(unittest.TestCase):
+    def test_release_connector_embeds_only_bundled_guides_and_label_hints(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            app = Path(scratch) / "Dandy.app"
+            resources = app / "Contents/Resources"
+            resources.mkdir(parents=True)
+            strings = Path(scratch) / "chrome/app/settings_strings.grdp"
+            strings.parent.mkdir(parents=True)
+            strings.write_text('<grit-part><message name="IDS_SETTINGS_EXAMPLE">Example setting</message>'
+                               '<message name="IDS_SETTINGS_ARIA_LABEL">Ignore me</message></grit-part>')
+            chromium.install_model_client_resources(chromium.ROOT, app, Path(scratch))
+            scope = {"__name__": "test_adapter"}
+            exec((resources / "personal_model_bridge_mcp.py").read_text(), scope)
+            self.assertEqual(scope["SETTINGS_TERMS"], ["Example setting"])
+            self.assertIn("BETA_13.md", scope["HELP_DOCUMENTS"])
+            self.assertNotIn("STATUS.md", scope["HELP_DOCUMENTS"])
+            for query, hint in (("How do I find a tab in Dandy?", "⇧⌘A"),
+                                ("How do I open a new window?", "⌘N"),
+                                ("Change my space color", "Space color")):
+                matches = scope["guide_result"]("search_help", {"query": query})["matches"]
+                self.assertIn(hint, matches[0]["text"])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="chromium-test-")
         self.addCleanup(self.temp.cleanup)
@@ -209,6 +230,19 @@ class CheckoutTests(unittest.TestCase):
         (self.root / "config/mac-arm64.gn").write_text('target_cpu = "x64"\n')
         with self.assertRaisesRegex(chromium.SetupError, "Run configure"):
             self.checkout.build(4)
+
+    def test_parallel_distribution_output_preserves_build_isolation(self):
+        standard = chromium.Checkout(self.root, self.checkout.workspace, "distribution")
+        with patch.dict(chromium.os.environ, DANDY_DISTRIBUTION_OUT="Release2"):
+            other = chromium.Checkout(self.root, self.checkout.workspace, "distribution")
+            self.assertEqual(other.out, "out/Release2")
+            self.assertEqual(other.config_file, standard.config_file)
+            self.assertNotEqual(other.configuration_stamp(), standard.configuration_stamp())
+            self.assertEqual(chromium.Checkout(self.root, self.checkout.workspace).out, chromium.OUT)
+        for invalid in ("", "..", "personal", "/tmp", "foo/bar", "a b"):
+            with patch.dict(chromium.os.environ, DANDY_DISTRIBUTION_OUT=invalid):
+                with self.assertRaises(chromium.SetupError):
+                    chromium.Checkout(self.root, self.checkout.workspace, "distribution")
 
     def test_distribution_build_requests_the_signing_helpers(self):
         (self.root / "config/mac-arm64-distribution.gn").write_text("is_component_build = false\n")

@@ -25,6 +25,30 @@ int main() {
   constexpr char kSpace[] = "10000000-0000-4000-8000-000000000004";
   constexpr char kFolder[] = "10000000-0000-4000-8000-000000000001";
   EXPECT_CONTRACT(model.AddFolder(kFolder, "", "Preserve me", &error));
+  {
+    auto tree = model;
+    constexpr char nested[] = "10000000-0000-4000-8000-000000000012";
+    constexpr char live[] = "10000000-0000-4000-8000-000000000013";
+    constexpr char dormant[] = "10000000-0000-4000-8000-000000000014";
+    constexpr char favorite[] = "10000000-0000-4000-8000-000000000015";
+    EXPECT_CONTRACT(tree.AddFolder(nested, kFolder, "Nested", &error));
+    for (auto id : {live, dormant, favorite}) {
+      EXPECT_CONTRACT(tree.AdoptTab(id, &error));
+      EXPECT_CONTRACT(tree.Move(id, nested, "", &error));
+      EXPECT_CONTRACT(
+          tree.SetSavedPage(id, "https://example.org/", "Saved", &error));
+    }
+    EXPECT_CONTRACT(tree.SetFavorite(favorite, true, &error));
+    EXPECT_CONTRACT(!tree.DeleteFolder(live, {}, &error));
+    EXPECT_CONTRACT(tree.DeleteFolder(kFolder, {live}, &error));
+    EXPECT_CONTRACT(!tree.Find(kFolder) && !tree.Find(nested) &&
+                    !tree.Find(dormant));
+    EXPECT_CONTRACT(tree.Find(live) && tree.Find(live)->parent.empty() &&
+                    !tree.Find(live)->saved &&
+                    tree.Find(live)->saved_url.empty());
+    EXPECT_CONTRACT(tree.Find(favorite) && tree.Find(favorite)->favorite &&
+                    !tree.Find(favorite)->saved_url.empty());
+  }
   const auto before = model.snapshot();
   base::DictValue corrupt;
   corrupt.Set(kSpace, base::ListValue());

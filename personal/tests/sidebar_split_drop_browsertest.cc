@@ -5,6 +5,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/tabs/tab_change_type.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -28,6 +29,7 @@
 #include "ui/views/drag_controller.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/test/button_test_api.h"
+#include "ui/views/view_tracker.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 
@@ -86,6 +88,26 @@ class SidebarSplitDropBrowserTest : public InProcessBrowserTest {
   void CheckCenterDrop(bool delayed_done);
   std::string source_id_, target_id_;
 };
+
+IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest, IdleTabSignalsKeepRows) {
+  auto* strip = browser()->GetTabStripModel();
+  views::ViewTracker unchanged(Row(Root(), u"Target"));
+  ASSERT_TRUE(unchanged.view());
+  views::ViewTracker row(Row(Root(), u"Source"));
+  ASSERT_TRUE(row.view());
+  for (auto change : {TabChangeType::kResourceUsageOnly,
+                      TabChangeType::kAttentionOnly}) {
+    strip->NotifyTabChanged(strip->GetTabAtIndex(1), change);
+    base::RunLoop().RunUntilIdle();
+    ASSERT_TRUE(row.view());
+  }
+  ASSERT_TRUE(content::NavigateToURL(
+      strip->GetWebContentsAt(1), GURL("data:text/html,<title>Updated</title>Updated")));
+  ASSERT_TRUE(base::test::RunUntil([&] { return Row(Root(), u"Updated"); }));
+  ASSERT_TRUE(unchanged.view());
+  EXPECT_EQ(unchanged.view(), Row(Root(), u"Target"));
+  EXPECT_FALSE(Row(Root(), u"Source"));
+}
 
 IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,
                        CenterPairsHoveredTabsAfterDragEnds) {
@@ -339,11 +361,14 @@ IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,
     }));
     ASSERT_TRUE(field);
     ASSERT_TRUE(command_root);
+    EXPECT_FALSE(Named(command_root, u"Add Split View"));
+    EXPECT_FALSE(Named(command_root, u"Remove Split View"));
+    field->InsertOrReplaceText(u">");
     const bool removing = query == u">Remove Split View";
     EXPECT_EQ(!removing, Named(command_root, u"Add Split View") != nullptr);
     EXPECT_EQ(removing, Named(command_root, u"Remove Split View") != nullptr);
     // Real key dispatch into the shell-owned command bar, not a test callback.
-    field->InsertOrReplaceText(query);
+    field->InsertOrReplaceText(query.substr(1));
     static_cast<views::View*>(field)->OnKeyPressed(
         ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_RETURN, ui::EF_NONE));
     base::RunLoop().RunUntilIdle();

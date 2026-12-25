@@ -80,20 +80,8 @@ bool ReadOrganization(PrefService* prefs,
   return model->Restore(*version, std::move(nodes), error);
 }
 
-bool WriteOrganization(PrefService* prefs,
-                       const std::string& space,
-                       const OrganizationModel& model,
-                       std::string* error) {
-  OrganizationModel stored;
-  if (!ReadOrganization(prefs, space, &stored, error))
-    return false;
-  const auto* existing = prefs->GetDict(kOrganizationPref).FindDict(space);
-  if (existing && existing->FindInt("version") == 4 &&
-      stored.snapshot() == model.snapshot()) {
-    if (error)
-      error->clear();
-    return true;
-  }
+namespace {
+base::DictValue Encode(const OrganizationModel& model) {
   base::ListValue nodes;
   for (const auto& node : model.snapshot()) {
     base::DictValue value;
@@ -111,8 +99,46 @@ bool WriteOrganization(PrefService* prefs,
   base::DictValue value;
   value.Set("version", 4);
   value.Set("nodes", std::move(nodes));
+  return value;
+}
+}  // namespace
+
+bool WriteTabTransfer(PrefService* prefs,
+                      const std::string& source,
+                      const OrganizationModel& before,
+                      const OrganizationModel& after,
+                      const std::string& target,
+                      const OrganizationModel& old_target,
+                      const OrganizationModel& new_target) {
+  OrganizationModel a, b;
+  if (source == target || !ReadOrganization(prefs, source, &a, nullptr) ||
+      !ReadOrganization(prefs, target, &b, nullptr) ||
+      a.snapshot() != before.snapshot() ||
+      b.snapshot() != old_target.snapshot())
+    return false;
   auto dict = prefs->GetDict(kOrganizationPref).Clone();
-  dict.Set(space, std::move(value));
+  dict.Set(source, Encode(after));
+  dict.Set(target, Encode(new_target));
+  prefs->SetDict(kOrganizationPref, std::move(dict));
+  return true;
+}
+
+bool WriteOrganization(PrefService* prefs,
+                       const std::string& space,
+                       const OrganizationModel& model,
+                       std::string* error) {
+  OrganizationModel stored;
+  if (!ReadOrganization(prefs, space, &stored, error))
+    return false;
+  const auto* existing = prefs->GetDict(kOrganizationPref).FindDict(space);
+  if (existing && existing->FindInt("version") == 4 &&
+      stored.snapshot() == model.snapshot()) {
+    if (error)
+      error->clear();
+    return true;
+  }
+  auto dict = prefs->GetDict(kOrganizationPref).Clone();
+  dict.Set(space, Encode(model));
   prefs->SetDict(kOrganizationPref, std::move(dict));
   if (error)
     error->clear();

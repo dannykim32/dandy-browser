@@ -1,0 +1,39 @@
+--- a/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
++++ b/chrome/browser/ui/browser_web_contents_delegate/BUILD.gn
+@@ -46,6 +46,9 @@
+       "//content/public/browser",
+       "//ui/base",
+     ]
++    if (is_mac) {
++      deps += [ "//personal:workspace" ]
++    }
+     if (use_aura) {
+       deps += [ "//chrome/browser/ui:overscroll_pref_manager" ]
+     }
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -99,6 +99,9 @@
+ #include "extensions/common/extension_features.h"
+ #include "extensions/common/manifest_handlers/background_info.h"
+ #include "personal/model_frame_snapshot.h"
++#if BUILDFLAG(IS_MAC)
++#include "personal/workspace.h"
++#endif
+ #include "third_party/blink/public/common/features_generated.h"
+ #include "third_party/blink/public/common/manifest/manifest.h"
+ #include "third_party/blink/public/common/page/drag_operation.h"
+@@ -653,6 +656,14 @@
+       source && blocked_content::ConsiderForPopupBlocking(
+                     popup_delegate->nav_params()->disposition);
+ 
++#if BUILDFLAG(IS_MAC)
++  // Consume a handled gesture after popup policy, without giving the
++  // initiating page a reference to the existing live document.
++  if (!navigation_handle_callback &&
++      personal::ReuseUserLink(&browser_.get(), source, params)) {
++    return nullptr;
++  }
++#endif
+   chrome::ConfigureTabGroupForNavigation(popup_delegate->nav_params());
+ 
+   base::WeakPtr<content::NavigationHandle> navigation_handle =

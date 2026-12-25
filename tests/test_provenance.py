@@ -40,6 +40,11 @@ class ProvenanceTests(unittest.TestCase):
         src = workspace / "src"
         depot = root / ".tools/depot_tools"
         repository(src)
+        (src / "chrome/app").mkdir(parents=True)
+        (src / "chrome/app/settings_strings.grdp").write_text(
+            '<grit-part><message name="IDS_SETTINGS_SAMPLE">Sample label</message></grit-part>')
+        git(src, "add", "chrome")
+        git(src, "commit", "-qm", "Settings fixture")
         repository(depot)
         (root / "patches").mkdir()
         (src / "input").write_text("patched\n")
@@ -55,9 +60,11 @@ class ProvenanceTests(unittest.TestCase):
         (root / "scripts").mkdir()
         for name in ("chromium.py", "provenance.py"):
             (root / "scripts" / name).write_text("# build script\n")
-        (root / "scripts/model_bridge_mcp.py").write_text("# model adapter fixture\n")
+        (root / "scripts/model_bridge_mcp.py").write_text("HELP_DOCUMENTS = {}  # Dandy release guide\n")
         (root / "docs").mkdir()
         (root / "docs/MODEL_CLIENT_SETUP.md").write_text("Model setup fixture\n")
+        for name in ("BETA_13", "PRIVACY_AND_DATA", "BROWSER_IMPORT", "SMART_TAB_NAMES", "BETA_10"):
+            (root / "docs" / (name + ".md")).write_text("Guide fixture")
         (root / "LICENSE").write_text("project license\n")
         (root / "NOTICE.md").write_text("notices\n")
         (root / "licenses").mkdir()
@@ -243,6 +250,7 @@ class ProvenanceTests(unittest.TestCase):
         release_record = json.loads((stage / "release.json").read_text())
         release.verify_unsigned(stage, release_record)
         staged = stage / "unsigned" / (release.APP_NAME + ".app")
+        self.assertIn("Sample label", (staged / "Contents/Resources/personal_model_bridge_mcp.py").read_text())
         self.assertEqual((staged / "Contents/Resources/PERSONAL_LICENSE.txt").read_text(),
                          "project license\n")
         self.assertEqual(json.loads((staged / "Contents/Resources" / p.RECORD_NAME).read_text())
