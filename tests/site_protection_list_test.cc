@@ -44,7 +44,7 @@ struct Spec {
   std::string count = "100";
   std::string source = "One " + std::string(64, 'a') + " https://one.test/";
   std::string notices = "notice <b>\n";
-  std::string tail;
+  std::string tail = {};
 };
 
 std::string Hosts(int count = 100) {
