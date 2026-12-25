@@ -1,4 +1,4 @@
-// Copyright 2026 Personal Chromium Authors.
+// Copyright 2026 Dandy Browser Authors.
 // SPDX-License-Identifier: MPL-2.0
 #ifndef PERSONAL_MODEL_CONTROLS_H_
 #define PERSONAL_MODEL_CONTROLS_H_

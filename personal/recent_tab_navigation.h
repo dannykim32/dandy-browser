@@ -1,4 +1,4 @@
-// Copyright 2026 Personal Chromium Authors.
+// Copyright 2026 Dandy Browser Authors.
 // SPDX-License-Identifier: MPL-2.0
 #ifndef PERSONAL_RECENT_TAB_NAVIGATION_H_
 #define PERSONAL_RECENT_TAB_NAVIGATION_H_

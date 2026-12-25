@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Personal Chromium Authors.
+# Copyright 2026 Dandy Browser Authors.
 # SPDX-License-Identifier: MPL-2.0
 """Package the reviewed phishing snapshot as signed data. Development only.
 

@@ -1,4 +1,4 @@
-// Copyright 2026 Personal Chromium Authors.
+// Copyright 2026 Dandy Browser Authors.
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/browser_import.h"
 #include "third_party/skia/include/core/SkBitmap.h"
