@@ -5,10 +5,13 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import html
+import os
 from pathlib import Path
 import re
 import sys
-from urllib.request import urlopen
+import tempfile
+import time
+from urllib.request import HTTPRedirectHandler, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 TABLE = ROOT / "personal" / "reported_hosts.inc"
@@ -17,6 +20,8 @@ SOURCES = {
     "Phishing.Database": "https://phish.co.za/latest/phishing-domains-ACTIVE.txt",
 }
 MAX_BYTES = 32 * 1024 * 1024
+SOCKET_TIMEOUT = 35
+MAX_SECONDS = 180
 LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 CANARY = "site-warning.dandy.test"
 
@@ -33,14 +38,56 @@ def hosts(data):
     return result
 
 
+class RefuseRedirects(HTTPRedirectHandler):
+    """Fail on the 3xx response itself, before contacting its target."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError("Provider redirected the request")
+
+
 def fetch(url):
-    with urlopen(url, timeout=35) as response:
+    deadline = time.monotonic() + MAX_SECONDS
+    data = bytearray()
+    with build_opener(RefuseRedirects).open(url, timeout=SOCKET_TIMEOUT) as response:
         if response.url != url or response.status != 200:
             raise ValueError("Unexpected provider response")
-        data = response.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise ValueError("Oversized provider response")
-    return data
+        expected = response.headers.get("Content-Length")
+        # read1 returns after one socket read, so a slow drip meets the deadline.
+        while chunk := response.read1(65536):
+            data += chunk
+            if len(data) > MAX_BYTES:
+                raise ValueError("Oversized provider response")
+            if time.monotonic() > deadline:
+                raise ValueError("Provider response took too long")
+    if expected is not None and len(data) != int(expected):
+        raise ValueError("Incomplete provider response")
+    return bytes(data)
+
+
+def replace_file(path, data):
+    """Swap in complete, flushed bytes or leave the existing file alone."""
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o644
+    # The same directory keeps the final rename on one filesystem.
+    descriptor, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    pending = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+        if pending.read_bytes() != data:
+            raise ValueError("Staged file differs from the validated data")
+        pending.chmod(mode)
+        os.replace(pending, path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def refresh(now, path=None):
+    """Fetch, build and validate everything before touching the snapshot."""
+    table = build({name: fetch(url) for name, url in SOURCES.items()}, now)
+    check(table, now)
+    replace_file(path or TABLE, table.encode())
 
 
 def build(sources, now):
@@ -98,9 +145,7 @@ def main():
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
     if args.refresh:
-        table = build({name: fetch(url) for name, url in SOURCES.items()}, now)
-        check(table, now)
-        TABLE.write_text(table)
+        refresh(now)
     print(f"Verified {verify_snapshot()} exact host matches from two lists.")
 
 
