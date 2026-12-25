@@ -6,15 +6,15 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <sparkle:bundleIdentifier>io.github.dannykim32.PersonalChromium</sparkle:bundleIdentifier>
         <item>
             <title>159.0.8154.113</title>
-            <pubDate>Wed, 23 Dec 2026 19:42:15 -0700</pubDate>
-            <sparkle:version>8154.113.11</sparkle:version>
+            <pubDate>Thu, 24 Dec 2026 20:30:53 -0700</pubDate>
+            <sparkle:version>8154.113.14</sparkle:version>
             <sparkle:shortVersionString>159.0.8154.113</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.11/Dandy-Browser-159.0.8154.113-ef9e7d643fc8-mac-arm64.zip" length="196559923" type="application/octet-stream" sparkle:edSignature="kpzPD4znQUkazloqKYHLw9rXymsaKVBhiSa6IOjFyk4/VD0t8qEpIEXMIgYwN5GOeV+k80Qt3SFbnNVx43F8Bw=="></enclosure>
+            <enclosure url="https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.14/Dandy-Browser-159.0.8154.113-529b378ee165-mac-arm64.zip" length="196786781" type="application/octet-stream" sparkle:edSignature="p8UReI4va1xOpSTVBnqTMJYEiir4z8Ilo7XljFoF25SHzs+bA1N45ANLv1WhN4BSYqbAuA6Sb3az9Yc8gjoUBw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Glz18Wu1y4MRtCJFqRyH/nIm6XtZOb9ATw+k0amVyYsz0xoZAJHoTFSJ+KAhh+9APzcr1i+TzM8GYLZDZruYCg==
+edSignature: ulOYMZ5xwbDG4KPItD2gx3RPLPXmwdIt4FBBDH5Ty9P9FH+J/fsWdu/kRzY+f7yf3E2Uq+sJCW1mlGZdDMHPDg==
 length: 1298
 -->
