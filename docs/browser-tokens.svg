@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 276" width="1040" height="276" role="img" aria-labelledby="title desc">
   <title id="title">81% fewer browser text tokens per chat</title>
-  <desc id="desc">Both integrations completed 12 of 12 tasks with Claude Code. Dandy used a median of 4,011 tokens in browser calls and replies versus 21,363 for agent-browser on Chrome. Three chats per integration.</desc>
+  <desc id="desc">Both integrations completed 12 of 12 tasks with Claude Code. Dandy used a median of 4,157 tokens in browser calls and replies versus 21,360 for agent-browser on Chrome. Three chats per integration.</desc>
   <rect width="1040" height="276" rx="22" fill="#102f28"/>
   <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" fill="#f7fff9">
     <text x="37" y="49" fill="#aff0c4" font-weight="600" font-size="17" letter-spacing="2">CLAUDE CODE  /  12 TASKS</text>
@@ -9,12 +9,12 @@
     <text x="37" y="230" font-size="20" fill="#c6ddd3">Both finished 12 of 12.</text>
     <path d="M361 36V240" stroke="#426157"/>
     <g font-size="23">
-      <text x="398" y="63" font-weight="600">Dandy</text>
-      <text x="999" y="63" text-anchor="end" font-weight="600">4,011</text>
+      <text x="398" y="63" font-weight="600">Dandy · Beta 12 test</text>
+      <text x="999" y="63" text-anchor="end" font-weight="600">4,157</text>
       <rect x="398" y="79" width="600" height="22" rx="5" fill="#284b40"/>
-      <rect x="398" y="79" width="112.65" height="22" rx="5" fill="#ffde84"/>
+      <rect x="398" y="79" width="116.77" height="22" rx="5" fill="#ffde84"/>
       <text x="398" y="146">agent-browser on Chrome</text>
-      <text x="999" y="146" text-anchor="end">21,363</text>
+      <text x="999" y="146" text-anchor="end">21,360</text>
       <rect x="398" y="162" width="600" height="22" rx="5" fill="#91d9b2"/>
     </g>
     <text x="398" y="230" font-size="19" fill="#c6ddd3">Median tokens in browser requests and replies per chat</text>

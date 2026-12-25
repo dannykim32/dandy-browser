@@ -1,8 +1,8 @@
 # Dandy Browser release status
 
-## Beta 14 candidate
+## Beta 14
 
-This source targets Apple Silicon build `8154.113.14`. Check [GitHub Releases](https://github.com/dannykim32/dandy-browser/releases) for the latest signed download. The source can be ahead of the published app.
+[Beta 14](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.14) is signed and notarized for Apple Silicon. Build `8154.113.14` uses Chromium `159.0.8154.113`.
 
 - **Browse.** ⌘T suggests history and bookmarks. ⇧⌘A finds open tabs. ⌘L selects the current address on one line. Choose **Commands** or type `>` to find actions.
 - **Connect an assistant.** Start from the welcome screen, New Tab or `>model`. Review permissions and try a sample prompt in Codex or Claude Code. Viewing the guide grants no access.
@@ -23,4 +23,6 @@ This source targets Apple Silicon build `8154.113.14`. Check [GitHub Releases](h
 
 ## Release checks
 
-The candidate must pass the [local checks](../README.md) and desktop tests before signing. Distribution also requires Developer ID signing, notarization, a Finder install and launch check, and update verification. See the [Beta 10 comparison](BETA_10.md) for earlier measurements.
+The browser suite passed 294 headless phases and 33 visible phases. A signed Finder installation opened with one visible window and restarted successfully. Isolated upgrade checks from Beta 11 and Beta 13 preserved a test bookmark, cookie, local storage and Space catalog. Five requests reused one assistant tab and left none after disconnect. These checks used disposable profiles.
+
+In the signed-in Grafana check, both Spaces were already open in the development build. The test used `vector(1)` in Explore and verified a table cell containing `1`. A macOS activation monitor counted zero switches to Dandy during the probes. The browser was brought forward separately for setup and inspection. The dashboard closed asynchronously and the sidebar returned to its original count. Sign-in prompts can still require attention. A separate local fixture checked that 50 JSON lookups reused a single tab.

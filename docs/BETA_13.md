@@ -1,6 +1,6 @@
 # Why switch to Dandy?
 
-**Development build for Apple Silicon.** Two Space windows, the tab finder, tour and offline phishing check are outside the signed Beta 12 candidate. [Beta 12 comparisons](BETA_12.md) cover a different build.
+**Included in Beta 14 for Apple Silicon.** This guide describes the features introduced during Beta 13 development. [Beta 12 comparisons](BETA_12.md) cover a different build.
 
 ## Try the tour
 
