@@ -2,9 +2,11 @@
 
 **I built Dandy to replace Arc on my Mac.**
 
-When [Arc announced it was shutting down](https://resources.arc.net/hc/en-us/articles/44412972248471-Arc-Sunset-Key-Dates-and-What-to-Expect), I wanted to keep the way I worked. When I came back to a project, I knew where to find its tabs.
+What I loved about Arc was how easy it was to leave a project and pick it back up. When [Arc announced it was shutting down](https://resources.arc.net/hc/en-us/articles/44412972248471-Arc-Sunset-Key-Dates-and-What-to-Expect), I decided to build the browser I wanted to switch to.
 
-Dandy is an open-source Mac browser built around that idea. A **Space** keeps a project’s tabs, folders and pins together in the sidebar. Open the same Space in two windows and choose a different tab in each.
+Dandy is an open-source Mac browser. Create a **Space** for work, another for personal browsing and one for your side project. Each Space keeps its tabs, folders and pins together. You choose which Spaces share sign-ins and which use separate profiles.
+
+You can also give Codex or Claude Code permission to check a dashboard in one Space while you keep working in another.
 
 **Still have your Arc data?** [Preview a local import](docs/BROWSER_IMPORT.md) to bring over Spaces, nested folders, pins and Favorites. Unpinned tabs become saved links. You’ll sign in again.
 
@@ -14,9 +16,9 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 ## Dandy in 49 seconds
 
-**Fifty tabs open. Where’s the one you actually need?**
+**Switch projects without losing your place.**
 
-Find it by name and open it beside the page you’re reading. See how to bring your folders over from Arc and give Codex or Claude Code its own background tabs.
+Watch me import a sample Arc sidebar, compare two pages side by side and switch from planning a trip to working on a design. Then see how to give an assistant its own background tabs.
 
 https://github.com/user-attachments/assets/290fbdad-b680-4bb9-bf31-bd8c04c12cb5
 
@@ -26,13 +28,13 @@ https://github.com/user-attachments/assets/290fbdad-b680-4bb9-bf31-bd8c04c12cb5
 
 ## What changes when you switch
 
-**Close the page. Keep the pin.** Press **⌘D** to pin a page. Close it when you’re done. Its link stays in the folder where you put it. Clear the temporary tabs in one go, with 20 seconds to undo.
-
 **Organize tabs with Spaces. Separate accounts with profiles.** Give Work and Research their own Spaces and use the same profile to stay signed in across both. Use a different profile for Personal to keep its cookies, sign-ins and extensions separate. [How Spaces work](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
 
-**Reopen a link without making a duplicate.** Press **⌘T** and enter the exact address of a page already open in this Space. Dandy [returns to it without reloading](docs/BETA_10.md#keeping-one-copy-of-a-page), even if you’re halfway through a reply. Choose **Duplicate tab** when you want a copy.
-
 **One Space, two windows.** Press **⌘N** to open a second window in the current Space. Write in one window and read in the other. Reorder tabs in either sidebar and both update. You can even read two parts of the same page. [How separate views handle drafts](docs/BETA_13.md#two-windows-in-one-space)
+
+**Close the page. Keep the pin.** Press **⌘D** to pin a page. Close it when you’re done. Its link stays in the folder where you put it. Clear the temporary tabs in one go, with 20 seconds to undo.
+
+**Reopen a link without making a duplicate.** Press **⌘T** and enter the exact address of a page already open in this Space. Dandy [returns to it without reloading](docs/BETA_10.md#keeping-one-copy-of-a-page), even if you’re halfway through a reply. Choose **Duplicate tab** when you want a copy.
 
 **Tell similar tabs apart.** Five pages might all start with “PostgreSQL: Documentation…”. See *SELECT · PostgreSQL* and *UPDATE · PostgreSQL* at a glance. Optional [smart tab names](docs/SMART_TAB_NAMES.md) run locally without an AI service.
 
