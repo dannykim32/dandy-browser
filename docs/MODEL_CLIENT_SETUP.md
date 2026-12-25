@@ -1,6 +1,6 @@
 # Connect Codex or Claude Code to Dandy
 
-Dandy’s MCP server is named `dandy`. Early previews registered it as `personal_chromium`. From the [Beta 15 development build](BETA_15.md), clicking **Connect** moves that entry to `dandy`. Start a new chat afterward. Your assistant may ask again before using a tool, because it stores approvals by server name. If you restricted tools under the old name, Dandy keeps the old entry so the limits still apply. To move it yourself, set the same limits on `dandy`, remove the old entry and connect again. Restrictions kept in a single project’s settings are not detected.
+Dandy’s MCP server is named `dandy`. Early previews registered it as `personal_chromium`. Reconnecting keeps whichever name you have, because your assistant attaches tool rules to that name. Both names work. If both are registered, **Connect** points each at the Space you chose. You can [change the name yourself](#change-an-old-connection-name).
 
 An upgrade can start Python through a different symlink. Dandy accepts that change when both paths identify the same executable and the adapter, arguments and transport still match. Reconnecting refreshes the adapter and the selected Space without adding a duplicate server. A disabled server stays disabled. If the registration points elsewhere, check the server in your assistant’s MCP settings before removing it. Only remove an obsolete Dandy entry, then reconnect from **Model access** and start a new chat. Leave Dandy’s application support folders in place. Older directory names still hold active profiles and connector files.
 
@@ -17,6 +17,16 @@ C92 testers use **⌘T → Model access** and the site checkbox in the earlier p
 The Connect button installs a local MCP server through the host’s own settings. The host must be installed on this Mac. The normal chat uses your host’s selected model. If Codex reports an unsupported model before any tool runs, choose a model available to your account. A host may still ask before using tools according to its own approval settings.
 
 Pairing lasts seven days from the time you click Connect. You can quit and reopen the browser or the assistant during that week. Keep the paired Space selected for current-page access and settings changes. In current-page mode the browser supplies the active tab’s main document, including signed-in content visible there. In assistant-tab mode the chat opens its own background tab in the paired space. Each host can point at one profile at a time. To stop access early, open **Model access** in the paired profile and click **Revoke** for that host. After expiry, click **Connect** again. To stop loading the integration in new chats, remove `dandy` (or an older `personal_chromium` entry) in the host’s MCP settings.
+
+## Change an old connection name
+
+This is optional. Rules written for `personal_chromium` do **not** apply to `dandy`, so copy them first. A missed deny rule leaves that tool available under the new name.
+
+1. Find every rule that names `personal_chromium`. For Claude Code, check user settings, each project’s `.claude/settings.json` and `.claude/settings.local.json`, and any settings managed by your organization. For Codex, check the server’s enabled and disabled tools in `~/.codex/config.toml` and in project configuration.
+2. Add the same rules for `dandy`.
+3. Remove the old entry with `claude mcp remove --scope user personal_chromium` or `codex mcp remove personal_chromium`.
+4. In Dandy, open **Model access** and click **Connect**. This registers `dandy`. Start a new chat.
+5. Check that a tool you restricted is still restricted.
 
 ## Dandy help and settings in Beta 13
 

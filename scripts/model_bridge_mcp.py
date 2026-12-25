@@ -118,7 +118,7 @@ def write_adapter(path):
 
 SERVER_NAME = "dandy"
 CONNECTORS = "Library/Application Support/Dandy Connectors"
-# From before the browser was named Dandy. Used only to find and move old setups.
+# From before the browser was named Dandy. Used only to recognize old setups.
 OLD_SERVER_NAME = "personal_chromium"
 OLD_CONNECTORS = "Library/Application Support/Personal Chromium Connectors"
 
@@ -150,33 +150,25 @@ def refresh_adapter(root, host, pair_dir):
     write_adapter(adapter)
 
 
-def can_rename(host, details):
-    """Whether moving an old registration to the new name would lose nothing.
-
-    Tool restrictions belong to the server name. Leave a customized entry alone
-    rather than silently dropping a limit the user chose.
-    """
+def runs_adapter(host, details, arguments):
+    """Whether a host's reported registration is exactly this adapter."""
     if host == "codex":
-        record = json.loads(details)
-        extra = {key for key, value in record.items() if value} - {"name", "enabled", "transport"}
-        return not extra and not {
-            key for key, value in record["transport"].items() if value} - {"type", "command", "args"}
-    lines = [line.strip() for line in details.splitlines()]
-    if not any(line.startswith("Scope: User") for line in lines) or any(
-            line.startswith("Environment") for line in lines):
-        return False
-    try:
-        rules = json.loads((Path.home() / ".claude/settings.json").read_text()).get("permissions", {})
-        return not any(f"mcp__{OLD_SERVER_NAME}" in str(rule)
-                       for kind in ("deny", "ask") for rule in rules.get(kind, []))
-    except FileNotFoundError:
-        return True
-    except (OSError, ValueError, AttributeError, TypeError):
-        return False
+        transport = json.loads(details).get("transport", {})
+        return (transport.get("type") == "stdio" and transport.get("args") == arguments and
+                same_interpreter(transport.get("command"), sys.executable))
+    lines = {line.strip() for line in details.splitlines()}
+    commands = [line.removeprefix("Command: ") for line in lines if line.startswith("Command: ")]
+    return ("Type: stdio" in lines and "Args: " + " ".join(arguments) in lines and
+            len(commands) == 1 and same_interpreter(commands[0], sys.executable))
 
 
 def install_host(host, pair_dir, install_root=None, executable=None, old_root=None):
-    """Register a stable adapter once. Renewals only update its selected binding."""
+    """Register a new connection as dandy. Never edit an existing registration.
+
+    Hosts attach tool rules to the server name, and some rules live in projects
+    or managed settings that this process cannot see. Renaming or replacing an
+    entry could drop them, so a verified entry keeps whatever name it has.
+    """
     # Existing host registrations execute the adapter from this stable path.
     if install_root is None:
         old_root = old_root or Path.home() / OLD_CONNECTORS
@@ -184,15 +176,8 @@ def install_host(host, pair_dir, install_root=None, executable=None, old_root=No
     directory = root / host
     private_directory(directory)
 
-    def command(location):
-        return [sys.executable, str(location / host / "browser_mcp.py"), "--installed", host]
-
-    def registration(server, spec):
-        return (["mcp", "add", server, "--", *spec] if host == "codex" else
-                ["mcp", "add", "--scope", "user", "--transport", "stdio", server, "--", *spec])
-
-    def removal(server):
-        return ["mcp", "remove", *([] if host == "codex" else ["--scope", "user"]), server]
+    def arguments(location):
+        return [str(location / host / "browser_mcp.py"), "--installed", host]
 
     # Finder-launched apps get a short PATH. A host installed with npm may
     # itself require node through /usr/bin/env, even when we know its path.
@@ -214,50 +199,38 @@ def install_host(host, pair_dir, install_root=None, executable=None, old_root=No
         return subprocess.run([cli, *args], cwd=directory, capture_output=True,
                               text=True, timeout=30, env={**os.environ, "PATH": search_path})
 
-    # Never replace an unrelated server or leave two names for one connector.
-    name = SERVER_NAME
-    for candidate in (SERVER_NAME, OLD_SERVER_NAME):
-        existing = run(["mcp", "get", candidate, *(["--json"] if host == "codex" else [])])
-        if existing.returncode == 0:
-            name = candidate
-            break
-        if "no mcp server named" not in (existing.stdout + existing.stderr).lower():
-            raise BridgeError("The host could not read its MCP settings. Resolve its reported configuration error before connecting.")
-    if existing.returncode == 0:
-        if host == "codex":
-            record = json.loads(existing.stdout)
-            if record.get("enabled") is False:
-                raise BridgeError(f"Enable {name} in Codex MCP settings, then connect again.")
-            transport = record.get("transport", {})
+    verified, disabled, unrelated = [], [], []
+    for name in (SERVER_NAME, OLD_SERVER_NAME):
+        existing = run(["mcp", "get", name, *(["--json"] if host == "codex" else [])])
+        if existing.returncode:
+            if "no mcp server named" not in (existing.stdout + existing.stderr).lower():
+                raise BridgeError("The host could not read its MCP settings. Resolve its reported configuration error before connecting.")
+            continue
+        location = next((place for place in (root, old_root) if place and
+                         runs_adapter(host, existing.stdout, arguments(place))), None)
+        if not location:
+            unrelated.append(name)
+        elif host == "codex" and json.loads(existing.stdout).get("enabled") is False:
+            disabled.append(name)
+        elif location not in verified:
+            verified.append(location)
 
-            def matches(spec):
-                return (same_interpreter(transport.get("command"), spec[0]) and
-                        transport.get("args") == spec[1:] and transport.get("type") == "stdio")
-        else:
-            lines = {line.strip() for line in existing.stdout.splitlines()}
-            commands = [line.removeprefix("Command: ") for line in lines if line.startswith("Command: ")]
-
-            def matches(spec):
-                return (len(commands) == 1 and same_interpreter(commands[0], spec[0]) and
-                        "Args: " + " ".join(spec[1:]) in lines and "Type: stdio" in lines)
-        registered = next((location for location in (root, old_root)
-                           if location and matches(command(location))), None)
-        if not registered:
-            raise BridgeError(f"An existing {name} registration points elsewhere. Remove or rename it in the host before connecting.")
-        if name == OLD_SERVER_NAME and can_rename(host, existing.stdout):
-            # Add before removing, so a failure leaves a working connection.
-            write_adapter(directory / "browser_mcp.py")
-            if run(registration(SERVER_NAME, command(root))).returncode == 0:
-                if run(removal(OLD_SERVER_NAME)).returncode == 0:
-                    registered = root
-                else:
-                    run(removal(SERVER_NAME))
-        directory = registered / host
-        private_directory(directory)
-    write_adapter(directory / "browser_mcp.py")
-    if existing.returncode and run(registration(SERVER_NAME, command(root))).returncode:
-        raise BridgeError("The host could not register dandy. Check its MCP settings and retry Connect.")
-    atomic_write(directory / "binding", os.fsencode(pair_dir))
+    if not verified:
+        if disabled:
+            raise BridgeError(f"Enable {disabled[0]} in Codex MCP settings, then connect again.")
+        if unrelated:
+            raise BridgeError(f"An existing {unrelated[0]} registration points elsewhere. Remove or rename it in the host before connecting.")
+        write_adapter(directory / "browser_mcp.py")
+        spec = [SERVER_NAME, "--", sys.executable, *arguments(root)]
+        if run(["mcp", "add", *([] if host == "codex" else ["--scope", "user", "--transport", "stdio"]), *spec]).returncode:
+            raise BridgeError("The host could not register dandy. Check its MCP settings and retry Connect.")
+        verified.append(root)
+    # Both names can be in use at once. Point each at the Space just chosen, so
+    # neither is left reading an earlier one.
+    for location in verified:
+        private_directory(location / host)
+        write_adapter(location / host / "browser_mcp.py")
+        atomic_write(location / host / "binding", os.fsencode(pair_dir))
 
 
 def private_read(path):

@@ -680,7 +680,7 @@ class ModelBridgeAdapterTest(unittest.TestCase):
             with mock.patch.object(bridge.subprocess, "run", return_value=result) as run:
                 with self.assertRaises(bridge.BridgeError):
                     bridge.install_host("codex", pair.parent / "other", client.parent, executable="/fixture/host")
-                run.assert_called_once()
+                self.assertEqual({call.args[0][2] for call in run.call_args_list}, {"get"})
                 self.assertEqual((client / "binding").read_text(), str(pair))
 
     def test_finder_can_launch_a_host_and_its_sibling_dependency(self):
@@ -717,64 +717,99 @@ class ModelBridgeAdapterTest(unittest.TestCase):
             bridge.install_host("codex", home / "profile", home / "connectors")
         self.assertEqual([call.args[0][0] for call in run.call_args_list], [str(host)] * 3)
 
-    def reconnect_old_registration(self, host, changes=None, settings=None, scope="User config", failing=None):
-        """Connect with an entry from an early preview. Returns host calls and both folders."""
+    def reconnect(self, host, entries):
+        """Connect against a fake host whose registrations are `entries`.
+
+        Each entry maps a server name to (folder, changes). A folder of None
+        points at an unrelated program. The fake keeps real state, so an edit to
+        any registration shows up as a difference.
+        """
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        old, new = home / "Old" / host, home / "New" / host
-        old.mkdir(mode=0o700, parents=True)
-        (home / ".claude").mkdir()
-        if settings is not None:
-            (home / ".claude/settings.json").write_text(settings)
-        spec = [str(old / "browser_mcp.py"), "--installed", host]
-        record = {"name": "personal_chromium", "enabled": True, "disabled_tools": None, "transport": {
-            "type": "stdio", "command": sys.executable, "args": spec, "env": None}, **(changes or {})}
-        details = (json.dumps(record) if host == "codex" else
-                   f"  Scope: {scope}\n  Type: stdio\n  Command: {sys.executable}\n  Args: {' '.join(spec)}")
+        roots = {"new": home / "New", "old": home / "Old"}
+        servers = {}
+        for name, (folder, changes) in entries.items():
+            program = roots[folder] / host / "browser_mcp.py" if folder else home / "unrelated.py"
+            servers[name] = {"name": name, "enabled": True, "disabled_tools": None, "transport": {
+                "type": "stdio", "command": sys.executable,
+                "args": [str(program), "--installed", host]}, **changes}
+        before = json.dumps(servers)
         calls = []
 
         def run(command, **_):
-            calls.append(command[1:])
-            if command[1:4] == ["mcp", "get", "dandy"]:
-                return subprocess.CompletedProcess([], 1, "", "No MCP server named dandy")
-            return subprocess.CompletedProcess([], int(failing == command[2]), details, "")
+            action, rest = command[2], command[3:]
+            calls.append(action)
+            if action == "get":
+                record = servers.get(rest[0])
+                if not record:
+                    return subprocess.CompletedProcess([], 1, "", f"No MCP server named {rest[0]}")
+                transport = record["transport"]
+                text = (json.dumps(record) if host == "codex" else
+                        f"  Scope: User config\n  Type: stdio\n  Command: {transport['command']}\n"
+                        f"  Args: {' '.join(transport['args'])}")
+                return subprocess.CompletedProcess([], 0, text, "")
+            servers["changed by " + action] = rest
+            return subprocess.CompletedProcess([], 0, "", "")
 
+        error = None
         with mock.patch.object(bridge.subprocess, "run", side_effect=run), \
                 mock.patch.object(Path, "home", return_value=home):
-            bridge.install_host(host, home / "Profile", new.parent, executable="/fixture/host", old_root=old.parent)
-        return calls, old, new
+            try:
+                bridge.install_host(host, home / "Profile", roots["new"], executable="/fixture/host",
+                                    old_root=roots["old"])
+            except bridge.BridgeError as raised:
+                error = str(raised)
+        bound = {folder for folder, root in roots.items() if (root / host / "binding").exists()}
+        return calls, json.dumps(servers) == before, bound, error, servers
 
-    def test_connect_moves_old_registration_to_dandy(self):
+    def test_new_connection_registers_dandy(self):
         for host in ("codex", "claude"):
             with self.subTest(host=host):
-                calls, old, new = self.reconnect_old_registration(host)
-                self.assertEqual([call[1] for call in calls], ["get", "get", "add", "remove"])
-                self.assertIn("dandy", calls[2])
-                self.assertIn(str(new / "browser_mcp.py"), calls[2])
-                self.assertEqual(calls[3][-1], "personal_chromium")
-                self.assertTrue((new / "binding").read_text().endswith("Profile"))
-                self.assertFalse((old / "binding").exists())
+                calls, _, bound, error, servers = self.reconnect(host, {})
+                self.assertEqual((calls, bound, error), (["get", "get", "add"], {"new"}, None))
+                self.assertIn("dandy", servers["changed by add"])
 
-    def test_old_registration_with_restrictions_keeps_its_name(self):
-        rule = json.dumps({"permissions": {"deny": ["mcp__personal_chromium__run_action"]}})
-        for host, options in (("codex", {"changes": {"disabled_tools": ["open_page"]}}),
-                              ("codex", {"changes": {"enabled_tools": ["open_page"]}}),
-                              ("claude", {"settings": rule}), ("claude", {"settings": "unreadable"}),
-                              ("claude", {"scope": "Local config"})):
-            with self.subTest(host=host, options=options):
-                calls, old, new = self.reconnect_old_registration(host, **options)
-                self.assertEqual([call[1] for call in calls], ["get", "get"])
-                self.assertTrue((old / "binding").exists())
-                self.assertFalse((new / "binding").exists())
+    def test_reconnect_never_edits_a_registration(self):
+        # Rules in a project or managed settings are invisible to the installer.
+        # Keeping the name is what keeps them, whether or not any can be seen.
+        limits = {"disabled_tools": ["run_action"]}
+        cases = {
+            "old only": ({"personal_chromium": ("old", {})}, {"old"}),
+            "old with limits": ({"personal_chromium": ("old", limits)}, {"old"}),
+            "new only": ({"dandy": ("new", {})}, {"new"}),
+            "new name in old folder": ({"dandy": ("old", {})}, {"old"}),
+            "both": ({"dandy": ("new", {}), "personal_chromium": ("old", limits)}, {"new", "old"}),
+            "both in one folder": ({"dandy": ("old", {}), "personal_chromium": ("old", {})}, {"old"}),
+            "unrelated dandy": ({"dandy": (None, {}), "personal_chromium": ("old", {})}, {"old"}),
+            "unrelated old name": ({"dandy": ("new", {}), "personal_chromium": (None, {})}, {"new"}),
+        }
+        for host in ("codex", "claude"):
+            for label, (entries, expected) in cases.items():
+                with self.subTest(host=host, case=label):
+                    calls, unchanged, bound, error, _ = self.reconnect(host, entries)
+                    self.assertEqual((calls, unchanged, bound, error), (["get", "get"], True, expected, None))
 
-    def test_failed_move_keeps_old_registration_working(self):
-        for failing, expected in (("add", ["get", "get", "add"]),
-                                  ("remove", ["get", "get", "add", "remove", "remove"])):
-            with self.subTest(failing=failing):
-                calls, old, new = self.reconnect_old_registration("claude", failing=failing)
-                self.assertEqual([call[1] for call in calls], expected)
-                self.assertEqual(calls[-1][-1], "dandy" if failing == "remove" else str("claude"))
-                self.assertTrue((old / "binding").exists())
-                self.assertFalse((new / "binding").exists())
+    def test_unusable_registrations_are_reported_not_repaired(self):
+        off = {"enabled": False}
+        cases = [
+            ("codex", {"dandy": ("new", off)}, "Enable dandy"),
+            ("codex", {"personal_chromium": ("old", off)}, "Enable personal_chromium"),
+            ("codex", {"dandy": ("new", off), "personal_chromium": ("old", off)}, "Enable dandy"),
+            ("codex", {"dandy": (None, {}), "personal_chromium": ("old", off)}, "Enable personal_chromium"),
+            ("codex", {"dandy": (None, off)}, "points elsewhere"),
+        ]
+        for host in ("codex", "claude"):
+            cases += [(host, {"dandy": (None, {})}, "points elsewhere"),
+                      (host, {"personal_chromium": (None, {})}, "points elsewhere")]
+        for host, entries, message in cases:
+            with self.subTest(host=host, entries=entries):
+                calls, unchanged, bound, error, _ = self.reconnect(host, entries)
+                self.assertEqual((calls, unchanged, bound), (["get", "get"], True, set()))
+                self.assertIn(message, error)
+
+    def test_disabled_name_stays_disabled_beside_a_working_one(self):
+        calls, unchanged, bound, error, _ = self.reconnect("codex", {
+            "dandy": ("new", {"enabled": False}), "personal_chromium": ("old", {})})
+        self.assertEqual((calls, unchanged, bound, error), (["get", "get"], True, {"old"}, None))
 
     def test_startup_refresh_finds_current_and_old_folders(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -810,9 +845,10 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                         "type": "stdio", "command": str(alias), "args": args}}
                     details = (json.dumps(record) if host == "codex" else
                                f"Type: stdio\nCommand: {alias}\nArgs: {' '.join(args)}")
-                    results = [subprocess.CompletedProcess([], 0, details, "")]
+                    results = [subprocess.CompletedProcess([], 0, details, ""),
+                               subprocess.CompletedProcess([], 1, "", "No MCP server named dandy")]
                     if legacy:
-                        results.insert(0, subprocess.CompletedProcess([], 1, "", "No MCP server named dandy"))
+                        results.reverse()
                     with mock.patch.object(bridge.subprocess, "run", side_effect=results):
                         bridge.install_host(host, pair.parent / "current", client.parent, executable="/fixture/host")
                     self.assertEqual((client / "binding").read_text(), str(pair.parent / "current"))
@@ -837,7 +873,7 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         with mock.patch.object(bridge.subprocess, "run", return_value=existing) as run:
             with self.assertRaisesRegex(bridge.BridgeError, "Enable dandy"):
                 bridge.install_host("codex", pair.parent / "other", client.parent, executable="/fixture/host")
-            run.assert_called_once()
+            self.assertEqual({call.args[0][2] for call in run.call_args_list}, {"get"})
         self.assertEqual((client / "binding").read_text(), str(pair))
 
     def test_discovery_marks_activation_and_does_not_connect(self):

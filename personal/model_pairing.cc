@@ -1046,7 +1046,7 @@ void RefreshClient(base::FilePath script,
                    base::FilePath dir) {
   const auto support =
       base::GetHomeDir().AppendASCII("Library/Application Support");
-  // The second folder predates the Dandy name. Connect moves clients out of it.
+  // The second folder predates the Dandy name. Older registrations still use it.
   if (ClientNeedsRefresh(script, host, dir,
                          support.AppendASCII("Dandy Connectors")) ||
       ClientNeedsRefresh(script, host, dir,
