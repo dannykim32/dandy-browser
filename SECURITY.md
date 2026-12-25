@@ -8,7 +8,7 @@ Include the affected source commit or app version, macOS version, a minimal repr
 
 The project retains Chromium's process, profile, extension and credential ownership, but this fork does not claim identical Google Chrome service protection or security response times. [Distribution limits](docs/DISTRIBUTION.md) describe release checks and remaining gaps. Production Safe Browsing is unconfigured. Do not rely on Dandy for malicious website or download warnings.
 
-The development branch adds [limited local phishing warnings](docs/BETA_13.md#offline-phishing-warnings) for hosts on two lists. The snapshot expires after 30 days. This does not resolve production Google Safe Browsing or download protection. Signed list updates are a [development-only design](docs/SITE_PROTECTION.md). [Options for wider protection](docs/PROTECTION_OPTIONS.md) records what Google documents today.
+The development branch adds [limited local phishing warnings](docs/BETA_13.md#offline-phishing-warnings) for hosts on two lists. The snapshot expires after 30 days. This does not resolve production Google Safe Browsing or download protection. Signed list updates are [built but switched off](docs/SITE_PROTECTION.md). [Options for wider protection](docs/PROTECTION_OPTIONS.md) records what Google documents today.
 
 ## Chromium patch review
 

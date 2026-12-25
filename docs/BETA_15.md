@@ -28,7 +28,15 @@ New connections to Codex and Claude Code are named `dandy`. A connection from an
 
 Refreshing the list stops at a provider redirect without contacting its target, limits total download time and replaces the snapshot only after the complete new file is checked.
 
-Signed list updates between releases exist as a [development-only design](SITE_PROTECTION.md). They are not compiled into the browser by default. [Protection options](PROTECTION_OPTIONS.md) compares them with Google's services.
+[Automatic list updates](#automatic-list-updates) are built but switched off. [Protection options](PROTECTION_OPTIONS.md) compares them with Google's services.
+
+## Automatic list updates
+
+**On this branch only, and not compiled yet.** The builds and test counts at the top of this page are from before this work.
+
+Dandy can now refresh its phishing list between app releases. The code is always included but does nothing, because no server or key is pinned. Settings shows no new control until both are.
+
+Once enabled, **Settings → Privacy and resources → Update the phishing list automatically** starts off. It names the server and what that server can see. It pauses while automatic app updates are off. [Design](SITE_PROTECTION.md) · [Publishing and open decisions](PUBLISHING_LISTS.md)
 
 ## Checks for a Chromium build machine
 
@@ -48,9 +56,9 @@ source_dir="${CHROMIUM_WORKSPACE:-$PWD/.chromium}/src"
 (cd "$source_dir" && "$OLDPWD/.tools/depot_tools/gn" check out/Personal '//personal:*')
 ```
 
-Expect 12 `SiteProtection` tests. The test program links the updater directly, so these pass or fail without showing anything about the browser's own startup.
+Expect 15 `SiteProtection` tests. Also confirm that `//personal:sidebar`, `//personal:updates` and `//personal:site_protection_settings` pass the GN check, because the app updater moved to its own target.
 
-1. **Updater absent.** `grep -r dandy-site-protection-dev-url "$source_dir/out/Personal/Dandy.app"` must find nothing. In this component build, also search the `.dylib` files beside the app.
+1. **Updates off.** Settings must show no automatic update switch, and `Dandy Site Protection` must not appear in the profile folder. `grep -r dandy-site-protection-dev-url "$source_dir/out/Personal/Dandy.app"` must find nothing. In this component build, also search the `.dylib` files beside the app.
 2. **Test address first.** With a new profile, open `https://site-warning.dandy.test/` as the first page. It must warn.
 3. **Settings.** Compare the date with the snapshot. Read the row with VoiceOver, open its details with the keyboard, and narrow the window.
 4. **Settings left open.** In a disposable virtual machine, set the clock a minute before 14 days after collection and open the row. Without reloading, expect Active, then Outdated. Repeat at 30 days for Unavailable. The test address must still warn afterward.
@@ -74,7 +82,7 @@ echo 'dandy_site_protection_dev_updates = true' >> "$source_dir/out/ProtectionDe
   --test-launcher-jobs=1 --test-launcher-retry-limit=0
 ```
 
-Expect 13 `SiteProtection` tests. The extra one, `SiteProtectionStartupTest`, starts the browser with a saved signed list and a site from it as the first page.
+Expect 16 `SiteProtection` tests. The extra one, `SiteProtectionStartupTest`, starts the browser with a saved signed list and a site from it as the first page.
 
 **Cold start with an expired bundle.** Use a disposable virtual machine whose clock is at least 30 days after the bundled list's collection date. The fixture is made for that clock.
 
@@ -96,5 +104,19 @@ switches="$(python3 scripts/site_protection_fixture.py "$profile")"
 | After quitting and restarting with the same command, was the first page blocked? | Yes |
 
 Repeat five times, including once right after the machine restarts, when the disk cache is empty. Any `limit reached` means the first page was not checked against the saved list. Use the longest wait to [set the limit](SITE_PROTECTION.md#the-first-page-after-a-cold-start). Then open an ordinary site first and confirm the delay is not noticeable.
+
+**The setting, against a local server.** Follow [Development use](SITE_PROTECTION.md#development-use) with a new profile, and watch the server's log.
+
+| Step | Expected |
+| --- | --- |
+| Open Settings → Privacy and resources | The switch is off and names `127.0.0.1`. The server has no requests |
+| Leave Dandy open for 10 minutes | Still no requests |
+| Turn it on | One request within six minutes, then **Last checked** with today's date, without a reload |
+| Quit and reopen, then wait 10 minutes | No second request |
+| Stop the server, use a new profile and turn it on | **No check has succeeded yet**, and the bundled list stays in use |
+| Turn it off, then restart | No requests. The downloaded list is still in use |
+| Use VoiceOver and the keyboard on the switch | It reads its name, details and state, and Space toggles it |
+
+**App-update preference.** This needs a build staged with Sparkle and the development flag, kept off any release. Turn on list updates, then choose **Space options → Turn off automatic updates**. An open Settings page must change to **Paused** at once, and back when updates are turned on again. Without such a build, the native test covers the rule but not Sparkle itself.
 
 Run the full [beta qualification](../CONTRIBUTING.md#repeatable-beta-checks) before any release decision.

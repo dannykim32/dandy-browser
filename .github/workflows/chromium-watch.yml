@@ -18,6 +18,9 @@ jobs:
           persist-credentials: false
       - name: Check the local phishing snapshot age
         run: python3 scripts/site_protection.py
+      - name: Check the published phishing list, if updates are enabled
+        if: ${{ !cancelled() }}
+        run: python3 scripts/site_protection_publish.py status
       - name: Review new stable releases including staged rollouts
         if: ${{ !cancelled() }}
         run: python3 scripts/check_upstream_release.py --include-staged

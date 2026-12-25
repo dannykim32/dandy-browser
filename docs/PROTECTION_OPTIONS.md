@@ -6,7 +6,7 @@ Checked December 25, 2026 against first-party pages. No service was enrolled in 
 
 | | Bundled list (today) | Signed local updates | Google Safe Browsing | Google Web Risk |
 | --- | --- | --- | --- | --- |
-| Status in Dandy | Shipping | Development only | Not configured | Not configured |
+| Status in Dandy | Shipping | Built, switched off | Not configured | Not configured |
 | Permitted use | MIT data | MIT data | [Noncommercial only][usage], defined as not for sale or revenue generation | Google's [commercial alternative][sb] |
 | Quota | None | Set by the chosen host | [Shown in the developer console][usage]. More on request | [600 list updates and 6,000 hash searches a minute][quota] per project |
 | Key in the app | None | Public key only | API key. See below | API key. Distribution not addressed on the pages read |

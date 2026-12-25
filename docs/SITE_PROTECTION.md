@@ -1,12 +1,30 @@
 # Site protection design
 
-How Dandy decides which phishing list to use, and how a list could be refreshed without a browser release. The second part is **development only**. Released builds use the bundled list and contact nobody for it.
+How Dandy decides which phishing list to use, and how it refreshes that list without a browser release. **Refreshing is built but switched off.** No server or key is pinned in [`site_protection_channel.inc`](../personal/site_protection_channel.inc), so Dandy uses the bundled list, contacts nobody for it and shows no setting. [Publishing lists](PUBLISHING_LISTS.md) covers the server, the keys and what must be decided first.
 
 ## Terms
 
 - **Bundled list.** Compiled into the app from `personal/reported_hosts.inc`.
 - **Update.** One signed data file in the format below.
 - **Floor.** The highest update version this installation has accepted.
+- **Channel.** The one address updates come from, and the public keys that may sign them.
+
+## Asking first
+
+Updates are off until someone turns them on under **Settings → Privacy and resources**. The setting covers the whole installation, because one download serves every profile and Space.
+
+| State | When | Requests |
+| --- | --- | --- |
+| Hidden | This build has no channel | None |
+| Off | Nobody turned updates on, or the server has changed since | None |
+| Paused | Turned on, but automatic app updates are off | None |
+| On | Turned on, and app updates are automatic or not part of this build | About one a day |
+
+Turning updates on saves the **name of the server** shown beside the switch, not just "yes". An app that moves to another server therefore has to ask again. [`AutomaticState()`](../personal/site_protection_policy.cc) decides, and the updater asks it again before every request.
+
+Turning updates off, or turning off automatic app updates, also cancels a request in progress. A list already on disk stays in use until it expires. It works offline, and dropping it would only reduce protection.
+
+Browsers started with `--headless`, `--test-type` or `--enable-automation` never use the channel, as with app updates.
 
 ## Choosing a list
 
@@ -70,6 +88,7 @@ The Ed25519 signature covers every byte after the first line, including the form
 | Case | Result |
 | --- | --- |
 | Offline | No request. Try again in 30 to 60 minutes |
+| Turned off or paused during a request | Cancel it. Keep the current list and plan nothing |
 | Timeout, redirect, error status, oversized or altered file | Keep the current list. Wait 15 minutes, doubling to 12 hours, with 30% jitter |
 | Older version replayed | Rejected by the floor |
 | Higher version, older data | Ignored while the current list is usable. Ask again the next day |
@@ -84,16 +103,20 @@ Only one copy is saved. The bundled list is the second line of recovery.
 
 ## Requests and privacy
 
-One request for the whole browser per day, spread over four hours, and not repeated at restart if the current list is under a day old. The request is a fixed URL and a fixed application name. It has no cookies, referrer, cache validator, app version or installation identifier. The updater has no access to navigation data, so it cannot send any. Navigation checks read memory only.
+About one request a day for the whole browser, 24 to 28 hours after the last one. The time of the next request is saved, so restarting Dandy does not repeat it. The wait includes time asleep. The first request comes one to six minutes after starting or turning updates on. With no usable saved list, Dandy also asks that soon after each start.
 
-**The host serving the file still sees the client's IP address and the time of the request.** Daily requests let it estimate when that address runs Dandy. Any release must say so.
+The request is a fixed URL and a fixed application name. It has no cookies, referrer, cache validator, app version or installation identifier. The updater has no access to navigation data, so it cannot send any. Navigation checks read memory only.
+
+**The host serving the file still sees the client's IP address and the time of the request.** Daily requests let it estimate when that address runs Dandy. Settings says so beside the switch, before anyone turns it on.
+
+Three values are kept in local browser state: the agreed server, the last successful check and the next planned one. None of them is sent.
 
 ## Key rotation and recovery
 
 - **Planned rotation.** Ship an app with the old and new public keys. Sign with the new key once enough people have that app. Remove the old key in a later release.
-- **Stolen key.** Ship an app without that key. Its saved lists stop verifying and its floor is ignored, so a thief cannot block the replacement by signing a huge version number. Until people update the app, the thief can add blocks for hosts or hide new ones. Public suffixes and shared hosting roots stay exempt.
-- **Lost key.** Installed apps fall back to the bundled list as updates expire. Ship an app with a new key.
-- **Bad list.** Publish a higher version with a corrected table and the same or a later collection time. Clients receive it within about a day.
+- **Stolen key.** Ship an app without that key. The spare key cannot help until then. Its saved lists stop verifying and its floor is ignored, so a thief cannot block the replacement by signing a huge version number. Until people update the app, the thief can add blocks for hosts or hide new ones. Public suffixes and shared hosting roots stay exempt.
+- **Lost key.** Sign with the spare key, which installed apps already accept. Without a spare, they fall back to the bundled list as updates expire, and a new app is needed.
+- **Bad list.** Publish a higher version with a corrected table and the same or a later collection time. Running browsers that are online ask within about a day. The [publishing steps](PUBLISHING_LISTS.md#correct-a-mistake) cover this.
 
 ## Development use
 
@@ -111,7 +134,7 @@ Dandy.app/Contents/MacOS/Dandy --user-data-dir="$(mktemp -d)" \
   --dandy-site-protection-dev-key="$public"
 ```
 
-Only loopback addresses are accepted. The first download happens one to six minutes after the first page opens.
+Only loopback addresses are accepted. Turn on **Update the phishing list automatically** in Settings. The first download follows one to six minutes later. A list already saved in the profile is used without turning anything on.
 
 ## The first page after a cold start
 
@@ -122,9 +145,9 @@ Reading the saved update starts with the first page of the session. Until the re
 - A list that arrives after the limit protects later pages. Pages already open are not checked again.
 - The read runs at high priority. Chromium holds back low-priority file work until startup is over, which would have used up the limit.
 
-Two seconds is provisional. **Neither the usual wait nor how often the limit is reached has been measured**, because this code has not run in a Chromium build. If the wait is noticeable, start the read earlier in browser startup. That needs another Chromium patch, so it is left out until a measurement calls for it.
+Ten starts of a development build waited 62 to 79 ms, and none reached the limit. That was a warm machine with a current bundled list. A cold disk and an expired bundled list have not been measured. If a wait there is noticeable, start the read earlier in browser startup. That needs another Chromium patch.
 
-Released builds have no saved update and never hold a page.
+Builds without a channel never hold a page.
 
 ## Licensing
 
@@ -132,9 +155,12 @@ Both providers publish under the MIT license, checked December 25, 2026: [PhishD
 
 ## Before this can ship
 
-1. The owner decides whether to publish updates at all, where they are hosted and who holds the key.
-2. A production key exists outside the repository, with a tested backup.
-3. Native tests pass on a Chromium build, including cold start, offline and upgrade. The first-page wait is measured on a slow disk and its limit is set from that.
-4. A setting turns updates off, and turning off automatic app updates is respected.
-5. Privacy documentation names the host and what it can see.
-6. Publishing is rehearsed: refresh, review, sign, publish, correct a mistake.
+| # | Requirement | State |
+| --- | --- | --- |
+| 1 | The owner approves publishing, the host and who holds the keys | **Open.** [Recommendation](PUBLISHING_LISTS.md#recommendation) |
+| 2 | Production keys exist outside the repository, with a tested spare | **Open** |
+| 3 | Native tests pass, including cold start, offline and upgrade | Passed for the development updater. **Open** for the setting and schedule |
+| 4 | The first-page wait is measured on a cold disk with an expired bundled list | **Open** |
+| 5 | A setting turns updates off, and app-update choices are respected | Written, not compiled |
+| 6 | Privacy documentation names the host and what it can see | Written. Add the host once chosen |
+| 7 | Publishing is rehearsed: refresh, review, sign, publish, correct a mistake | Done locally with throwaway keys |

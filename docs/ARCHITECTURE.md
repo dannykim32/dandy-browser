@@ -41,4 +41,4 @@ The installed MCP connector searches packaged guides locally. The browser valida
 
 ## Local phishing checks
 
-One function chooses between the list compiled into the app and, in development builds, a signed update. The navigation check and the Settings row both call it. Lookups read memory only. The chooser and file reader use the standard library alone, so the offline suite runs the production code. [List choice](../personal/site_protection_list.cc) · [Navigation check](../personal/site_protection.cc) · [Design and update format](SITE_PROTECTION.md)
+One function chooses between the list compiled into the app and a signed update. Updates are switched off until a server and keys are pinned. The navigation check and the Settings row both call it. Lookups read memory only. The chooser and file reader use the standard library alone, so the offline suite runs the production code. [List choice](../personal/site_protection_list.cc) · [Navigation check](../personal/site_protection.cc) · [Update choice and schedule](../personal/site_protection_updates.cc) · [Design and update format](SITE_PROTECTION.md)
