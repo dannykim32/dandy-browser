@@ -2,9 +2,17 @@
 
 Release candidate for Apple Silicon Macs. The release build uses the bundled list. The separate development build also exercises signed list updates.
 
-Both configurations compiled against Chromium 159.0.8154.113 and passed the GN dependency check. The release configuration passed 181 offline tests, 6 organization tests, 190 session tests, 288 headless browser tests and 7 foreground browser tests.
+## Verification on December 25, 2026
 
-In the development build, a synthetic signed list blocked the first page in five disposable profiles and after restarting each one. The saved list took 62–79 ms to load on this Mac. These measurements used a current bundle and a warm machine. The expired-bundle, cold-disk and sleep checks below remain open before enabling background list updates for users.
+Both configurations at `7bb1b77` compiled against Chromium 159.0.8154.113 on Apple Silicon and passed the GN check for `//personal:*`. The default build passed 15 site protection tests and the development build passed 16. Both passed the three browser security tests.
+
+The default build passed all 494 native cases (6 organization, 190 session, 291 headless browser and 7 foreground browser). These counts include the focused default tests. All 190 offline tests and 34 local publishing rehearsal steps passed.
+
+With the channel empty, the default app had no update switch, list directory or development URL switch string. In a staged development app, disabling automatic app updates in the sidebar immediately paused list updates in the open Settings page. Re-enabling resumed them. Space toggled the switch and its accessible name, description and checked state were exposed. The exact VoiceOver announcement still needs listening verification.
+
+The loopback server recorded no requests in ten minutes before opt-in. With updates on, the first successful check in the restart test took 70 seconds. Settings updated without a reload. Another ten minutes after relaunch produced no repeat request. In separate profiles, opting out kept the downloaded list after restart, and an unreachable server left the bundled list active.
+
+An expired test bundle and a [full-size synthetic saved list](SITE_PROTECTION.md#the-first-page-after-a-cold-start) blocked the first page in five fresh profiles and after all five restarts. The file was uncached on first launch. With no saved list, the expired build correctly showed **Unavailable** even though the built-in test address still warned. A full machine restart and sleep across a list expiry remain separate checks.
 
 ## See whether phishing checks are current
 
@@ -31,8 +39,6 @@ Refreshing the list stops at a provider redirect without contacting its target, 
 [Automatic list updates](#automatic-list-updates) are built but switched off. [Protection options](PROTECTION_OPTIONS.md) compares them with Google's services.
 
 ## Automatic list updates
-
-**On this branch only, and not compiled yet.** The builds and test counts at the top of this page are from before this work.
 
 Dandy can now refresh its phishing list between app releases. The code is always included but does nothing, because no server or key is pinned. Settings shows no new control until both are.
 
@@ -76,6 +82,7 @@ mkdir -p "$source_dir/out/ProtectionDev"
 cp "$source_dir/out/Personal/args.gn" "$source_dir/out/ProtectionDev/args.gn"
 echo 'dandy_site_protection_dev_updates = true' >> "$source_dir/out/ProtectionDev/args.gn"
 (cd "$source_dir" && "$OLDPWD/.tools/depot_tools/gn" gen out/ProtectionDev)
+(cd "$source_dir" && "$OLDPWD/.tools/depot_tools/gn" check out/ProtectionDev '//personal:*')
 .tools/depot_tools/autoninja -C "$source_dir/out/ProtectionDev" chrome workspace_browser_tests
 "$source_dir/out/ProtectionDev/workspace_browser_tests" \
   '--gtest_filter=SiteProtection*:BrowserSecurityTest.*' \

@@ -39,6 +39,6 @@ source_dir="${CHROMIUM_WORKSPACE:-$PWD/.chromium}/src"
 python3 scripts/qualify_beta.py --configuration distribution
 ```
 
-The default run keeps browser tests headless and lists three deferred macOS checks. When a visible test session is available, add `--include-visible` to the Python command. For development builds use `out/Personal` and `--configuration development`. The runner checks the source overlay, then runs the binaries already built. Rebuild them after changes. It cannot attest that a ZIP contains those binaries.
+The default run keeps browser tests headless and lists the deferred macOS checks. When a visible test session is available, add `--include-visible` to the Python command. For development builds use `out/Personal` and `--configuration development`. The runner checks the source overlay, then runs the binaries already built. Rebuild them after changes. It cannot attest that a ZIP contains those binaries.
 
 The report under `.build/qualification/` separates restart setup phases from final cases. A missing, skipped, retried or failed test fails its suite. Keep raw logs local. This checks native handlers and restoration. A drop callback test does not verify physical trackpad delivery. Signed app acceptance and live service coverage are separate.

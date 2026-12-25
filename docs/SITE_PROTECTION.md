@@ -120,19 +120,24 @@ Three values are kept in local browser state: the agreed server, the last succes
 
 ## Development use
 
-Build with `dandy_site_protection_dev_updates = true` in a local `args.gn`. No file in `config/` may set it, and a test checks that. Then pass both switches:
+Build with `dandy_site_protection_dev_updates = true` as in the [development build instructions](BETA_15.md#b-development-updates-build). Keep this flag out of `config/`. From the repository root, use one terminal to serve a synthetic signed list and start a separate, empty profile. The fixture deletes its temporary private key before the server starts.
 
 ```sh
-openssl genpkey -algorithm ed25519 -out "$HOME/dandy-test-key.pem"
-public="$(openssl pkey -in "$HOME/dandy-test-key.pem" -pubout -outform DER | tail -c 32 | xxd -p -c 32)"
-python3 scripts/site_protection_feed.py build "$TMPDIR/dandy-list" --first --version 1 \
-  --key-id development --private-key "$HOME/dandy-test-key.pem" --public-key "$public"
-python3 -m http.server 8000 --bind 127.0.0.1 --directory "$TMPDIR"
-# In another terminal:
-Dandy.app/Contents/MacOS/Dandy --user-data-dir="$(mktemp -d)" \
-  --dandy-site-protection-dev-url=http://127.0.0.1:8000/dandy-list \
-  --dandy-site-protection-dev-key="$public"
+source_dir="${CHROMIUM_WORKSPACE:-$PWD/.chromium}/src"
+qa="$(mktemp -d)"
+switches="$(python3 scripts/site_protection_fixture.py "$qa/feed" --days-old 0)"
+python3 -m http.server 8000 --bind 127.0.0.1 \
+  --directory "$qa/feed/Dandy Site Protection Development" &
+server_pid=$!
+run_dandy() {
+  "$source_dir/out/ProtectionDev/Dandy.app/Contents/MacOS/Dandy" \
+    --user-data-dir="$qa/$1" --no-first-run --use-mock-keychain \
+    --dandy-site-protection-dev-url=http://127.0.0.1:8000/list "${switches##* }"
+}
+run_dandy online
 ```
+
+Check that the server started successfully. Keep this shell open so the public key and profile path stay the same. Quit the test browser and repeat `run_dandy online` for the restart check. After quitting again, run `kill "$server_pid"` to stop the server and `run_dandy offline` for the fresh-profile failure check. After the last quit, remove only the disposable directory printed by `echo "$qa"`.
 
 Only loopback addresses are accepted. Turn on **Update the phishing list automatically** in Settings. The first download follows one to six minutes later. A list already saved in the profile is used without turning anything on.
 
@@ -145,7 +150,16 @@ Reading the saved update starts with the first page of the session. Until the re
 - A list that arrives after the limit protects later pages. Pages already open are not checked again.
 - The read runs at high priority. Chromium holds back low-priority file work until startup is over, which would have used up the limit.
 
-Ten starts of a development build waited 62 to 79 ms, and none reached the limit. That was a warm machine with a current bundled list. A cold disk and an expired bundled list have not been measured. If a wait there is noticeable, start the read earlier in browser startup. That needs another Chromium patch.
+On December 25, 2026, a disposable Apple Silicon build used a bundled list dated 40 days earlier and a signed 5,600-host synthetic update (187,693 bytes). All ten first navigations to the synthetic host were blocked. Settings showed the saved list's date each time. Every wait ended with `saved list read`.
+
+| Saved list at launch | Waits in milliseconds, in profile order |
+| --- | --- |
+| Five new profiles, 0 of 12 file pages resident | 86, 70, 78, 75, 69 |
+| Same profiles after relaunch, 12 of 12 resident | 86, 82, 77, 82, 88 |
+
+A separate control used a locally served, unlisted hostname. All ten navigations loaded the page normally. Holds ranged from 67 to 78 ms on the first launch and 79 to 105 ms after relaunch. No run reached the two-second limit.
+
+The test cloned the file on APFS and checked residency with `mincore` before each launch. This measures the navigation hold on a running Mac. The OS and disk could still have other cached data. A first launch after reboot remains to be measured.
 
 Builds without a channel never hold a page.
 
@@ -159,8 +173,8 @@ Both providers publish under the MIT license, checked December 25, 2026: [PhishD
 | --- | --- | --- |
 | 1 | The owner approves publishing, the host and who holds the keys | **Open.** [Recommendation](PUBLISHING_LISTS.md#recommendation) |
 | 2 | Production keys exist outside the repository, with a tested spare | **Open** |
-| 3 | Native tests pass, including cold start, offline and upgrade | Passed for the development updater. **Open** for the setting and schedule |
-| 4 | The first-page wait is measured on a cold disk with an expired bundled list | **Open** |
-| 5 | A setting turns updates off, and app-update choices are respected | Written, not compiled |
+| 3 | Native tests pass, including cold start, offline and upgrade | Setting, schedule, offline fallback and startup passed. **Open** for a release upgrade |
+| 4 | The first-page wait is measured on a cold disk with an expired bundled list | Uncached file measured. **Open** after reboot |
+| 5 | A setting turns updates off, and app-update choices are respected | Passed with a staged Sparkle build |
 | 6 | Privacy documentation names the host and what it can see | Written. Add the host once chosen |
 | 7 | Publishing is rehearsed: refresh, review, sign, publish, correct a mistake | Done locally with throwaway keys |
