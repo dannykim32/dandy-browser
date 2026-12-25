@@ -26,7 +26,9 @@ def write(user_data, host, collected):
     folder = user_data / FOLDER
     if folder.exists():
         raise ValueError(f"{folder} already exists. Use a new profile")
-    names = [host, *(f"filler{i}.example.org" for i in range(140))]
+    # Match the scale of Beta 15's ~5,600 hosts for startup timing. Only
+    # names shared by both synthetic providers make it into the signed list.
+    names = [host, *(f"filler{i}.example.org" for i in range(5599))]
     feeds = {provider: "\n".join([*names, *(f"only{j}-{i}.example.org" for i in range(10000))]).encode()
              for j, provider in enumerate(site_protection.SOURCES)}
     table = site_protection.build(feeds, collected)

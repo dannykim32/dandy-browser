@@ -285,6 +285,7 @@ class SignedFeedTest(unittest.TestCase):
             public = fixture.write(user_data, "reported.example.org", collected)
             data = (user_data / fixture.FOLDER / "list").read_bytes()
             self.assertEqual(feed.verify(data, fixture.KEY_ID, public, NOW), 1)
+            self.assertIn(b"\ncount: 5600\n", data)
             self.assertIn(hashlib.sha256(b"reported.example.org").hexdigest()[:32].encode(), data)
             for host in ("reported.example.org", "example.org", "real-site.com"):
                 with self.assertRaises(ValueError):
