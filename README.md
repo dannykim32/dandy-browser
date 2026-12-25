@@ -8,13 +8,15 @@ Dandy is an open-source Mac browser built around that idea. Give each project a 
 
 **Still have your Arc data?** [Preview a local import](docs/BROWSER_IMPORT.md) to bring over Spaces, nested folders, pins and Favorites. Unpinned tabs become saved links. You’ll sign in again.
 
-[**Download Beta 14 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.14/Dandy-Browser-159.0.8154.113-529b378ee165-mac-arm64.dmg) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Codex & Claude Code](#optional-help-from-codex-or-claude-code) · [Release notes](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.14)
+[**Download Beta 14 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.14/Dandy-Browser-159.0.8154.113-529b378ee165-mac-arm64.dmg) · [Watch the demo](#dandy-in-49-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Codex & Claude Code](#optional-help-from-codex-or-claude-code) · [Release notes](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.14)
 
 Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
-![Illustration of a Travel Space in Dandy. A train itinerary and hotel booking share one sidebar row and open side by side.](docs/trip.svg)
+## Dandy in 49 seconds
 
-*Does the train arrive before check-in? Drag the train tab onto the hotel tab. Both pages stay open, and the pair takes up one row in your sidebar.*
+Does the train arrive before check-in? Watch me import a sample Arc sidebar, find the train tab and open it beside the hotel booking. Then see how two windows share one Space and how to give Codex or Claude Code its own tabs.
+
+https://github.com/user-attachments/assets/30f8c4f2-e702-42b3-81d8-28d32d4a1440
 
 > **Beta safety note** — Dandy checks a limited offline list of phishing sites. Google Safe Browsing and live download verdicts are unavailable. Keep your usual browser for sensitive tasks. [Known limits](docs/RELEASE_STATUS.md)
 
