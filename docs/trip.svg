@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1096" height="388" viewBox="0 0 1096 388" role="img" aria-labelledby="title desc">
+  <title id="title">Planning a weekend in Kyoto with Dandy</title>
+  <desc id="desc">Illustration of one Travel Space. A train itinerary and hotel booking share a split row in the sidebar. The train arrives at 2:48 PM and hotel check-in starts at 3 PM.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#ffcc99"/><stop offset="1" stop-color="#ffeaca"/>
+    </linearGradient>
+    <linearGradient id="side" x2=".6" y2="1">
+      <stop stop-color="#d9efe5"/><stop offset="1" stop-color="#cce9dd"/>
+    </linearGradient>
+    <g id="train">
+      <rect width="19" height="19" rx="5" fill="#225faf"/>
+      <path fill="none" stroke="white" stroke-width="1.5" d="M5 12V6Q5 4 7 4H12Q14 4 14 6V12ZM5 9H14M7 12L5 15M12 12L14 15"/>
+    </g>
+    <g id="hotel"><rect width="19" height="19" rx="5" fill="#b04a2d"/><path fill="none" stroke="#fff" stroke-width="1.8" d="M6 4V15M13 4V15M6 9.5H13"/></g>
+  </defs>
+  <rect width="1096" height="388" rx="20" fill="url(#side)"/>
+  <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" fill="#153a31">
+    <circle cx="25" cy="24" r="6.5" fill="#f96a5d"/><circle cx="46" cy="24" r="6.5" fill="#febd42"/><circle cx="67" cy="24" r="6.5" fill="#37bf64"/>
+    <g stroke="#48695d" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+      <rect x="121" y="17" width="19" height="14" rx="2"/><path d="M128 18V30M169 24H155L161 18M155 24L161 30M188 24H202L196 18M202 24L196 30M233 20A7 7 0 1 0 234 26M233 15V21H227"/>
+    </g>
+    <rect x="15" y="46" width="244" height="36" rx="10" fill="#beded1"/>
+    <use href="#train" x="25" y="54"/><text x="55" y="70" font-size="16">rail.example</text>
+    <g fill="none" stroke="#136050" stroke-width="2" stroke-linejoin="round">
+      <rect x="23" y="104" width="21" height="16" rx="3"/><path d="M30 104V100H37V104M29 104V120M38 104V120"/>
+      <path d="M24 184L28 188L32 184M44 192V177H52L55 180H65V192Z"/>
+    </g>
+    <text x="55" y="119" font-size="21" font-weight="bold">Travel</text>
+    <text x="228" y="115" font-size="17">•••</text>
+    <g font-size="16" font-weight="bold"><text x="23" y="157" fill="#49665d">Pinned</text><text x="234" y="157">+</text><text x="76" y="191">Kyoto weekend</text></g>
+    <rect x="15" y="205" width="244" height="43" rx="12" fill="#fcfffd"/>
+    <rect x="19" y="209" width="116" height="35" rx="9" fill="#d0e8df"/><rect x="139" y="209" width="116" height="35" rx="9" fill="#e6f3ed"/>
+    <use href="#train" x="27" y="217"/><use href="#hotel" x="147" y="217"/>
+    <g font-size="16"><text x="53" y="232">Train</text><text x="173" y="232">Hotel</text><text x="112" y="232">×</text><text x="232" y="232">×</text>
+      <text x="77" y="276">Places to eat</text><text x="77" y="309">Walking routes</text>
+      <text x="137" y="363" text-anchor="middle" font-weight="bold">+ New tab</text>
+    </g>
+    <path fill="#c65530" d="M53 262H56V277H53ZM50 262H52V269H50ZM57 262H59V269H57ZM50 268H59V271H50ZM62 262Q68 265 65 277H62Z"/>
+    <path fill="#168573" d="M57 311Q44 297 57 294Q70 297 57 311Z"/><circle cx="57" cy="300" r="2.5" fill="#e3f5ef"/>
+    <rect x="274" y="9" width="403" height="370" rx="12" fill="#fff"/>
+    <rect x="685" y="9" width="402" height="370" rx="12" fill="#fffaf0"/>
+    <g fill="#183e67">
+      <use href="#train" x="302" y="38"/><text x="332" y="53" font-size="15" font-weight="bold" letter-spacing="1">RAIL PASS</text>
+      <text x="302" y="110" font-size="34" font-weight="bold">Tokyo → Kyoto</text>
+      <text x="303" y="143" font-size="18">Saturday, May 8</text>
+      <path stroke="#dce4ec" d="M302 169H649M302 278H649"/>
+      <text x="302" y="206" font-size="16">Departs</text><text x="507" y="206" font-size="16">Arrives</text>
+      <rect x="499" y="219" width="140" height="39" rx="6" fill="#ffecad"/>
+      <g font-weight="bold" font-size="28"><text x="302" y="248">12:36 PM</text><text x="507" y="248">2:48 PM</text></g>
+      <text x="302" y="321" font-size="16">Car 7</text><text x="649" y="321" text-anchor="end" font-size="16">Seat 12A · Window</text>
+    </g>
+    <svg x="685" y="9" width="402" height="155">
+      <path fill="url(#sky)" d="M0 155V12Q0 0 12 0H390Q402 0 402 12V155Z"/>
+      <circle cx="277" cy="65" r="34" fill="#fff8d4"/>
+      <path fill="#df9276" d="M0 94L69 51L166 108L230 79L281 111L363 55L402 76V155H0Z"/>
+      <path fill="#9c655a" d="M0 68L95 117L199 91L289 128L402 85V155H0Z"/>
+      <path fill="#355550" d="M0 109L55 121L101 115L167 146L242 127L283 141L402 107V155H0Z"/>
+      <path fill="#213e39" d="M121 147V123H101L128 110V101H110L132 89V80H118L139 68L142 44L145 68L166 80H152V89L174 101H156V110L183 123H163V155H0V135Z"/>
+    </svg>
+    <g fill="#503626">
+      <text x="715" y="213" font-family="Georgia, serif" font-size="34">The Kyoto Inn</text>
+      <text x="716" y="244" font-size="17">May 8 – 10 · Two nights</text>
+      <path stroke="#e9decd" d="M716 267H1056"/>
+      <rect x="928" y="282" width="136" height="32" rx="5" fill="#ffecad"/>
+      <g font-size="18"><text x="716" y="304">Check-in</text><text x="1055" y="304" text-anchor="end" font-weight="bold">From 3 PM</text>
+        <text x="716" y="345">Check-out</text><text x="1055" y="345" text-anchor="end">By 11 AM</text></g>
+    </g>
+  </g>
+</svg>
