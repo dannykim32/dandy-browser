@@ -91,6 +91,8 @@ class SidebarSplitDropBrowserTest : public InProcessBrowserTest {
 
 IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest, IdleTabSignalsKeepRows) {
   auto* strip = browser()->GetTabStripModel();
+  views::ViewTracker unchanged(Row(Root(), u"Target"));
+  ASSERT_TRUE(unchanged.view());
   views::ViewTracker row(Row(Root(), u"Source"));
   ASSERT_TRUE(row.view());
   for (auto change : {TabChangeType::kResourceUsageOnly,
@@ -102,6 +104,9 @@ IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest, IdleTabSignalsKeepRows) {
   ASSERT_TRUE(content::NavigateToURL(
       strip->GetWebContentsAt(1), GURL("data:text/html,<title>Updated</title>Updated")));
   ASSERT_TRUE(base::test::RunUntil([&] { return Row(Root(), u"Updated"); }));
+  ASSERT_TRUE(unchanged.view());
+  EXPECT_EQ(unchanged.view(), Row(Root(), u"Target"));
+  EXPECT_FALSE(Row(Root(), u"Source"));
 }
 
 IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest,

@@ -4,7 +4,9 @@
 #define PERSONAL_IDENTITY_H_
 
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "base/memory/raw_ptr.h"
 #include "content/public/browser/web_contents_observer.h"
@@ -13,6 +15,10 @@
 
 class BrowserWindowInterface;
 class Profile;
+class SessionID;
+namespace sessions {
+struct SessionWindow;
+}  // namespace sessions
 
 namespace personal {
 inline constexpr char kTabIdKey[] = "personal.tab_id.v1";
@@ -23,7 +29,15 @@ class TabIdentity : public content::WebContentsUserData<TabIdentity>,
                     public content::WebContentsObserver {
  public:
   ~TabIdentity() override;
-  const std::string& id() const { return id_; }
+  const std::string& id() const {
+    return shared_id_.empty() ? id_ : shared_id_;
+  }
+  // Two visible views can temporarily represent one sidebar row. Each still
+  // reserves a unique native identity in case their destinations diverge.
+  static void Share(content::WebContents* original, content::WebContents* copy);
+  static void Unshare(content::WebContents* original,
+                      content::WebContents* copy,
+                      bool keep_copy);
   static std::string GetId(content::WebContents* contents);
   // Read-only callers must not assign an identity merely by inspecting a tab.
   static std::string ExistingId(content::WebContents* contents);
@@ -35,9 +49,15 @@ class TabIdentity : public content::WebContentsUserData<TabIdentity>,
   explicit TabIdentity(content::WebContents* contents);
   void SetRestoredId(const std::string& id);
   std::string id_;
+  std::string shared_id_;
   friend class content::WebContentsUserData<TabIdentity>;
   WEB_CONTENTS_USER_DATA_KEY_DECL();
 };
+
+// Reunite only explicitly marked regular windows from one local profile.
+void MergeMirroredSessionWindows(
+    std::vector<std::unique_ptr<sessions::SessionWindow>>& windows,
+    SessionID& active);
 
 class SpaceIdentity {
  public:
@@ -48,6 +68,7 @@ class SpaceIdentity {
   // A standalone window has no Space ID. Only Chromium session transport
   // needs its role marker, never the dock, organization or model grants.
   static std::string GetId(BrowserWindowInterface* browser);
+  static std::string MirrorToken(BrowserWindowInterface* source);
   static std::string ForNewWindow(Profile* profile);
   static std::string SessionValue(BrowserWindowInterface* browser);
   static bool IsStandalone(BrowserWindowInterface* browser);
@@ -57,6 +78,7 @@ class SpaceIdentity {
  private:
   void SetRestoredId(const std::string& id);
   std::string id_;
+  bool mirror_ = false;
   ui::ScopedUnownedUserData<SpaceIdentity> scoped_data_;
 };
 }  // namespace personal

@@ -181,6 +181,39 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         self.assertEqual(limit["default"], 300000)
         self.assertEqual(limit["maximum"], 300000)
 
+    def test_finish_task_forgets_page_and_plan(self):
+        host, call = self.workflow(lambda message: {"ok": True, "data": {"closed": 1}})
+        call("open_page", url="https://example.org", preview=False, plan=["one", "two"], task="one")
+        self.assertEqual(call("finish_task"), {"closed": 1})
+        self.assertEqual(host.messages[-1]["method"], "finish_task")
+        with self.assertRaisesRegex(bridge.BridgeError, "requires a tab"):
+            call("read_section", query="old", wait_ms=1)
+        call("open_page", url="https://example.org", preview=False)
+        with self.assertRaises(ValueError):
+            bridge.validate_arguments("finish_task", {"url": "https://example.org"})
+
+    def test_upgrade_only_refreshes_owned_adapter_in_bound_profile(self):
+        for host in ("codex", "claude"):
+            client, pair = self.install_fixture(host)
+            path = client / "browser_mcp.py"
+            binding = (client / "binding").read_bytes()
+            source = path.read_bytes()
+            with mock.patch.object(bridge, "__file__", str(client / "next.py")), \
+                    mock.patch.object(bridge.subprocess, "run", side_effect=AssertionError):
+                (client / "next.py").write_bytes(source + b"# upgraded")
+                bridge.refresh_host(host, pair.parent / "other", client.parent)
+                self.assertEqual(path.read_bytes(), source)
+                bridge.refresh_host(host, pair, client.parent)
+                self.assertEqual(path.read_bytes(), source + b"# upgraded")
+                path.write_bytes(b"# custom")
+                bridge.refresh_host(host, pair, client.parent)
+                self.assertEqual(path.read_bytes(), b"# custom")
+                self.assertEqual((client / "binding").read_bytes(), binding)
+                path.unlink()
+                path.symlink_to(client / "next.py")
+                bridge.refresh_host(host, pair, client.parent)
+                self.assertTrue(path.is_symlink())
+
     def test_pending_navigation_retains_task_for_waiting_read(self):
         origin = "https://example.org"
         host, call = self.workflow(
@@ -200,6 +233,20 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         for bad in (True, 999, 300001, 1234.5):
             with self.assertRaises(ValueError):
                 bridge.validate_arguments("open_page", {"url": origin, "timeout_ms": bad})
+
+    def test_task_slots_are_private_to_a_plan(self):
+        host, call = self.workflow(lambda _: {}, capabilities={"task_slots": True})
+        def start(label, **kwargs):
+            result = call("open_page", url="https://example.org", task=label,
+                          preview=False, **kwargs)
+            params = host.messages[-1]["params"]
+            self.assertNotIn("task", params)
+            self.assertNotIn("task_slot", result)
+            return params["task_slot"]
+        first = start("shop", plan=["shop", "news"], new_tab=True)
+        self.assertNotEqual(start("news", new_tab=True), first)
+        self.assertEqual(start("shop"), first)
+        self.assertNotEqual(start("shop", discard_plan=True, plan=["shop", "news"]), first)
 
     def test_refusal_keeps_prior_target_and_plan(self):
         origin = "https://example.org"
@@ -434,6 +481,25 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
         self.assertEqual(len(host.messages), 6)
 
+    def test_open_find_custom_wait_is_bounded_and_never_repeats_navigation(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        hit = {**empty, "items": [{"ref": "ready"}]}
+        for wait, replies, pauses in [(0, [empty], 0), (50, [empty, empty], 1),
+                                      (5000, [empty] * 4 + [hit], 4)]:
+            series = iter(replies)
+            host, call = self.workflow(lambda _: {"ok": True, "data": next(series)})
+            with mock.patch.object(bridge.time, "sleep") as pause:
+                result = call("open_page", url=origin, find="Menu", wait_ms=wait)
+            self.assertEqual(result["controls"], replies[-1]["items"])
+            self.assertEqual(pause.call_count, pauses)
+            self.assertLessEqual(sum(c.args[0] for c in pause.call_args_list), wait / 1000)
+            self.assertEqual([m["method"] for m in host.messages],
+                             ["hello", "open_page"] + ["find_controls"] * len(replies))
+        for invalid in [-1, True, 8001]:
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", {"url": origin, "find": "Menu", "wait_ms": invalid})
+
     def test_open_find_budget_and_immediate_results(self):
         origin = "https://example.org"
         empty = {"origin": origin, "items": [], "scan_limited": False}
@@ -558,7 +624,7 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                                         input="".join(json.dumps(m) + "\n" for m in messages),
                                         text=True, capture_output=True, check=True, timeout=10)
                 _, discovery, read = [json.loads(line)["result"] for line in result.stdout.splitlines()]
-                self.assertEqual({d["name"] for d in discovery["tools"]}, set(bridge.PAGE_METHODS) | set(bridge.TASK_METHODS))
+                self.assertEqual({d["name"] for d in discovery["tools"]}, set(bridge.PAGE_METHODS) | set(bridge.TASK_METHODS) | set(bridge.DANDY_METHODS))
                 self.assertEqual(read["structuredContent"]["result"]["time"], "4:30 PM")
                 self.assertEqual(endpoint.messages[0]["params"]["client_name"], host)
                 connection = bridge.BrowserConnection(None, host, client / "binding")
@@ -715,6 +781,38 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         self.assertEqual({t["name"] for t in tools}, set(bridge.METHODS))
         self.assertEqual([t["name"] for t in tools if not t["annotations"]["readOnlyHint"]], ["activate_tab", "activate_control"])
         self.assertEqual(len(tools), 10)
+
+    def test_offline_guide_never_calls_the_browser(self):
+        adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+
+        def call(name, **args):
+            reply = adapter.handle(request(2, "tools/call", {"name": name, "arguments": args}))
+            return reply["result"]["structuredContent"]["result"]
+
+        with mock.patch.object(bridge, "HELP_DOCUMENTS", {"Guide.md": "## Spaces\n\nPress ⌘N to mirror a Space."}):
+            self.assertIn("⌘N", call("search_help", query="mirror a space")["matches"][0]["text"])
+            self.assertFalse(call("search_help", query="typozzzz")["matches"])
+        self.assertIn("open_settings", call("list_actions")["actions"])
+        match = call("find_settings", query="space colour")["matches"][0]
+        self.assertEqual(match["key"], "space_color")
+        self.assertIn("sky", match["choices"])
+        self.assertFalse(call("find_settings", query="search suggestions")["matches"][0]["editable"])
+        self.assertTrue(set(bridge.DANDY_METHODS).isdisjoint(bridge.Adapter(None).methods))
+
+    def test_settings_schema_refuses_unbounded_changes(self):
+        valid = {"key": "space_color", "expected": "sky", "value": "mint"}
+        bridge.validate_arguments("update_settings", valid)
+        for name, args in (("get_settings", {"key": "cookies"}), ("search_help", {"query": " "}),
+                           ("run_action", {"action": "chrome://version"}),
+                           ("update_settings", {**valid, "value": "home"}),
+                           ("update_settings", {**valid, "key": "search_suggestions"}),
+                           ("update_settings", {**valid, "expected": False}),
+                           ("update_settings", {"key": "space_color", "value": "sky"}),
+                           ("undo_change", {"change_id": ""})):
+            with self.subTest(name=name, args=args), self.assertRaises(ValueError):
+                bridge.validate_arguments(name, args)
 
     def test_task_tools_validate_and_mark_mutations(self):
         adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)

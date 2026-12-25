@@ -1,0 +1,18 @@
+diff --git a/chrome/common/profiler/thread_profiler_configuration.cc b/chrome/common/profiler/thread_profiler_configuration.cc
+--- a/chrome/common/profiler/thread_profiler_configuration.cc
++++ b/chrome/common/profiler/thread_profiler_configuration.cc
+@@ -222,6 +222,14 @@
+   if (command_line->HasSwitch(switches::kDisableStackProfiler))
+     return {std::nullopt, std::nullopt};
+ 
++#if BUILDFLAG(IS_MAC) && !DCHECK_IS_ON()
++  // Dandy does not collect fleet profiles. Avoid sampling idle threads in
++  // release builds unless explicitly requested for a diagnostic run.
++  if (!command_line->HasSwitch(switches::kStartStackProfiler)) {
++    return {std::nullopt, std::nullopt};
++  }
++#endif
++
+ #if BUILDFLAG(CHROME_FOR_TESTING)
+   // Chrome for Testing does not upload profiles, and the profiler can crash
+   // it on Windows (crbug.com/572877174).

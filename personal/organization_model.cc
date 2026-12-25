@@ -35,8 +35,8 @@ OrganizationModel::OrganizationModel(OrganizationModel&&) = default;
 OrganizationModel& OrganizationModel::operator=(OrganizationModel&&) = default;
 
 const Node* OrganizationModel::Find(const std::string& id) const {
-  auto found = std::ranges::find(nodes_, id, &Node::id);
-  return found == nodes_.end() ? nullptr : &*found;
+  const auto found = positions_.find(id);
+  return found == positions_.end() ? nullptr : &nodes_[found->second];
 }
 
 std::vector<std::string> OrganizationModel::Children(
@@ -61,9 +61,10 @@ bool OrganizationModel::Restore(int version,
       node.favorite = false;
   if (nodes.size() > 100000)
     return Fail(error, "Too many organization items");
-  std::unordered_map<std::string, const Node*> index;
+  std::unordered_map<std::string, size_t> index;
+  index.reserve(nodes.size());
   for (const auto& node : nodes) {
-    if (!ValidId(node.id) || !index.emplace(node.id, &node).second)
+    if (!ValidId(node.id) || !index.emplace(node.id, index.size()).second)
       return Fail(error, "Invalid or duplicate item ID");
     if (node.saved_url.size() > 16384 || node.saved_title.size() > 4096 ||
         std::ranges::any_of(
@@ -95,12 +96,13 @@ bool OrganizationModel::Restore(int version,
     for (size_t depth = 0; !parent.empty(); ++depth) {
       auto found = index.find(parent);
       if (depth >= 64 || parent == node.id || found == index.end() ||
-          found->second->kind != Node::Kind::kFolder)
+          nodes[found->second].kind != Node::Kind::kFolder)
         return Fail(error, "Invalid folder ancestry");
-      parent = found->second->parent;
+      parent = nodes[found->second].parent;
     }
   }
   nodes_ = std::move(nodes);
+  positions_ = std::move(index);
   if (error)
     error->clear();
   return true;

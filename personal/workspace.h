@@ -58,6 +58,9 @@ class WorkspaceController : public BrowserCollectionObserver {
   BrowserWindowInterface* presented_browser() const { return presented_; }
   // User window commands only. False leaves startup and policy to Chromium.
   bool FocusWindowForCommand(Profile* target);
+  // Only for assistant-owned background tabs. The caller verifies the
+  // profile, Space and lease. Regular UI actions still require visibility.
+  bool CanChangeAssistantTabs(BrowserWindowInterface* browser) const;
   std::vector<Space> Spaces();
   // Describes a window without persisting a provisional startup identity.
   Space SpaceForBrowser(BrowserWindowInterface* browser);
@@ -69,6 +72,18 @@ class WorkspaceController : public BrowserCollectionObserver {
       bool activate);
   std::string AccountName(BrowserWindowInterface* browser);
   void Select(const std::string& id);
+  // The focused Space and at most one companion keep their own native
+  // windows, profiles and strips. Only this presentation choice is transient.
+  // Two selections over one Space. Tabs retain a single native owner.
+  BrowserWindowInterface* MirrorPeer(BrowserWindowInterface* browser) const;
+  bool OpenMirror(BrowserWindowInterface* source, std::string tab_id = {});
+  bool SelectMirrorTab(BrowserWindowInterface* source, const std::string& id);
+  void ScheduleSharedPageCheck();
+  bool SharesPage(content::WebContents* page) const;
+  bool HandleMirrorClose(BrowserWindowInterface* source);
+  void OpenAlongside(BrowserWindowInterface* source, const std::string& id);
+  bool ReturnToOneWindow(BrowserWindowInterface* source);
+  BrowserWindowInterface* other_window() const { return other_window_.get(); }
   // Complete only after native presentation settles. The caller rechecks
   // the actual selection and both tab strips before committing a move.
   void SelectForMove(const std::string& id,
@@ -109,6 +124,10 @@ class WorkspaceController : public BrowserCollectionObserver {
  private:
   WorkspaceController();
   void OnAppTerminating();
+  void RememberPresentedSpace();
+  bool JoinMirror(BrowserWindowInterface* keep);
+  void CloseMirrorSoon(base::WeakPtr<BrowserWindowInterface> closing,
+                       base::WeakPtr<BrowserWindowInterface> keep);
   void FinishPresentation(base::WeakPtr<BrowserWindowInterface> previous,
                           base::WeakPtr<BrowserWindowInterface> destination);
   void SelectInternal(const std::string& id,
@@ -132,8 +151,30 @@ class WorkspaceController : public BrowserCollectionObserver {
   raw_ptr<BrowserWindowInterface> closing_empty_space_ = nullptr;
   std::string closing_id_;
   raw_ptr<BrowserWindowInterface> presented_ = nullptr;
+  base::WeakPtr<BrowserWindowInterface> other_window_;
+  struct WindowRequest {
+    base::WeakPtr<BrowserWindowInterface> source;
+    std::string target;
+    uint64_t operation;
+  };
+  std::optional<WindowRequest> window_request_;
   std::string error_;
   uint64_t operation_ = 0;
+  // One selected page per window allows at most one overlapping pair.
+  struct SharedPage {
+    base::WeakPtr<BrowserWindowInterface> owner;
+    base::WeakPtr<BrowserWindowInterface> viewer;
+    base::WeakPtr<content::WebContents> original;
+    base::WeakPtr<content::WebContents> copy;
+    GURL url;
+  };
+  std::optional<SharedPage> shared_page_;
+  bool shared_check_pending_ = false;
+  void CheckSharedPage();
+  void ReconcileSharedPage(BrowserWindowInterface* closing = nullptr);
+  bool joining_ = false;
+  bool closing_all_ = false;
+  base::CallbackListSubscription closing_subscription_;
   bool shutting_down_ = false;
   base::RepeatingClosureList changed_;
   base::CallbackListSubscription termination_subscription_;

@@ -4,6 +4,7 @@
 #define PERSONAL_ORGANIZATION_MODEL_H_
 
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -69,6 +70,8 @@ class OrganizationModel {
 
  private:
   std::vector<Node> nodes_;
+  // Positions stay valid across value copies. Restore replaces both together.
+  std::unordered_map<std::string, size_t> positions_;
 };
 }  // namespace personal
 #endif  // PERSONAL_ORGANIZATION_MODEL_H_

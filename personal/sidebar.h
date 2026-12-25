@@ -17,5 +17,7 @@ std::unique_ptr<views::View> CreateSidebar(BrowserWindowInterface* browser);
 ui::MenuModel* SpaceOptionsForTesting(BrowserWindowInterface* browser);
 ui::MenuModel* SidebarMenuForTesting(BrowserWindowInterface* browser,
                                      const std::string& id);
+views::View* SidebarRowForTesting(BrowserWindowInterface* browser,
+                                  const std::string& id);
 }  // namespace personal
 #endif

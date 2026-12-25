@@ -9,11 +9,13 @@
 #include <set>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/no_destructor.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_util.h"
@@ -23,6 +25,7 @@
 #include "base/uuid.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "chrome/browser/lifetime/termination_notification.h"
 #include "chrome/browser/prefs/incognito_mode_prefs.h"
 #include "chrome/browser/profiles/profile.h"
@@ -39,6 +42,7 @@
 #include "chrome/browser/ui/extensions/extensions_container.h"
 #include "chrome/browser/ui/location_bar/location_bar.h"
 #include "chrome/browser/ui/startup/startup_tab.h"
+#include "chrome/browser/ui/tabs/tab_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -47,6 +51,7 @@
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "chrome/grit/branded_strings.h"
 #include "components/prefs/pref_service.h"
+#include "components/sessions/content/session_tab_helper.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/web_modal/web_modal_utils.h"
 #include "content/public/browser/navigation_controller.h"
@@ -58,6 +63,7 @@
 #include "personal/model_frame_snapshot.h"
 #include "ui/base/base_window.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "ui/display/screen.h"
 #include "ui/views/widget/widget.h"
 
 namespace personal {
@@ -128,6 +134,9 @@ bool SafeToLeave(BrowserWindowInterface* browser) {
 }
 std::string EmptySpaceError(BrowserWindowInterface* browser,
                             const std::string& id) {
+  if (WorkspaceController::Get().MirrorPeer(browser)) {
+    return "Return to one window before deleting this Space.";
+  }
   if (!Eligible(browser) || id.empty() || SpaceIdentity::GetId(browser) != id ||
       browser->IsDeleteScheduled() || !SafeToLeave(browser))
     return "Finish switching Spaces or close any dialogs, then try again.";
@@ -253,37 +262,66 @@ bool CanChangeTabLayout(BrowserWindowInterface* browser) {
          browser->GetWindow()->IsVisible() && SafeToLeave(browser);
 }
 
+bool WorkspaceController::CanChangeAssistantTabs(
+    BrowserWindowInterface* browser) const {
+  return !shutting_down_ && !closing_all_ && !joining_ && closing_id_.empty() &&
+         Eligible(browser) && !browser->IsDeleteScheduled() &&
+         browser->GetWindow() &&
+         browser->GetTabStripModel()->GetActiveWebContents() &&
+         SafeToLeave(browser);
+}
+
 bool ActivateMatchingWebTab(BrowserWindowInterface* browser, const GURL& url) {
   if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() || url.has_username() ||
       url.has_password() || !Eligible(browser) || browser->IsDeleteScheduled())
     return false;
 
-  // A Space owns its strip even when another Space shares its Profile.
+  // Check the local strip first. A mirror may own the other live pages.
   // Match the complete canonical URL, including query and fragment. Never
   // expose an assistant's scratch page or revive an error/POST response.
+  auto match_in = [&](TabStripModel* tabs) -> int {
+    const int active = tabs->active_index();
+    int match = TabStripModel::kNoTab;
+    for (int i = 0; i < tabs->count(); ++i) {
+      auto* page = tabs->GetWebContentsAt(i);
+      if (page->GetVisibleURL() != url || page->IsCrashed() ||
+          page->IsBeingDestroyed() || IsModelTaskTab(page)) {
+        continue;
+      }
+      auto& controller = page->GetController();
+      auto* pending = controller.GetPendingEntry();
+      auto* entry = pending ? pending : controller.GetLastCommittedEntry();
+      if (!entry || entry->GetURL() != url || entry->GetHasPostData() ||
+          entry->GetPageType() != content::PAGE_TYPE_NORMAL) {
+        continue;
+      }
+      if (active == i) {
+        return i;
+      }
+      if (match == TabStripModel::kNoTab) {
+        match = i;
+      }
+    }
+    return match;
+  };
   auto* tabs = browser->GetTabStripModel();
-  const int active = tabs->active_index();
-  int match = TabStripModel::kNoTab;
-  for (int i = 0; i < tabs->count(); ++i) {
-    auto* page = tabs->GetWebContentsAt(i);
-    if (page->GetVisibleURL() != url || page->IsCrashed() ||
-        page->IsBeingDestroyed() || IsModelTaskTab(page))
-      continue;
-    auto& controller = page->GetController();
-    auto* pending = controller.GetPendingEntry();
-    auto* entry = pending ? pending : controller.GetLastCommittedEntry();
-    if (!entry || entry->GetURL() != url || entry->GetHasPostData() ||
-        entry->GetPageType() != content::PAGE_TYPE_NORMAL)
-      continue;
-    if (active == i)
-      return true;
-    if (match == TabStripModel::kNoTab)
-      match = i;
+  const int local = match_in(tabs);
+  if (local >= 0) {
+    if (local != tabs->active_index()) {
+      tabs->ActivateTabAt(local);
+    }
+    return true;
   }
-  if (match == TabStripModel::kNoTab)
+  auto& ws = WorkspaceController::Get();
+  auto* peer = ws.MirrorPeer(browser);
+  if (!peer) {
     return false;
-  tabs->ActivateTabAt(match);
-  return true;
+  }
+  auto* remote = peer->GetTabStripModel();
+  const int match = match_in(remote);
+  return match >= 0 &&
+         ws.SelectMirrorTab(
+             browser, TabIdentity::GetId(remote->GetWebContentsAt(match)));
 }
 
 bool ReuseUserLink(BrowserWindowInterface* browser,
@@ -321,6 +359,15 @@ bool IsValidSpaceName(std::string_view name) {
 
 WorkspaceController::WorkspaceController() {
   observation_.Observe(GlobalBrowserCollection::GetInstance());
+  closing_subscription_ =
+      chrome::AddClosingAllBrowsersCallback(base::BindRepeating(
+          [](WorkspaceController* self, bool closing) {
+            self->closing_all_ = closing;
+            if (!closing) {
+              self->RememberPresentedSpace();
+            }
+          },
+          base::Unretained(this)));
   termination_subscription_ =
       browser_shutdown::AddAppTerminatingCallback(base::BindOnce(
           &WorkspaceController::OnAppTerminating, base::Unretained(this)));
@@ -333,10 +380,21 @@ base::ScopedClosureRunner WorkspaceController::PreventSwitchingDuringDrag() {
     --organization_drag_holds;
   }));
 }
+void WorkspaceController::RememberPresentedSpace() {
+  // macOS can focus the other window while closing the app. That is not a
+  // Space selection. If a beforeunload dialog cancels quit, resume recording.
+  if (!closing_all_ && !shutting_down_ && presented_ &&
+      !presented_->IsDeleteScheduled()) {
+    presented_->GetProfile()->GetPrefs()->SetString(
+        "personal.last_active_space", SpaceIdentity::GetId(presented_));
+  }
+}
 void WorkspaceController::OnAppTerminating() {
   shutting_down_ = true;
   ++operation_;  // Invalidate pending asynchronous profile loads.
   presented_ = nullptr;
+  other_window_.reset();
+  window_request_.reset();
   // The process-lifetime controller must release this reference before
   // GlobalFeatures destroys the browser collection.
   observation_.Reset();
@@ -519,6 +577,10 @@ std::optional<base::ScopedClosureRunner> WorkspaceController::BeginPresentation(
     SaveSpace(space);
   if (presented_ == browser)
     return base::ScopedClosureRunner();
+  const bool alongside =
+      window_request_ && window_request_->operation == operation_ &&
+      presented_ && window_request_->source.get() == presented_ &&
+      !other_window_ && window_request_->target == space.id;
   base::ScopedClosureRunner handoff;
   if (presented_) {
     if (!activate)
@@ -529,6 +591,10 @@ std::optional<base::ScopedClosureRunner> WorkspaceController::BeginPresentation(
           "spaces.";
       return std::nullopt;
     }
+    if (browser != other_window_.get() && MirrorPeer(presented_) &&
+        !JoinMirror(presented_)) {
+      return std::nullopt;
+    }
     auto bounds = presented_->GetWindow()->GetBounds();
     if (auto* window = BrowserWindow::FromBrowser(presented_)) {
       if (auto* location_bar = window->GetLocationBar())
@@ -537,6 +603,31 @@ std::optional<base::ScopedClosureRunner> WorkspaceController::BeginPresentation(
     if (auto* extensions = ExtensionsContainer::From(*presented_)) {
       extensions->HideActivePopup();
       extensions->CloseExtensionsMenuIfOpen();
+    }
+    if (alongside || browser == other_window_.get()) {
+      // Switching focus must never exchange bounds, transfer tabs, or park
+      // either of these two live windows. An ordinary third Space will
+      // replace just the focused one through the normal handoff below.
+      if (alongside) {
+        window_request_.reset();
+        // Cascade within the same display. Never resize the user's original.
+        const auto work =
+            display::Screen::Get()->GetDisplayMatching(bounds).work_area();
+        bounds.Offset(42, 36);
+        bounds.AdjustToFit(work);
+        if (bounds == presented_->GetWindow()->GetBounds()) {
+          bounds.Inset(gfx::Insets::TLBR(36, 42, 0, 0));
+        }
+      }
+      other_window_ = presented_->GetWeakPtr();
+      presented_ = browser;
+      SetWindowParked(browser, false);
+      RememberPresentedSpace();
+      error_.clear();
+      if (alongside) {
+        browser->GetWindow()->SetBounds(bounds);
+      }
+      return handoff;
     }
     // Calling Hide here used to leave macOS without a visible Dandy window
     // and let another app take focus. Both windows keep their own profiles.
@@ -551,8 +642,7 @@ std::optional<base::ScopedClosureRunner> WorkspaceController::BeginPresentation(
   }
   presented_ = browser;
   SetWindowParked(browser, false);
-  browser->GetProfile()->GetPrefs()->SetString("personal.last_active_space",
-                                               SpaceIdentity::GetId(browser));
+  RememberPresentedSpace();
   error_.clear();
   return handoff;
 }
@@ -561,7 +651,7 @@ void WorkspaceController::FinishPresentation(
     base::WeakPtr<BrowserWindowInterface> previous,
     base::WeakPtr<BrowserWindowInterface> destination) {
   if (shutting_down_ || !previous || previous->IsDeleteScheduled() ||
-      presented_ == previous.get()) {
+      presented_ == previous.get() || other_window_.get() == previous.get()) {
     return;
   }
 
@@ -580,8 +670,7 @@ void WorkspaceController::FinishPresentation(
     }
     presented_ = previous.get();
     SetWindowParked(presented_, false);
-    presented_->GetProfile()->GetPrefs()->SetString(
-        "personal.last_active_space", SpaceIdentity::GetId(presented_));
+    RememberPresentedSpace();
     if (stalled) {
       // A compositor stall must not turn a delayed switch into a blank desktop.
       error_ = "That Space isn’t ready. Try switching again.";
@@ -599,6 +688,364 @@ void WorkspaceController::FinishPresentation(
 void WorkspaceController::Select(const std::string& id) {
   SelectInternal(id, std::nullopt, {}, {});
 }
+BrowserWindowInterface* WorkspaceController::MirrorPeer(
+    BrowserWindowInterface* browser) const {
+  auto* other = other_window_.get();
+  if (!browser || !other || !presented_ || joining_ ||
+      (browser != presented_ && browser != other) ||
+      other->IsDeleteScheduled() || presented_->IsDeleteScheduled() ||
+      other->GetProfile() != presented_->GetProfile() ||
+      SpaceIdentity::GetId(other) != SpaceIdentity::GetId(presented_)) {
+    return nullptr;
+  }
+  return browser == presented_ ? other : presented_.get();
+}
+
+namespace {
+bool MovablePage(TabStripModel* strip, int i) {
+  return !strip->closing_all() && !strip->IsTabBlocked(i) &&
+         !strip->GetTabGroupForTab(i) && !strip->GetSplitForTab(i) &&
+         !IsModelTaskTab(strip->GetWebContentsAt(i));
+}
+
+void MoveLivePage(TabStripModel* from,
+                  int index,
+                  TabStripModel* to,
+                  bool activate) {
+  const bool pin = from->IsTabPinned(index);
+  auto page = from->DetachTabAtForInsertion(index);
+  to->InsertDetachedTabAt(
+      pin ? to->IndexOfFirstNonPinnedTab() : to->count(), std::move(page),
+      (activate ? ADD_ACTIVE : ADD_NONE) | (pin ? ADD_PINNED : ADD_NONE));
+}
+}  // namespace
+
+bool WorkspaceController::OpenMirror(BrowserWindowInterface* source,
+                                     std::string tab_id) {
+  if (!source || source != presented_ || other_window_ || joining_ ||
+      closing_all_ || shutting_down_ || !CanChangeTabLayout(source)) {
+    return false;
+  }
+  auto* from = source->GetTabStripModel();
+  if (from->empty() || from->closing_all()) {
+    return false;
+  }
+  // Prefer another live tab. With a single page, make one actual New Tab.
+  // Never synthesize a copy by loading the current URL.
+  int candidate = -1;
+  for (int offset = 1; offset < from->count(); ++offset) {
+    int i = (from->active_index() + offset) % from->count();
+    if (MovablePage(from, i) &&
+        (tab_id.empty() ||
+         TabIdentity::GetId(from->GetWebContentsAt(i)) == tab_id)) {
+      candidate = i;
+      break;
+    }
+  }
+  if (candidate < 0 && !tab_id.empty()) {
+    return false;
+  }
+  const auto selected = candidate < 0
+                            ? base::WeakPtr<content::WebContents>()
+                            : from->GetWebContentsAt(candidate)->GetWeakPtr();
+  auto owner = source->GetWeakPtr();
+  const auto space = SpaceIdentity::GetId(source);
+  const auto operation = ++operation_;
+  BrowserWindowCreateParams params(source->GetProfile(), true);
+  params.personal_space_id = SpaceIdentity::MirrorToken(source);
+  params.should_trigger_session_restore = false;
+  auto* view = CreateBrowserWindow(std::move(params));
+  if (!view) {
+    return false;
+  }
+  if (!owner || owner.get() != presented_ || operation != operation_ ||
+      view->GetProfile() != owner->GetProfile() ||
+      SpaceIdentity::GetId(view) != space || !CanChangeTabLayout(owner.get()) ||
+      other_window_) {
+    view->GetWindow()->Close();
+    return false;
+  }
+  window_request_ = WindowRequest{owner, space, operation};
+  const int index = selected ? from->GetIndexOfWebContents(selected.get()) : -1;
+  auto dest = view->GetWeakPtr();
+  if (index >= 0 && from->active_index() != index && MovablePage(from, index)) {
+    MoveLivePage(from, index, view->GetTabStripModel(), true);
+  } else {
+    content::OpenURLParams url(GURL("chrome://newtab/"), content::Referrer(),
+                               WindowOpenDisposition::kNewForegroundTab,
+                               ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
+    view->OpenURL(url, {});
+  }
+  if (dest && !dest->IsDeleteScheduled()) {
+    dest->GetWindow()->Show();
+  }
+  if (window_request_ && window_request_->operation == operation) {
+    window_request_.reset();
+  }
+  changed_.Notify();
+  return owner && dest && MirrorPeer(owner.get()) == dest.get();
+}
+
+bool WorkspaceController::SharesPage(content::WebContents* page) const {
+  return page && shared_page_ &&
+         (shared_page_->original.get() == page ||
+          shared_page_->copy.get() == page);
+}
+
+void WorkspaceController::ScheduleSharedPageCheck() {
+  if (!shared_page_ || shared_check_pending_ || shutting_down_) {
+    return;
+  }
+  // A selection notification runs inside a native tab-strip mutation.
+  // Wait until detach/insert and any nested selection changes have settled.
+  shared_check_pending_ = true;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+      FROM_HERE, base::BindOnce(&WorkspaceController::CheckSharedPage,
+                                base::Unretained(this)));
+}
+
+void WorkspaceController::CheckSharedPage() {
+  shared_check_pending_ = false;
+  ReconcileSharedPage();
+}
+
+void WorkspaceController::ReconcileSharedPage(BrowserWindowInterface* closing) {
+  if (!shared_page_ || shutting_down_ || closing_all_) {
+    return;
+  }
+  auto pair = *shared_page_;
+  auto* a = pair.original.get();
+  auto* b = pair.copy.get();
+  auto* left = pair.owner && !pair.owner->IsDeleteScheduled()
+                   ? pair.owner->GetTabStripModel()
+                   : nullptr;
+  auto* right = pair.viewer && !pair.viewer->IsDeleteScheduled()
+                    ? pair.viewer->GetTabStripModel()
+                    : nullptr;
+  const int x = left && a ? left->GetIndexOfWebContents(a) : -1;
+  const int y = right && b ? right->GetIndexOfWebContents(b) : -1;
+  const bool both = x >= 0 && y >= 0;
+  const bool together = both && a->GetVisibleURL() == pair.url &&
+                        b->GetVisibleURL() == pair.url &&
+                        MovablePage(left, x) && MovablePage(right, y) &&
+                        left->IsTabPinned(x) == right->IsTabPinned(y);
+  const bool first = both && left->active_index() == x;
+  const bool second = both && right->active_index() == y;
+  if (together && first && second && !closing &&
+      MirrorPeer(pair.owner.get()) == pair.viewer.get()) {
+    return;
+  }
+  shared_page_.reset();
+  if (!b) {
+    return;
+  }
+  const bool keep_copy =
+      closing ? closing == pair.owner.get() : second && !first;
+  auto* retire = keep_copy ? a : b;
+  auto* strip = keep_copy ? left : right;
+  const int index = keep_copy ? x : y;
+  // A divergent navigation or protected page becomes an independent tab.
+  // Never close a dialog, discard a call or suppress an unload warning.
+  const bool release =
+      together && (!first || !second || closing) &&
+      !retire->NeedToFireBeforeUnload() && !retire->IsCurrentlyAudible() &&
+      !retire->IsBeingCaptured() && !retire->HasPictureInPictureVideo();
+  TabIdentity::Unshare(a, b, !a || (release && keep_copy));
+  if (release) {
+    strip->CloseWebContentsAt(index, TabCloseTypes::CLOSE_NONE);
+  } else if (y >= 0 && a) {
+    if (auto* service = SessionServiceFactory::GetForProfileIfExisting(
+            pair.viewer->GetProfile())) {
+      service->AddTabExtraData(pair.viewer->GetSessionID(),
+                               sessions::SessionTabHelper::IdForTab(b),
+                               kTabIdKey, TabIdentity::GetId(b));
+    }
+  }
+  if (!joining_) {
+    changed_.Notify();
+  }
+}
+
+bool WorkspaceController::SelectMirrorTab(BrowserWindowInterface* source,
+                                          const std::string& id) {
+  auto* peer = MirrorPeer(source);
+  if (!peer || id.empty() || shutting_down_ || closing_all_ ||
+      !CanChangeTabLayout(source) || !SafeToLeave(peer)) {
+    return false;
+  }
+  auto* from = peer->GetTabStripModel();
+  auto* here = source->GetTabStripModel();
+  for (int i = 0; i < from->count(); ++i) {
+    auto* page = from->GetWebContentsAt(i);
+    if (TabIdentity::ExistingId(page) != id) {
+      continue;
+    }
+    if (SharesPage(page)) {
+      for (int j = 0; j < here->count(); ++j) {
+        if (SharesPage(here->GetWebContentsAt(j))) {
+          here->ActivateTabAt(j);
+          return true;
+        }
+      }
+      return false;
+    }
+    if (MovablePage(from, i)) {
+      if (i != from->active_index()) {
+        MoveLivePage(from, i, here, true);
+        return true;
+      }
+      auto* entry = page->GetController().GetLastCommittedEntry();
+      const auto url = page->GetLastCommittedURL();
+      if (!shared_page_ && !page->IsCrashed() && !page->IsBeingDestroyed() &&
+          (url.SchemeIsHTTPOrHTTPS() || url.SchemeIsFile()) && entry &&
+          !entry->GetHasPostData() &&
+          !page->GetController().GetPendingEntry()) {
+        auto copy = page->Clone();
+        TabIdentity::Share(page, copy.get());
+        shared_page_ = SharedPage{peer->GetWeakPtr(), source->GetWeakPtr(),
+                                  page->GetWeakPtr(), copy->GetWeakPtr(), url};
+        here->InsertWebContentsAt(
+            here->count(), std::move(copy),
+            ADD_ACTIVE | (from->IsTabPinned(i) ? ADD_PINNED : ADD_NONE));
+        ScheduleSharedPageCheck();
+        return true;
+      }
+    }
+    // Preserve collections, assistant grants and non-replayable pages.
+    from->ActivateTabAt(i);
+    peer->GetWindow()->Show();
+    peer->GetWindow()->Activate();
+    return true;
+  }
+  return false;
+}
+
+bool WorkspaceController::JoinMirror(BrowserWindowInterface* keep) {
+  auto* closing = MirrorPeer(keep);
+  if (!closing || !SafeToLeave(keep) || !SafeToLeave(closing) || closing_all_ ||
+      shutting_down_) {
+    return false;
+  }
+  auto* from = closing->GetTabStripModel();
+  auto* to = keep->GetTabStripModel();
+  if (from->closing_all() || to->closing_all() || to->empty()) {
+    return false;
+  }
+  // Validate the whole move before detaching any page. A grant never follows
+  // an assistant tab to a different native owner.
+  for (int i = 0; i < from->count(); ++i) {
+    if (from->IsTabBlocked(i) || IsModelTaskTab(from->GetWebContentsAt(i))) {
+      error_ =
+          "Finish the assistant task or close the dialog in that window first.";
+      changed_.Notify();
+      return false;
+    }
+  }
+  base::AutoReset<bool> guard(&joining_, true);
+  presented_ = keep;
+  auto source = closing->GetWeakPtr();
+  ReconcileSharedPage(closing);
+  other_window_.reset();
+  while (source && !from->empty()) {
+    // The final detach lets Chromium close the empty frame normally.
+    const bool last = from->count() == 1;
+    if (auto group = from->GetTabGroupForTab(0)) {
+      auto collection = from->DetachTabGroupForInsertion(*group);
+      to->InsertDetachedTabGroupAt(std::move(collection), to->count());
+    } else if (auto split = from->GetSplitForTab(0)) {
+      bool pin = from->IsTabPinned(0);
+      auto collection = from->DetachSplitTabForInsertion(*split);
+      to->InsertDetachedSplitTabAt(
+          std::move(collection),
+          pin ? to->IndexOfFirstNonPinnedTab() : to->count(), pin);
+    } else {
+      MoveLivePage(from, 0, to, false);
+    }
+    if (last) {
+      break;
+    }
+  }
+  RememberPresentedSpace();
+  changed_.Notify();
+  return true;
+}
+
+bool WorkspaceController::HandleMirrorClose(BrowserWindowInterface* source) {
+  if (closing_all_ || shutting_down_ || joining_ || !other_window_) {
+    return false;
+  }
+  auto* keep = MirrorPeer(source);
+  if (!keep || source->GetTabStripModel()->empty()) {
+    return false;
+  }
+  // Never recursively destroy the frame inside OnWindowCloseRequested.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+      FROM_HERE, base::BindOnce(&WorkspaceController::CloseMirrorSoon,
+                                base::Unretained(this), source->GetWeakPtr(),
+                                keep->GetWeakPtr()));
+  return true;
+}
+
+void WorkspaceController::CloseMirrorSoon(
+    base::WeakPtr<BrowserWindowInterface> closing,
+    base::WeakPtr<BrowserWindowInterface> keep) {
+  if (!closing || !keep || MirrorPeer(closing.get()) != keep.get()) {
+    return;
+  }
+  if (JoinMirror(keep.get()) && keep) {
+    keep->GetWindow()->Show();
+    keep->GetWindow()->Activate();
+  }
+}
+
+void WorkspaceController::OpenAlongside(BrowserWindowInterface* source,
+                                        const std::string& id) {
+  if (shutting_down_ || !source || source != presented_ || other_window_ ||
+      !CanChangeTabLayout(source) || id.empty() ||
+      id == SpaceIdentity::GetId(source)) {
+    return;
+  }
+  const auto spaces = Spaces();
+  if (std::ranges::find(spaces, id, &Space::id) == spaces.end()) {
+    return;
+  }
+  // A profile might still be loading. A newer selection must supersede
+  // this request, even if it happens to select the very same Space.
+  const auto expected = operation_ + 1;
+  window_request_ = WindowRequest{source->GetWeakPtr(), id, expected};
+  SelectInternal(
+      id, std::nullopt, {},
+      base::BindOnce(
+          [](WorkspaceController* self, uint64_t operation, bool success) {
+            if (self->window_request_ &&
+                self->window_request_->operation == operation) {
+              self->window_request_.reset();
+            }
+            if (operation == self->operation_ && !self->shutting_down_) {
+              self->changed_.Notify();
+            }
+          },
+          base::Unretained(this), expected));
+}
+
+bool WorkspaceController::ReturnToOneWindow(BrowserWindowInterface* source) {
+  auto* other = other_window_.get();
+  if (shutting_down_ || !source || source != presented_ || !other ||
+      other->IsDeleteScheduled() || !CanChangeTabLayout(source) ||
+      NativeWindowWaitingForFrame(source) || !SafeToLeave(other)) {
+    return false;
+  }
+  if (MirrorPeer(source)) {
+    return JoinMirror(source);
+  }
+  ++operation_;
+  other_window_.reset();
+  // Park exactly as for a normal Space switch. No tabs are closed.
+  FinishPresentation(other->GetWeakPtr(), source->GetWeakPtr());
+  changed_.Notify();
+  return true;
+}
+
 void WorkspaceController::SelectForMove(const std::string& id,
                                         base::OnceCallback<void(bool)> done) {
   SelectInternal(id, std::nullopt, {},
@@ -637,13 +1084,20 @@ void WorkspaceController::SelectInternal(
         "spaces.";
     return finish(false);
   }
+  // Defer a join until the new Space is actually presented. A stale menu
+  // choice or failed profile load must leave both current views alone.
   BrowserWindowInterface* found = nullptr;
-  GlobalBrowserCollection::GetInstance()->ForEach(
-      [&](BrowserWindowInterface* browser) {
-        if (Eligible(browser) && SpaceIdentity::GetId(browser) == id)
-          found = browser;
-        return !found;
-      });
+  if (MirrorPeer(presented_) && SpaceIdentity::GetId(presented_) == id) {
+    found = presented_;
+  } else {
+    GlobalBrowserCollection::GetInstance()->ForEach(
+        [&](BrowserWindowInterface* browser) {
+          if (Eligible(browser) && SpaceIdentity::GetId(browser) == id) {
+            found = browser;
+          }
+          return !found;
+        });
+  }
   if (found) {
     if (external_url) {
       const auto spaces = Spaces();
@@ -809,6 +1263,9 @@ void WorkspaceController::Create(BrowserWindowInterface* source,
         "Finish dragging, close the dialog, or leave fullscreen to create a "
         "space.";
     changed_.Notify();
+    return;
+  }
+  if (MirrorPeer(source) && !JoinMirror(source)) {
     return;
   }
   error_.clear();
@@ -992,13 +1449,27 @@ void WorkspaceController::OnBrowserClosed(BrowserWindowInterface* browser) {
           removed ? "Deleted “" + name + "”"
                   : "Couldn’t remove this Space from the list.");
   }
-  if (presented_ == browser)
-    presented_ = nullptr;
+  if (window_request_ && window_request_->source.get() == browser) {
+    window_request_.reset();
+    ++operation_;
+  }
+  if (other_window_.get() == browser) {
+    other_window_.reset();
+  }
+  if (presented_ == browser) {
+    presented_ = other_window_.get();
+    other_window_.reset();
+    RememberPresentedSpace();
+  }
 }
 void WorkspaceController::OnBrowserActivated(BrowserWindowInterface* browser) {
-  if (!Eligible(browser) || !browser->GetWindow()->IsVisible())
+  if (joining_ || !Eligible(browser) || !browser->GetWindow()->IsVisible()) {
     return;  // Ignore delayed activation notifications from a parked window.
+  }
   if (!BeginPresentation(browser, true)) {
+    if (other_window_.get() == browser) {
+      return;  // A native sheet or fullscreen transition can block focus.
+    }
     browser->GetWindow()->Hide();
     if (presented_)
       presented_->GetWindow()->Show();

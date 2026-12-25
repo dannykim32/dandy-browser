@@ -11,7 +11,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
-#include "ui/base/models/image_model.h"
+#include "personal/tab_finder.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 
@@ -46,6 +46,7 @@ enum class CommandBarAction {
   kResetPin,
   kQuickWindow,
   kBlankWindow,
+  kMirrorWindow,
   kIncognito,
   kSettings,
   kModelAccess,
@@ -62,18 +63,21 @@ class CommandTabButton;
 
 class CommandBar final : public views::View, public views::TextfieldController {
  public:
-  enum class Mode { kNewTab, kEditAddress };
+  enum class Mode { kNewTab, kEditAddress, kFindTabs };
   using ActionCallback = base::RepeatingCallback<void(CommandBarAction)>;
 
   static base::WeakPtr<CommandBar> Show(
       BrowserWindowInterface* browser,
       ActionCallback action,
       std::vector<std::string> recent_tab_ids = {},
-      Mode mode = Mode::kNewTab);
+      Mode mode = Mode::kNewTab,
+      const FinderLabel& label = {});
   ~CommandBar() override;
 
-  Mode mode() const { return mode_; }
+  bool Refocus(Mode mode);
   void FocusQuery();
+  bool SuggestionsDoneForTesting() const;
+  bool HasSuggestionForTesting(const std::string& url) const;
   void SetQueryForTesting(std::u16string query);
   void SelectNextForTesting();
   void SubmitForTesting();
@@ -83,13 +87,25 @@ class CommandBar final : public views::View, public views::TextfieldController {
              ActionCallback action,
              std::vector<std::string> recent_tab_ids,
              Mode mode,
-             int width);
+             int width,
+             const FinderLabel& label);
   void Submit();
   void SubmitQuery();
+  void OpenSuggestion(size_t index);
+  void ShowSuggestions();
+  class AddressModel;
+  std::unique_ptr<AddressModel> address_;
   void RunAction(CommandBarAction action);
   void RunTab(std::string tab_id);
   void UpdateActions();
   void ShowCommands();
+  void ShowFinder();
+  void SetFinder(bool enabled, std::u16string text);
+  void ExitFinder();
+  void ShowResultPage(size_t index);
+  void ChangeResultPage(bool forward);
+  void SplitSelected();
+  bool CanSplitSelected() const;
   void UpdateTabSuggestions(std::u16string_view query, bool show_recent);
   void MoveSelection(int direction);
   void UpdateSelection();
@@ -99,7 +115,7 @@ class CommandBar final : public views::View, public views::TextfieldController {
                        const std::u16string& new_contents) override;
 
   const raw_ptr<BrowserWindowInterface> browser_;
-  const Mode mode_;
+  Mode mode_;
   base::WeakPtr<content::WebContents> address_target_;
   std::u16string initial_address_;
   ActionCallback action_;
@@ -118,19 +134,18 @@ class CommandBar final : public views::View, public views::TextfieldController {
   std::unique_ptr<ActionModel> action_model_;
   raw_ptr<views::Label> tabs_title_ = nullptr;
   raw_ptr<views::View> tabs_rows_ = nullptr;
-  struct PageSuggestion {
-    std::string id;
-    std::u16string title;
-    std::u16string url;
-    std::u16string host;
-    std::u16string location;
-    bool open = true;
-    ui::ImageModel icon;
-    std::u16string search_title;
-    std::u16string search_url;
-    std::u16string search_location;
-  };
-  std::vector<PageSuggestion> pages_;
+  raw_ptr<views::View> result_header_ = nullptr;
+  raw_ptr<views::View> scope_ = nullptr;
+  raw_ptr<views::View> search_icon_ = nullptr;
+  raw_ptr<views::View> find_tabs_ = nullptr;
+  raw_ptr<views::View> split_selected_ = nullptr;
+  raw_ptr<views::View> previous_ = nullptr;
+  raw_ptr<views::View> next_ = nullptr;
+  base::WeakPtr<content::WebContents> original_tab_;
+  bool InFinder() const { return mode_ == Mode::kFindTabs; }
+  std::vector<FinderPage> pages_;
+  std::vector<size_t> matches_;
+  size_t page_start_ = 0;
   std::vector<std::string> visible_tab_ids_;
   std::vector<raw_ptr<CommandTabButton>> tab_buttons_;
   int selected_action_index_ = -1;

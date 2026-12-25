@@ -1,106 +1,95 @@
-<img src="personal/branding/dandy-128.png" width="76" alt="">
+<img src="personal/branding/dandy-128.png" width="72" alt="">
 
 # Dandy Browser
 
-Dandy is a Chromium browser for Apple Silicon Macs. Keep projects in separate Spaces, review GitHub pull requests from the sidebar, and let Codex or Claude Code look things up in a background tab while you keep working.
+**Give your coding agent its own tab. Keep yours.**
 
-[**Download a published beta for Mac**](https://github.com/dannykim32/dandy-browser/releases) · [Install and update](docs/PUBLIC_RELEASE.md)
+Stay in a code review while Codex or Claude Code checks the docs, follows a link and brings back the command you need. Dandy is a Mac browser that lets your assistant work in the background using the sign-ins of a Space you choose.
 
-**macOS 13 or later · Apple Silicon · Signed and notarized**
+[**Download for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.11/Dandy-Browser-159.0.8154.113-ef9e7d643fc8-mac-arm64.dmg) · [Beta 11 release notes](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.11) · [Connect an assistant](#try-it-with-codex-or-claude-code) · [Benchmarks](#how-dandy-compares)
 
-This is an experimental beta. Production Safe Browsing is unconfigured. Use your usual browser for sensitive tasks. [Known limits](docs/RELEASE_STATUS.md)
+Apple Silicon · macOS 13+ · Signed and notarized · Open source · No Dandy account required
 
-## One window, different accounts
+> **Beta notice** — Production Safe Browsing is unconfigured. Use your usual browser for sensitive tasks. [Known limits](docs/RELEASE_STATUS.md)
 
-Give **Work** and **Personal** separate Chromium profiles to keep sign-ins and extensions apart. Create a **Research** Space that shares Work’s profile when you want the same accounts with a different set of tabs. Pick a color and icon for each Space so you can spot it in the sidebar.
+**In the Beta 14 candidate** · Ask your assistant to check a dashboard in Engineering, then carry on in Personal. With [Browse in assistant tabs](docs/MODEL_CLIENT_SETUP.md#background-tabs-after-beta-13), the assistant can use Engineering’s sign-ins while both Spaces are open. Dandy reuses temporary tabs and cleans up untouched ones when the task ends. Tabs you select or edit stay open. The download above is still Beta 11.
 
-- **Bring your setup.** Preview [bookmarks, tabs and settings from Chrome or Arc](docs/BROWSER_IMPORT.md) before importing. Arc Spaces and folders come over too. Passwords and sessions stay in the original browser.
-- **Choose where links go.** When Dandy is your default browser, preview a link from another app and choose which Space should open it.
-- **Reuse the main window.** ⌘N brings the selected Space forward. ⌘⇧N opens or reuses a private window for that profile. Neither shortcut creates another Space.
+**Also in the candidate** · Press **⌘N** for [two windows with one sidebar](docs/BETA_13.md#two-windows-in-one-space). View one page at two scroll positions, or press **⇧⌘A** to find a tab and **⌥Return** to put it beside your current page. Try the [guided tour](docs/BETA_13.md) or opt in to [reversible Space edits](docs/MODEL_CLIENT_SETUP.md#dandy-help-and-settings-in-beta-13).
 
-## Find a tab in a crowded sidebar
+## How Dandy compares
 
-| What you want to do | How it works |
-| --- | --- |
-| Keep a page handy | Press ⌘D to pin it, drag it into a folder, or right-click to make it a Favorite. Closing a pin keeps its saved link. |
-| Tell similar pages apart | Turn on [smart tab names](docs/SMART_TAB_NAMES.md) in the Space menu. Dandy can show **SELECT · PostgreSQL** and **UPDATE · PostgreSQL** instead of two identical title prefixes. It runs locally without an AI service. Hover to see the original title. |
-| Recognize saved sites | Dandy reuses cached and imported favicons. Optionally enable [Fetch missing icons from sites](docs/PRIVACY_AND_DATA.md#saved-site-icons) in the Space menu. |
-| Compare two pages | Drag one tab onto the middle of another to split them. Resize the divider or drag one half back into Temporary to separate them. |
-| Start with a clean slate | Clear Temporary tabs in the current Space. Undo the batch within 20 seconds. Pins and Favorites stay put. |
+Dandy’s built-in Model Context Protocol (MCP) server lets an assistant ask for a specific table row, heading or button by name. It can get just the relevant part of a page, even on sites with no AI integration.
 
-## Keep up with GitHub reviews
+We gave Claude Code the same three prompts, each with four tasks. It had to navigate two signed-in demo apps, filter a sports table and find a command in the Playwright docs. We checked the answers **and** the pages it left open.
 
-Add a **Pull Requests** folder from the Space menu. It uses your GitHub website sign-in. No personal access token is required.
+| Claude Code comparison | Beta 12 development build | agent-browser on Chrome |
+| --- | ---: | ---: |
+| Correct results | 12/12 | 12/12 |
+| Browser request and reply tokens | **4,157** | 21,360 |
+| Browser calls | **15** | 26 |
+| Total session tokens, including cache reads | 441,150 | 590,874 |
+| Elapsed time | 27.9 s | 35.2 s |
+| Tabs left open on task sites | 4 | 4 |
 
-Expand **Your PRs** or **Review requested** independently. Use the sliders to include assigned PRs, group by repository, and sort by last update, creation date or review wait. Hover for dates. Review wait starts when Dandy first sees the request. Filter by activity over the last 1, 2, 4, 8 or 12 weeks. Spaces sharing a profile share that filter.
-
-Dandy shows draft, ready and approved states when GitHub provides them. Merged and closed PRs drop out on refresh. If your organization requires SSO, complete sign-in on GitHub in that Space and refresh the folder.
-
-## Give an assistant its own tab
-
-Dandy includes a local Model Context Protocol (MCP) server. It can return headings, table rows and controls by name, so an assistant can read a table or follow a link without locating it in a screenshot.
-
-1. In the Space you want to share, open **Settings** (⌘,) and select **Model access**. You’ll need Python 3.9+ and a local Codex or Claude Code installation.
-2. Choose **Read current page** for a question about the open tab, or **Browse in assistant tabs** to let the assistant open pages, read, click and fill fields using that profile’s sign-ins. Click **Connect** beside the host.
-3. For assistant tabs, leave that Space selected and try this in a new chat.
-
-> Open https://docs.python.org/3/tutorial/ in Dandy. Find the chapter on exceptions and explain the first example of handling an exception.
-
-The connection lasts seven days. Use **Update access** or **Revoke** in Settings to change it sooner. Page content returned to the assistant goes to your chosen model host. [Permissions and setup](docs/MODEL_CLIENT_SETUP.md) · [Data flows](docs/PRIVACY_AND_DATA.md) · [Website benchmarks](docs/WEBSITE_AGENT_BENCHMARK.md) · [Signed-in comparisons](docs/SIGNED_IN_COMPARISON.md)
-
-In a [12-task Claude Code retest](docs/SIGNED_IN_COMPARISON.md#automatic-retry-retest), Dandy and agent-browser on Chrome both finished 12/12. Dandy exchanged 81% fewer tokens in browser requests and replies at the median (4,011 vs 21,363 per chat). Chrome with agent-browser was faster (31.1 vs 42.7 seconds). Across three prompts, median total session tokens fell by 24% with Dandy. Results depend on the connector and task.
-
-## New in the Beta 11 candidate
-
-**Try the guided setup.** Choose **Set up Codex or Claude Code** on the welcome screen or follow the assistant link on New Tab. Pick your permissions, connect one assistant and copy a sample prompt into a fresh chat. Viewing the guide grants no access.
-
-**Find a page or action.** Press **⌘T** to see recent tabs. Choose **Commands** or type `>` to split, move, pin, create a folder or create a Space. Use `>model` for assistant setup. **⌘L** keeps the selected address on one line.
+**81% less browser text** went through Dandy’s connector. Both integrations left exactly four result tabs in every chat. Dandy can follow a link in place and return to a planned page without opening it twice. Figures are medians per four-task chat across three chats per integration. Speed and total session tokens varied across runs. The download above is still Beta 11. [All runs and limitations](docs/BETA_12.md#claude-code-on-signed-in-sites) · [Per-run data](experiments/results/beta-12.json) · [Earlier comparisons](docs/SIGNED_IN_COMPARISON.md)
 
 <details>
-<summary>Which commands can I use?</summary>
+<summary>BrowserOS, Claude in Chrome, memory use and privacy defaults</summary>
 
-Open **Commands** for the actions available here. Split View compares two pages. Move tab to lets you pick a Space or folder. Pin keeps a page handy. New folder groups pages and New space creates a workspace.
+- **BrowserOS.** In the [earlier comparison](docs/SIGNED_IN_COMPARISON.md), Dandy and BrowserOS with a compatibility relay both completed 12/12. Dandy exchanged less browser text (3,891 vs 15,832 median tokens). BrowserOS used fewer total session tokens and finished faster. The direct BrowserOS connection returned metadata where Claude Code needed page text.
+- **Claude in Chrome.** On a [separate work portal](docs/WORK_PORTAL_COMPARISON.md), Dandy, BrowserOS, agent-browser and the Claude sidebar all answered 12/12. The sidebar didn’t expose comparable token counts.
+- **Performance.** In our [20-tab desktop test](docs/BETA_12.md#opening-and-keeping-20-tabs), median CPU dropped from 2.00% of one core in Beta 11 to 0.36% in Beta 12. Retail Chrome measured 0.37%. Chrome loaded local tabs about 8 ms sooner and used about 9 MiB less memory. The headless test doesn't measure battery life.
+- **Privacy.** Signed Beta 12 and Brave both blocked the third-party cookie and link audit ping after browser components loaded. Brave also stopped both sample tracker connections, varied its canvas output across sites and sent Global Privacy Control. Dandy and Chrome did none of those three things. [How we tested privacy](docs/BETA_12.md#cross-site-privacy-and-compatibility)
 
-Type after `>` to find other commands. Try `>copy` for the URL, `>reopen` for a closed tab or `>duplicate` for an intentional second copy. You can also switch Spaces, add a Favorite, reset a pin, open a quick lookup, blank or incognito window, or open Settings or Model access.
+[Results across 20 public sites](docs/WEBSITE_AGENT_BENCHMARK.md) · [Live navigation tests](docs/LIVE_BROWSER_COMPARISON.md)
 
 </details>
 
-## More ways to browse
+## What working in the background means
 
-- **Use one command bar.** Press **⌘T** to start with an empty field or **⌘L** to edit the selected address in the current tab. Use **⌘D** to pin the current tab.
-- **Wait for slow pages.** The updated connector waits up to five minutes automatically. If the page is still loading, the assistant can read it later in the same tab. A site or chat app may set a shorter limit.
-- **Keep dashboard queries together.** Repeated URL lookups in one connection reuse an untouched background tab. Select the tab to keep it, or ask the assistant to open a separate page for comparison.
-- **Look up a fact in one call.** Ask an assistant to find a phrase and close the lookup tab after a match. The connector can wait for text that arrives after the page loads. It keeps the page open when results are incomplete or you take over the tab.
-- **Follow a link without switching tabs.** An assistant can open a link from the page by its reference. Dandy routes new tabs and sized popups from hidden assistant pages into the background. Moving the task tab to a different window ends access.
-- **Tune privacy and resource use.** Open **Settings → Privacy and resources**. Adjust third-party cookies, search suggestions, page preloading and Memory Saver together. Opening the panel leaves your settings unchanged.
-- **Return to an open page.** Open the same web address again with **⌘T**, a new-tab link or **Open in** from a preview. Dandy selects the existing tab in that Space and keeps your edits. For a second copy, right-click a live tab and choose **Duplicate tab**.
-- **Move a tab.** Right-click → **Move to** → choose a Space and a folder. Ordinary live tabs can move between Spaces that share sign-ins. Separate profiles stay isolated. Nested folders offer **Move here** or a deeper destination.
-- **Find a saved page.** Search the current Space by title, address or folder. In a test with 500 saved pages, the command bar used 87% less CPU per edit than the previous implementation. Type `>` for all actions.
-- **Look something up.** From your main window press **⌥⌘N** to search in a temporary window. Use **⌘O** to keep the page in your Space or choose another Space from the menu. **⌃⌘N** opens a blank window with its own tabs. Both share your current sign-ins and browsing history.
-- **Keep your place.** Sidebar rows stay in place when Chromium only reports attention or resource usage. Click the site name or press **⌘L** in a temporary link window to copy or edit the full URL.
+- **Keep your place.** Assistant tabs open in the background. In a [macOS focus test](docs/BETA_10.md#does-the-browser-take-focus), we ran ten lookups, followed a job description link and triggered a popup. The foreground app never changed. Sign-in and system prompts can still need your attention.
+- **Keep the sidebar clear.** Repeated lookups reuse an untouched assistant tab. In a [dashboard replay](docs/BETA_10.md#repeated-dashboard-queries), 50 queries left one tab open. Median memory use fell from 1,072 to 286 MiB compared with opening a tab per query. Select a tab to keep it.
+- **Choose what you share.** Grant read-only access to your current page, allow clicks on a selected site or let an assistant browse using the selected Space’s sign-ins. Access expires after seven days. Change it or revoke it in Settings. Page content the assistant reads can go to your model provider. [Data flows](docs/PRIVACY_AND_DATA.md)
 
-**What we measured.** In a local dashboard test, 50 queries left one tab instead of 50. The median browser footprint was 286 MiB with reuse and 1,072 MiB with separate tabs. All 400 query checks passed, including JSON and delayed results.
+## When you’re doing the browsing
 
-In an earlier test the connector returned the right time in 90 of 90 local lookups. Combining open and read cut tool calls from 20 to 10 per ten lookups. Optional cleanup left zero extra tabs and reduced the browser footprint from 502 to 262 MiB in that workflow. In a separate macOS run, the app in front kept focus through ten lookups, a link and a popup.
+**Separate your accounts.** Give Work and Personal different profiles to keep sign-ins and extensions apart. Let Research share Work’s profile when you want the same logins with a different set of tabs. When Dandy is your default browser, preview links from other apps and pick a destination Space.
 
-In four rounds with 20 local test tabs, Dandy’s release build used a median 558 MiB, down from 730 MiB with developer checks. Brave used 530 MiB and Chrome for Testing used 596 MiB. Dandy still used more idle CPU than either browser.
+**Review pull requests from the sidebar.** Add **Pull Requests** from the Space menu. Expand **Your PRs** or **Review requested**, group by repository and sort by review wait. See draft and approval status when available. Closed and merged PRs disappear on refresh. Dandy uses your GitHub website sign-in, so you don't need a personal access token.
 
-[Measurements against Brave, Chrome for Testing and Dandy Beta 9](docs/BETA_10.md) · [How to use one-off lookups](docs/MODEL_CLIENT_SETUP.md#one-off-lookups-in-beta-10-development-builds)
+**Make a hundred tabs easier to scan.** Turn on [smart tab names](docs/SMART_TAB_NAMES.md) to distinguish *SELECT · PostgreSQL* from *UPDATE · PostgreSQL*. The names are generated locally without a model, API key or extra network request. Pin important pages in nested folders, drag two tabs together to compare them, or reopen a URL to jump back to its existing tab in that Space.
 
-## Keyboard shortcuts
+**Choose your privacy settings.** Open **Settings → Privacy and resources** to block third-party cookies, turn off search suggestions and preloading, or enable Memory Saver. [What each setting changes](docs/PRIVACY_AND_DATA.md)
 
-| Action | Shortcut |
+## Try it with Codex or Claude Code
+
+1. Open the DMG, drag **Dandy** into **Applications** and launch it. Start fresh or [preview an import from Chrome or Arc](docs/BROWSER_IMPORT.md). Passwords and login sessions stay in the original browser.
+2. Select a Space. Press **⌘T**, type `>model` and press Return. Choose **Browse in assistant tabs** and click **Connect** beside Codex or Claude Code. You’ll need the local client and Python 3.9+.
+3. Keep Dandy running. On Beta 11, leave that Space selected. On the Beta 14 candidate, you can switch to another regular Space. Start a new chat in the connected client and try this.
+
+> Use Dandy to open https://playwright.dev/docs/intro in a background tab. Follow the link to Running Tests. Find the flag that opens a visible browser and show me the full command. Leave the docs open and keep my current tab selected.
+
+[Setup and permissions](docs/MODEL_CLIENT_SETUP.md) · [Install and update](docs/PUBLIC_RELEASE.md) · [Troubleshooting and limitations](docs/RELEASE_STATUS.md)
+
+<details>
+<summary>Shortcuts and everyday browsing</summary>
+
+| Shortcut | Action |
 | --- | --- |
-| Open a tab, find a pin or search commands | ⌘T (type `>` for commands) |
-| Edit the current URL in the command bar | ⌘L |
-| Cycle recent tabs | Hold ⌃ and tap Tab |
-| Switch Spaces | ⌃1–9 or ⌘⌥← or ⌘⌥→ |
-| Toggle the sidebar | ⌘S |
-| Add a split | ⌃⇧= |
+| ⌘T | See recent tabs, search pages or enter a new address. Type `>` to find commands. |
+| ⌘L | Select the current URL on one line to copy or edit it. |
+| ⌘D | Pin the current page. Closing it keeps its saved link. |
+| ⌃Tab | Hold Control and tap Tab to cycle recent tabs. |
+| ⌃1–9 | Switch Spaces by position. |
+| ⌘S | Hide or show the sidebar. |
+| ⌥⌘N | Start a quick lookup. Use ⌘O to open the result in a Space. |
+| ⌃⌘N | Open an independent blank window in the same profile. |
 
-## Install or upgrade
+Right-click a tab to **Move to** a Space or folder, add it to **Favorites** or **Duplicate** it. Clear Temporary tabs in the current Space and undo the batch within 20 seconds.
 
-Open the DMG, drag **Dandy** into **Applications**, eject the disk image and open Dandy. Choose **Start fresh** or preview an import. If you already have an update-enabled build, use **Space options (…) → Check for updates…**. Save your work before choosing **Restart to update**. Beta 1 and 2 require a manual upgrade.
+Beta 3 and later support automatic updates. For a manual check, choose **Space options (…) → Check for updates…**. Beta 1 and 2 require a new DMG.
+
+</details>
 
 ## Build and contribute
 

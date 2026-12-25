@@ -165,7 +165,7 @@ try {
       await browser.waitForTarget(t => t.url() === new URL('/popup', url).href, {timeout: 5000});
       await new Promise(resolve => setTimeout(resolve, 800));
       const others = (await browser.pages()).filter(p => p !== page);
-      assert.deepEqual(others.map(p => new URL(p.url()).pathname).sort(), ['/details', '/hiring', '/popup']);
+      assert.deepEqual(others.map(p => new URL(p.url()).pathname).sort(), ['/details', '/popup']);
       for (const other of others) {
         assert.equal(await other.evaluate(() => document.visibilityState), 'hidden');
       }

@@ -13,6 +13,8 @@ import tempfile
 from chromium import Checkout, ROOT
 
 VISIBLE = {
+    # Exercise AppKit's dead-key event while a real window has focus.
+    "ExternalLinkAddressBrowserTest.MacOptionNOpensLookup",
     # Native window alpha and ordering cannot be verified headlessly.
     "WorkspaceBrowserTest.SpaceHandoffKeepsWindowVisible",
     "WorkspaceBrowserTest.IsolatedSpaceHandoffKeepsWindowVisible",

@@ -1,0 +1,28 @@
+--- a/chrome/browser/ui/browser_command_controller.cc
++++ b/chrome/browser/ui/browser_command_controller.cc
+@@ -729,7 +729,10 @@
+       Stop(browser_);
+       break;
+     case IDC_TAB_SEARCH:
+-      ShowTabSearch(browser_);
++      if (!personal::RunTabShortcutIfRegistered(
++              browser_, personal::TabShortcutAction::kFindTabs)) {
++        ShowTabSearch(browser_);
++      }
+       break;
+     case IDC_TAB_SEARCH_CLOSE:
+       CloseTabSearch(browser_);
+--- a/chrome/browser/ui/browser_actions.cc
++++ b/chrome/browser/ui/browser_actions.cc
+@@ -1285,7 +1285,10 @@
+           base::BindRepeating(
+               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
+                  actions::ActionInvocationContext context) {
+-                chrome::ShowTabSearch(bwi);
++                if (!personal::RunTabShortcutIfRegistered(
++                        bwi, personal::TabShortcutAction::kFindTabs)) {
++                  chrome::ShowTabSearch(bwi);
++                }
+               },
+               bwi),
+           kActionTabSearch, IDS_TAB_SEARCH_MENU, IDS_TAB_SEARCH_MENU,

@@ -20,6 +20,7 @@ class LabelButton;
 namespace personal {
 struct OrganizationRowActions {
   base::RepeatingClosure activate;
+  base::RepeatingClosure open_copy;
   base::RepeatingClosure close;
   base::RepeatingClosure begin_rename;
   base::RepeatingCallback<bool(std::u16string)> commit_rename;
@@ -49,7 +50,12 @@ class OrganizationRow final : public views::View,
   ~OrganizationRow() override;
   views::View* button() const;
   bool ContainsFocus() const;
+  bool MatchesTemporaryTab(std::u16string_view title,
+                           const ui::ImageModel& icon,
+                           bool selected,
+                           const ShellPalette& palette) const;
   void StartEditing(const std::u16string& original);
+  void MarkOtherWindow();
   void SetSmartNameHint(std::u16string_view original);
   void SetDropIndicator(DropIndicator indicator);
   void OnMouseEntered(const ui::MouseEvent&) override;
@@ -69,6 +75,7 @@ class OrganizationRow final : public views::View,
   bool split_segment_;
   bool hovered_ = false;
   bool smart_name_ = false;
+  bool other_window_ = false;
   bool finishing_edit_ = false;
   DropIndicator drop_indicator_ = DropIndicator::kNone;
   ShellPalette palette_;

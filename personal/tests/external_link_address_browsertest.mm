@@ -107,6 +107,46 @@ IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
   EXPECT_EQ(count, workspace.Spaces().size());
 }
 
+IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest, MacOptionNOpensLookup) {
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  NSWindow* window = view->GetWidget()->GetNativeWindow().GetNativeNSWindow();
+  [window makeKeyAndOrderFront:nil];
+  ASSERT_TRUE(base::test::RunUntil([&] { return window.isKeyWindow; }));
+  // A literal backtick must not match. On a US keyboard Option-N produces
+  // a dead tilde. Send the AppKit event, not an already-normalized VKEY_N.
+  EXPECT_FALSE(view->GetFocusManager()->ProcessAccelerator(ui::Accelerator(
+      ui::VKEY_OEM_3, ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN)));
+  NSEvent* event =
+      [NSEvent keyEventWithType:NSEventTypeKeyDown
+                             location:NSZeroPoint
+                        modifierFlags:NSEventModifierFlagCommand |
+                                      NSEventModifierFlagOption
+                            timestamp:NSProcessInfo.processInfo.systemUptime
+                         windowNumber:window.windowNumber
+                              context:nil
+                           characters:@"~"
+          charactersIgnoringModifiers:@"n"
+                            isARepeat:NO
+                              keyCode:45];
+  [NSApp postEvent:event atStart:NO];
+  BrowserWindowInterface* preview = nullptr;
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    GlobalBrowserCollection::GetInstance()->ForEach(
+        [&](BrowserWindowInterface* candidate) {
+          if (candidate->GetType() == BrowserWindowInterface::TYPE_POPUP &&
+              Editor(candidate)) {
+            preview = candidate;
+            return false;
+          }
+          return true;
+        });
+    return preview != nullptr;
+  }));
+  EXPECT_EQ(browser()->GetProfile(), preview->GetProfile());
+  EXPECT_TRUE(Editor(preview)->GetText().empty());
+  CloseBrowserSynchronously(preview);
+}
+
 IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
                        QuickWindowShortcutEditsThenPromotes) {
   ASSERT_TRUE(embedded_test_server()->Start());

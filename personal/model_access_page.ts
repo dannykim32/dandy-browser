@@ -16,6 +16,8 @@ interface Connection {
   name?: string;
   here: boolean;
   actions: string;
+  management?: 'off'|'read'|'manage';
+  changes?: Array<{key: string, previous: string, value: string, at: number, change_id: string}>;
   expires: number;
 }
 interface PairingState {
@@ -46,6 +48,10 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
       }
       .guide summary { cursor: pointer; color: var(--cr-link-color); }
       .guide details { margin-top: 16px; }
+      .setting-choice { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; }
+      .setting-choice > div { flex: 1 1 230px; }
+      .setting-choice select { margin-inline-start: 0; }
+      .guide.settings { padding-block-start: 0; }
       .actions { display: flex; flex-wrap: wrap; gap: 8px; }
       .row-title { font-size: 1.08em; font-weight: 500; }
       #site { max-inline-size: min(50%, 28em); font-size: inherit; }
@@ -111,7 +117,7 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
     document.removeEventListener('visibilitychange', this.refresh_);
   }
 
-  private async change_(host: Host, action: 'connect'|'update'|'revoke') {
+  private async change_(host: Host, action: 'connect'|'update'|'revoke'|'manage'|'undo', value = '') {
     if (this.busy_ || !this.state_.space) {
       return;
     }
@@ -119,9 +125,11 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
     this.message_ = action === 'connect' ? 'Connecting…' : 'Updating access…';
     try {
       const message = await sendWithPromise<string>('personalChangeModelAccess',
-          this.state_.space, host, action, action === 'revoke' ? '' : this.selectedSite_);
+          this.state_.space, host, action, action === 'connect' || action === 'update' ? this.selectedSite_ : value);
       await this.refresh_();
       this.message_ = message || (action === 'revoke' ? 'Access revoked.' :
+          action === 'manage' ? 'Settings access updated.' :
+          action === 'undo' ? 'Change undone.' :
           action === 'update' ? 'Access updated. The expiry date stays the same.' :
           'Connected for 7 days. Open a new chat in your assistant.');
     } catch {
@@ -158,7 +166,7 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
     const ready = Object.values(this.state_.clients ?? {}).some(
         c => c.here && c.actions === this.selectedSite_);
     const description = this.selectedSite_ === TASK_TABS ?
-        'Open background tabs using this Space’s sign-ins. Read pages, click and fill fields.' :
+        'Read, click and fill fields in assistant tabs using this Space’s sign-ins, even while you work in another Space.' :
         this.selectedSite_ ? `Read the active tab. Allow clicks only on ${this.selectedSite_}.` :
                              'Read the active tab only. No clicks or typing.';
     return html`<settings-section page-title="Model access"
@@ -190,7 +198,7 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
       </div>
       <div class="guide hr">
         <h2 class="step"><span>2</span>Connect your assistant</h2>
-        <p class="secondary">Use Connect or Update access to apply your choice to one app.</p>
+        <p class="secondary">Connect one app at a time. Settings access is optional and separate from page access.</p>
       </div>
       ${(['codex', 'claude'] as const).map(host => {
         const name = host === 'codex' ? 'Codex' : 'Claude Code';
@@ -199,7 +207,7 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
           <div class="flex cr-padded-text">
             <div class="row-title">${name}</div>
             <div class="secondary">${grant ?
-                `${grant.name ?? 'Paired space'} · ${grant.actions === TASK_TABS ? 'Browse in assistant tabs' : grant.actions ? 'Clicks on ' + grant.actions : 'Read only'} · Until ${new Date(grant.expires * 1000).toLocaleString()}` :
+                `${grant.name ?? 'Paired space'} · ${grant.actions === TASK_TABS ? 'Browse in assistant tabs' : grant.actions ? 'Clicks on ' + grant.actions : 'Read current page'} · Until ${new Date(grant.expires * 1000).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}` :
                 'Not connected'}</div>
           </div>
           <div class="actions">
@@ -215,7 +223,39 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
             ${grant ? 'Revoke' : 'Connect'}
           </cr-button>
           </div>
-        </div>`;
+        </div>
+        ${grant?.here ? html`
+          <div class="guide settings">
+            <div class="setting-choice">
+              <div>
+                <label for="${host}-settings">Settings access</label>
+                <p class="secondary" id="${host}-scope">${grant.management === 'manage' ?
+                    'Can change Space appearance, tab names and PR layout. Privacy stays manual.' :
+                    grant.management === 'read' ?
+                    'Can read Space preferences and search suggestion status.' :
+                    'Can search the guide without reading your settings.'}</p>
+              </div>
+              <select id="${host}-settings" class="md-select" ?disabled="${this.busy_}"
+                  aria-label="${name} settings access" aria-describedby="${host}-scope"
+                  @change="${(e: Event) => this.change_(host, 'manage', (e.target as HTMLSelectElement).value)}">
+                <option value="off" .selected="${!grant.management || grant.management === 'off'}">Help only</option>
+                <option value="read" .selected="${grant.management === 'read'}">Read settings</option>
+                <option value="manage" .selected="${grant.management === 'manage'}">Manage this Space</option>
+              </select>
+            </div>
+            ${grant.changes?.length ? html`
+              <details>
+                <summary>Recent changes (${grant.changes.length})</summary>
+                ${[...grant.changes].reverse().map((item, index) => html`
+                  <div class="cr-row">
+                    <div class="flex">${item.key.replaceAll('_', ' ')} · ${item.previous} → ${item.value}
+                      <div class="secondary">${new Date(item.at * 1000).toLocaleString()}</div>
+                    </div>
+                    ${index === 0 ? html`<cr-button ?disabled="${this.busy_}"
+                      @click="${() => this.change_(host, 'undo', item.change_id)}">Undo</cr-button>` : ''}
+                  </div>`)}
+              </details>` : ''}
+          </div>` : ''}`;
       })}
       <div role="status" aria-live="polite" class="cr-row" ?hidden="${!this.message_}">
         <div class="cr-padded-text">${this.message_}</div>
@@ -224,14 +264,20 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
         <h2 class="step"><span>3</span>Try a new chat</h2>
         <p class="secondary">${ready ? '' : 'Connect or update access first. '}
           ${browse ?
-              'Leave this Space selected and paste the prompt into your assistant.' :
+              'Paste the prompt into your assistant. You can switch Spaces while it works.' :
               'Open a web page in this Space, then paste the prompt into your assistant.'}</p>
         <div class="example" id="example">${example}</div>
         <cr-button id="copy-example" ?disabled=${this.busy_} @click=${() => this.copyExample_(example)}>
           Copy prompt
         </cr-button>
+        <p class="secondary">Try “How do I find a tab in Dandy?” With Manage enabled,
+          try “Make this Space sky blue.”</p>
         <details>
           <summary>Connection help and privacy</summary>
+          <p>Read shares the Space color, icon, smart naming, PR sorting and grouping, search
+            suggestion status and your assistant’s latest edit. Manage adds Space edits and
+            background Settings shortcuts. You can undo the latest edit under Recent changes.</p>
+          <p>Reconnect older installations and start a new chat to get the latest tools.</p>
           <p>Dandy sets up a local MCP server. Install Python 3.9 or newer and
             the Codex or Claude Code command line tool on this Mac. If the tools
             are missing, restart the assistant and open a new chat.</p>

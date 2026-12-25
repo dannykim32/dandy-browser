@@ -20,6 +20,10 @@ namespace personal {
 struct ShellPalette;
 struct Space;
 
+// Chromium can translate Option-N into a tilde. Verify the original Mac
+// keystroke before treating that translated accelerator as a lookup.
+bool IsQuickLookupDeadKey(BrowserWindowInterface* source);
+
 // Start with no destination. Only a submitted query navigates the preview.
 bool OpenQuickWindow(BrowserWindowInterface* source);
 

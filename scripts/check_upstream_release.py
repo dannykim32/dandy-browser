@@ -97,6 +97,10 @@ def main(argv=None):
         "--snapshot", type=Path,
         help="Read an existing VersionHistory JSON response instead of the network",
     )
+    parser.add_argument(
+        "--include-staged", action="store_true",
+        help="Also return 2 for newer partial rollouts that need early review",
+    )
     args = parser.parse_args(argv)
     try:
         info = json.loads((ROOT / "chromium.lock.json").read_text())["chromium"]
@@ -117,6 +121,9 @@ def main(argv=None):
         print(f"Newer live version (not fully rolled and pinnable): {result['latest_live']}")
     if result["behind_fully_rolled"]:
         print("UPDATE NEEDED: review and repin Chromium before a broader release.")
+        return 2
+    if args.include_staged and version_parts(result["latest_live"]) > version_parts(pin):
+        print("REVIEW NEEDED: check release notes for security fixes before waiting for full rollout.")
         return 2
     print("Pin is not behind the fully rolled, pinnable release.")
     print("This feed does not assess security advisories or Chrome-only services.")

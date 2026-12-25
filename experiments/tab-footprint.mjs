@@ -2,7 +2,7 @@
 // Run on macOS with a built Dandy.app and the pinned Chromium tools.
 import {execFile} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdir, mkdtemp, rm} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -31,7 +31,9 @@ try {
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
+  const start = performance.now();
   browser = await launch(src, app, home);
+  const launchMs = performance.now() - start;
   console.log(await browser.version());
   async function sample(label) {
     await delay(2400);
@@ -43,10 +45,13 @@ try {
   if (pages.length !== 1) throw new Error('Expected one initial tab');
   await pages[0].goto(origin + '/');
   await sample('one');
+  const openMs = [];
   for (let i = 1; i < count; i++) {
+    const before = performance.now();
     const page = await browser.newPage();
     pages.push(page);
     await page.goto(origin + '/' + i);
+    openMs.push(performance.now() - before);
   }
   if ((await browser.pages()).length !== count ||
       !(await Promise.all(pages.map((p, i) => p.evaluate(index =>
@@ -64,11 +69,14 @@ try {
   for (const page of pages.slice(1)) await page.close();
   if ((await browser.pages()).length !== 1) throw new Error('Extra tabs after closing');
   await sample('closed');
+  // Cold process launch to protocol readiness. Each subsequent sample
+  // includes newPage and navigation through load on the local server.
+  await writeFile(join(output, 'timings.json'), JSON.stringify({launchMs, openMs}));
 } finally {
   server.close();
   try {
     await browser?.close();
   } finally {
-    await rm(home, {recursive: true, force: true});
+    await rm(home, {recursive: true, force: true, maxRetries: 5});
   }
 }

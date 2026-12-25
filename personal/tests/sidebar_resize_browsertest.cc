@@ -15,6 +15,7 @@
 #include "chrome/test/base/in_process_browser_test.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
+#include "content/public/test/test_navigation_observer.h"
 #include "personal/command_bar.h"
 #include "personal/identity.h"
 #include "personal/shell_style.h"
@@ -102,6 +103,25 @@ class ImportWelcomeBrowserTest : public SidebarResizeBrowserTest {
   }
 };
 
+IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, OpensTourFromWelcome) {
+  WideWindow();
+  auto* tour = FindSidebarButton(Region(), u"Why switch to Dandy?");
+  ASSERT_TRUE(tour);
+  ui::AXActionData press;
+  press.action = ax::mojom::Action::kDoDefault;
+  content::TestNavigationObserver navigation(
+      GURL("chrome://new-tab-page/#spaces"));
+  navigation.StartWatchingNewWebContents();
+  ASSERT_TRUE(tour->HandleAccessibleAction(press));
+  navigation.Wait();
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::WaitForLoadStop(contents));
+  EXPECT_EQ(true, content::EvalJs(contents, R"JS(
+    !!document.querySelector('#spaces:target')?.offsetHeight &&
+        document.scripts.length === 0
+  )JS"));
+}
+
 IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_WelcomeAppearsOnce) {
   WideWindow();
   const auto spaces = WorkspaceController::Get().Spaces();
@@ -111,7 +131,8 @@ IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_WelcomeAppearsOnce) {
       Widen(width - Region()->width(), true);
     ASSERT_EQ(width, Region()->width());
     for (auto name : {u"Import from Arc", u"Import from Chrome",
-                      u"Set up Codex or Claude Code", u"Start fresh"}) {
+                      u"Why switch to Dandy?", u"Set up Codex or Claude Code",
+                      u"Start fresh"}) {
       SCOPED_TRACE(testing::Message() << name << " at " << width);
       auto* button = FindSidebarButton(Region(), name);
       ASSERT_TRUE(button);

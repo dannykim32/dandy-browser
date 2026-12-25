@@ -246,6 +246,16 @@ class ReleaseTests(unittest.TestCase):
             self.assertFalse(list(helpers.rglob("__pycache__")))
             self.assertFalse(list(stage.glob(".signing-*")))
 
+    def test_stale_phishing_snapshot_stops_release_before_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args = argparse.Namespace(stage=Path(directory) / "stage", bundle=Path(directory) / "Browser.app")
+            with mock.patch.object(release, "run", return_value=""), \
+                    mock.patch.object(release, "verify_build_record"), \
+                    mock.patch("site_protection.verify_snapshot", side_effect=ValueError("stale list")):
+                with self.assertRaisesRegex(release.SetupError, "stale list"):
+                    release.stage_release(args)
+            self.assertFalse(args.stage.exists())
+
     def test_staging_refuses_unrecorded_build_before_creating_output(self):
         with tempfile.TemporaryDirectory() as directory:
             stage = Path(directory) / "release"

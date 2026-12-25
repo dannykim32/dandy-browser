@@ -120,14 +120,20 @@ source_set("command_bar") {
   sources = [
     "command_bar.cc",
     "command_bar.h",
+    "tab_finder.cc",
+    "tab_finder.h",
   ]
   public_deps = [
     "//base",
     "//ui/views",
   ]
   deps = [
-    ":browser_snapshot",
     ":command_bar_navigation",
+    "//chrome/browser/autocomplete:autocomplete",
+    "//chrome/browser/favicon:favicon",
+    "//components/favicon/core",
+    "//components/favicon_base",
+    "//components/omnibox/common:common",
     ":organization_prefs",
     ":saved_pages",
     ":workspace",
@@ -210,6 +216,8 @@ source_set("model_bridge") {
   sources = [
     "model_bridge.cc",
     "model_bridge.h",
+    "model_controls.cc",
+    "model_controls.h",
     "model_pairing.cc",
     "model_pairing.h",
   ]
@@ -218,6 +226,7 @@ source_set("model_bridge") {
     "//ui/views",
   ]
   deps = [
+    ":github_folder",
     ":identity",
     ":model_bridge_transport",
     ":model_query_grant",
@@ -289,6 +298,7 @@ test("workspace_browser_tests") {
     "tests/native_messaging_browsertest.cc",
     "tests/model_bridge_browsertest.cc",
     "tests/security_browsertest.cc",
+    "tests/site_notices_browsertest.cc",
     "tests/split_view_browsertest.cc",
     "tests/sidebar_split_drop_browsertest.cc",
     "tests/sidebar_resize_browsertest.cc",
@@ -327,6 +337,8 @@ test("workspace_browser_tests") {
     "//chrome/browser/bookmarks:bookmarks",
     "//chrome/browser/content_settings:content_settings_factory",
     "//chrome/browser/history",
+    "//chrome/browser/search_engines",
+    "//components/search_engines",
     "//chrome/browser/extensions:test_support",
     "//chrome/browser/extensions/api/messaging:test_support",
     "//chrome/browser/prefs:util",
@@ -398,6 +410,7 @@ source_set("identity") {
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui/browser_window",
     "//components/prefs",
+    "//components/sessions",
   ]
 }
 
@@ -417,6 +430,7 @@ source_set("workspace") {
     ":identity",
     "//chrome/app:branded_strings",
     "//chrome/browser:browser_process",
+    "//chrome/browser/lifetime",
     "//chrome/browser/lifetime:termination_notification",
     "//chrome/browser/prefs",
     "//chrome/browser/profiles",
@@ -428,6 +442,7 @@ source_set("workspace") {
     "//chrome/browser/ui/extensions",
     "//chrome/browser/ui/location_bar",
     "//chrome/browser/ui/startup:startup_tab",
+    "//chrome/browser/ui/tabs:tab_model",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/views/frame:browser_view_header",
     "//chrome/browser/ui/views/location_bar:location_bar",
@@ -435,6 +450,7 @@ source_set("workspace") {
     "//chrome/browser/ui/views/tabs/dragging",
     "//components/prefs",
     "//components/remote_cocoa/app_shim",
+    "//components/sessions",
     "//components/tabs:public",
     "//components/web_modal",
     "//content/public/browser",
@@ -615,6 +631,8 @@ source_set("sidebar") {
     "sidebar.h",
     "sidebar_move_menu.cc",
     "sidebar_move_menu.h",
+    "site_notices.cc",
+    "site_notices.h",
     "smart_tab_names.cc",
     "smart_tab_names.h",
     "updates.h",
@@ -622,6 +640,11 @@ source_set("sidebar") {
   ]
   public_deps = [ "//ui/views" ]
   deps = [
+    "//chrome/browser/history",
+    "//components/history/core/browser",
+    "//components/prefs",
+    "//net",
+    "//services/network/public/cpp",
     ":browser_import",
     "//chrome/browser/first_run",
     ":command_bar",
@@ -776,6 +799,21 @@ source_set("github_folder_view") {
     "//skia",
     "//ui/base",
     "//ui/gfx",
+    "//url",
+  ]
+}
+
+source_set("site_protection") {
+  sources = [
+    "reported_hosts.inc",
+    "site_protection.cc",
+    "site_protection.h",
+  ]
+  deps = [
+    "//base",
+    "//content/public/browser",
+    "//crypto",
+    "//net",
     "//url",
   ]
 }

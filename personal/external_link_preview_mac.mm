@@ -362,6 +362,17 @@ PersonalLinkActionView* ActionView(NSWindow* window) {
 }
 
 namespace personal {
+bool IsQuickLookupDeadKey(BrowserWindowInterface* source) {
+  NSEvent* event = NSApp.currentEvent;
+  if (event.type != NSEventTypeKeyDown ||
+      event.window !=
+          source->GetWindow()->GetNativeWindow().GetNativeNSWindow()) {
+    return false;
+  }
+  return
+      [event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"n"];
+}
+
 void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
                                     const Space& space,
                                     const ShellPalette& palette,

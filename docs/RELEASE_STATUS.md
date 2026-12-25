@@ -1,11 +1,17 @@
 # Dandy Browser release status
 
-## Beta 11 candidate
+## Beta 14 candidate
 
-This source targets Apple Silicon build `8154.113.11`. Check [GitHub Releases](https://github.com/dannykim32/dandy-browser/releases) for the latest signed download. The source can be ahead of the published app.
+This source targets Apple Silicon build `8154.113.14`. Check [GitHub Releases](https://github.com/dannykim32/dandy-browser/releases) for the latest signed download. The source can be ahead of the published app.
 
-- **Browse.** ⌘T starts with recent tabs. ⌘L selects the current address on one line. Choose **Commands** or type `>` to find actions.
+- **Browse.** ⌘T suggests history and bookmarks. ⇧⌘A finds open tabs. ⌘L selects the current address on one line. Choose **Commands** or type `>` to find actions.
 - **Connect an assistant.** Start from the welcome screen, New Tab or `>model`. Review permissions and try a sample prompt in Codex or Claude Code. Viewing the guide grants no access.
+
+## What changed for assistants
+
+- **Stay in your Space.** [Browse in assistant tabs](MODEL_CLIENT_SETUP.md#background-tabs-after-beta-13) lets a paired assistant work in another already open regular Space. The assistant keeps its original window if you focus a second view. Current-page and settings access still require the paired Space to be selected.
+- **Fewer leftover tabs.** The connector asks the assistant to call `finish_task` after success or failure. Dandy also checks on disconnect. It preserves tabs you claim, edit or explicitly ask to keep. A chat reply alone does not signal completion.
+- **Clearer errors.** Some services isolate direct API responses. Dandy explains when the assistant should use the regular website instead. In a signed-in Grafana check, Explore returned the expected constant while a different Space stayed selected. Both isolated query routes were refused, and the test tabs were cleaned up. This check used no production metrics.
 
 ## Before using Dandy
 

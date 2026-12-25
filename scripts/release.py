@@ -102,11 +102,17 @@ def stage_release(args):
         raise SetupError("Commit source changes before staging a release")
     checkout = Checkout(ROOT, configuration="distribution")
     provenance = verify_build_record(checkout, args.bundle)
+    # Staging runs in the source checkout. Signing kits need no network or feeds.
+    import site_protection
+    try:
+        site_protection.verify_snapshot()
+    except (ValueError, OSError) as error:
+        raise SetupError(str(error)) from error
     report = inspect_bundle(args.bundle)
     stage.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=stage.parent, prefix=".release-stage-") as directory:
         pending = Path(directory) / "candidate"
-        record = copy_unsigned_stage(args.bundle, signing_helpers(args.bundle), pending, provenance, report)
+        record = copy_unsigned_stage(args.bundle, signing_helpers(args.bundle), pending, provenance, report, checkout.src)
         if getattr(args, "beta", None) is not None:
             sdk = pending / dandy_updates.ARCHIVE
             shutil.copyfile(args.sparkle_archive, sdk)
@@ -119,7 +125,7 @@ def stage_release(args):
     print(json.dumps(record, indent=2))
 
 
-def copy_unsigned_stage(bundle, packaging, stage, provenance, report):
+def copy_unsigned_stage(bundle, packaging, stage, provenance, report, src):
     unsigned = stage / "unsigned"
     unsigned.mkdir(parents=True)
     run("ditto", bundle.resolve(), unsigned / (APP_NAME + ".app"))
@@ -134,7 +140,7 @@ def copy_unsigned_stage(bundle, packaging, stage, provenance, report):
     )
     for original, name in resource_files:
         shutil.copy2(original, resources / name)
-    install_model_client_resources(ROOT, staged_app)
+    install_model_client_resources(ROOT, staged_app, src)
     (resources / RECORD_NAME).write_text(json.dumps(provenance, indent=2, sort_keys=True) + "\n")
     shutil.copytree(packaging, unsigned / packaging.name, symlinks=True)
     if bundle_digest(unsigned / packaging.name) != provenance["packaging_sha256"]:

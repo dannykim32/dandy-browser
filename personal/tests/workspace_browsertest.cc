@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include "content/public/test/url_loader_interceptor.h"
 
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
@@ -66,6 +65,7 @@
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "content/public/test/test_navigation_observer.h"
+#include "content/public/test/url_loader_interceptor.h"
 #include "extensions/test/test_extension_dir.h"
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
@@ -80,6 +80,7 @@
 #include "personal/page_read_scope.h"
 #include "personal/shell_style.h"
 #include "personal/sidebar_editor.h"
+#include "personal/split_view.h"
 #include "personal/tab_shortcut_dispatch.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/accessibility/ax_action_data.h"
@@ -1108,13 +1109,12 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
 
   auto bar = CommandBar::Show(browser(), {});
   ASSERT_TRUE(bar);
-  bar->SetQueryForTesting(u"planning");
+  bar->SetQueryForTesting(u"@tabs planning");
   ASSERT_TRUE(NamedView(bar.get(), u"Planning Board · data · Projects"));
   bar->SetQueryForTesting(u"projects");
   ASSERT_TRUE(NamedView(bar.get(), u"Planning Board · data · Projects"));
   bar->SetQueryForTesting(u"planning");
   EXPECT_EQ(tabs->count(), count);
-  bar->SelectNextForTesting();
   bar->SubmitForTesting();
   ASSERT_TRUE(base::test::RunUntil([&] { return !bar; }));
   EXPECT_EQ(tabs->GetActiveWebContents(), target);
@@ -1138,10 +1138,9 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
   const int count = tabs->count();
   auto bar = CommandBar::Show(browser(), {}, {beta_id, alpha_id});
   ASSERT_TRUE(bar);
-  bar->SetQueryForTesting(u"report");
+  bar->SetQueryForTesting(u"@tabs report");
   ASSERT_TRUE(NamedView(bar.get(), u"Report Alpha · data · Temporary"));
   ASSERT_TRUE(NamedView(bar.get(), u"Report Beta · data · Temporary"));
-  bar->SelectNextForTesting();
   bar->SubmitForTesting();
   ASSERT_TRUE(base::test::RunUntil([&] { return !bar; }));
   EXPECT_EQ(beta, tabs->GetActiveWebContents());
@@ -1172,7 +1171,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
                                 organization, &error)) << error;
   auto bar = CommandBar::Show(browser(), {});
   ASSERT_TRUE(bar);
-  bar->SetQueryForTesting(u"report");
+  bar->SetQueryForTesting(u"@tabs report");
   EXPECT_TRUE(NamedView(bar.get(), u"Report Pinned · data · Pinned"));
   EXPECT_TRUE(NamedView(bar.get(), u"Report Temporary · data · Temporary"));
 }
@@ -1194,7 +1193,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
   ASSERT_TRUE(base::test::RunUntil([&] { return VisibleSpace() == browser(); }));
   auto bar = CommandBar::Show(browser(), {});
   ASSERT_TRUE(bar);
-  bar->SetQueryForTesting(u"private research");
+  bar->SetQueryForTesting(u"@tabs private research");
   EXPECT_FALSE(NamedView(bar.get(), u"Private Research Tab · data"));
   bar->SetQueryForTesting(u"chrome://version");
   EXPECT_FALSE(NamedView(bar.get(), u"Private Research Tab · data"));
@@ -2821,7 +2820,7 @@ class WorkspaceRestoreBrowserTest : public WorkspaceBrowserTest {
   }
 };
 
-IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowFocusesMain) {
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowMirrorsMain) {
   auto& controller = WorkspaceController::Get();
   auto* windows = GlobalBrowserCollection::GetInstance();
   const size_t before = windows->GetSize();
@@ -2832,9 +2831,12 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowFocusesMain) {
   const int tab_count = tabs->count();
   for (int i = 0; i < 3; ++i) {
     chrome::ExecuteCommand(browser(), IDC_NEW_WINDOW);
-    EXPECT_EQ(before, windows->GetSize());
+    EXPECT_EQ(before + 1, windows->GetSize());
     EXPECT_EQ(1u, controller.Spaces().size());
-    EXPECT_EQ(controller.presented_browser(), browser());
+    auto* peer = controller.MirrorPeer(browser());
+    ASSERT_TRUE(peer);
+    EXPECT_EQ(original, SpaceIdentity::GetId(peer));
+    EXPECT_NE(page, peer->GetTabStripModel()->GetActiveWebContents());
     EXPECT_TRUE(browser()->GetWindow()->IsVisible());
     EXPECT_EQ(original, SpaceIdentity::GetId(browser()));
     EXPECT_EQ(tab_count, tabs->count());
@@ -2923,7 +2925,13 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, NewWindowInIsolatedProfile) {
   auto* windows = GlobalBrowserCollection::GetInstance();
   const size_t before = windows->GetSize();
   chrome::ExecuteCommand(work, IDC_NEW_WINDOW);
-  EXPECT_EQ(windows->GetSize(), before);
+  EXPECT_EQ(windows->GetSize(), before + 1);
+  auto* peer = controller.MirrorPeer(work);
+  ASSERT_TRUE(peer);
+  EXPECT_EQ(peer->GetProfile(), profile);
+  auto closing = peer->GetWeakPtr();
+  peer->GetWindow()->Close();
+  ASSERT_TRUE(base::test::RunUntil([&] { return !closing; }));
   EXPECT_EQ(controller.presented_browser(), work);
 
   // Callers explicitly requesting a separate window still get one.
@@ -3038,8 +3046,8 @@ IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, StandaloneWindow) {
   auto* windows = GlobalBrowserCollection::GetInstance();
   const size_t before = windows->GetSize();
   chrome::ExecuteCommand(selected, IDC_NEW_WINDOW);
-  EXPECT_EQ(windows->GetSize(), before);
-  EXPECT_EQ(controller.presented_browser(), selected);
+  EXPECT_EQ(windows->GetSize(), before + 1);
+  EXPECT_TRUE(controller.MirrorPeer(selected));
   EXPECT_EQ(controller.Spaces().size(), 2u);
 }
 
@@ -3066,6 +3074,183 @@ IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, DeletedSpaceStaysGone) {
   auto& controller = WorkspaceController::Get();
   ASSERT_EQ(1u, controller.Spaces().size());
   EXPECT_EQ("Keep me", controller.SpaceForBrowser(browser()).name);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_MirrorSharedRestore) {
+  SessionStartupPref::SetStartupPref(
+      browser()->GetProfile(), SessionStartupPref(SessionStartupPref::LAST));
+  ASSERT_TRUE(embedded_test_server()->Start());
+  auto* tabs = browser()->GetTabStripModel();
+  const auto url = embedded_test_server()->GetURL("/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(tabs->GetActiveWebContents(), url));
+  chrome::NewTab(browser(), NewTabTypes::kNewTabCommand);
+  auto* page = tabs->GetActiveWebContents();
+  ASSERT_TRUE(content::NavigateToURL(page, url));
+  auto& ws = WorkspaceController::Get();
+  const auto id = TabIdentity::GetId(page);
+  ASSERT_TRUE(ws.OpenMirror(browser()));
+  auto* peer = ws.MirrorPeer(browser());
+  ASSERT_TRUE(peer);
+  ASSERT_TRUE(ws.SelectMirrorTab(peer, id));
+  auto* copy = peer->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::WaitForLoadStop(copy));
+  EXPECT_EQ(id, TabIdentity::GetId(copy));
+  EXPECT_EQ(3, tabs->count() + peer->GetTabStripModel()->count());
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, MirrorSharedRestore) {
+  auto* profile = browser()->GetProfile();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return !SessionRestore::IsRestoring(profile); }));
+  auto& ws = WorkspaceController::Get();
+  ASSERT_TRUE(ws.presented_browser());
+  EXPECT_FALSE(ws.other_window());
+  auto* tabs = ws.presented_browser()->GetTabStripModel();
+  // Two deliberate tabs at the same URL, plus one temporary view at quit.
+  ASSERT_EQ(2, tabs->count());
+  EXPECT_EQ(tabs->GetWebContentsAt(0)->GetVisibleURL(),
+            tabs->GetWebContentsAt(1)->GetVisibleURL());
+  EXPECT_NE(TabIdentity::GetId(tabs->GetWebContentsAt(0)),
+            TabIdentity::GetId(tabs->GetWebContentsAt(1)));
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_MirrorRestoreOnce) {
+  auto& ws = WorkspaceController::Get();
+  auto* first = browser();
+  SessionStartupPref::SetStartupPref(
+      first->GetProfile(), SessionStartupPref(SessionStartupPref::LAST));
+  auto* tabs = first->GetTabStripModel();
+  for (const char* page : {"A", "B", "C"}) {
+    if (*page != 'A') {
+      chrome::NewTab(first, NewTabTypes::kNewTabCommand);
+    }
+    ASSERT_TRUE(
+        content::NavigateToURL(tabs->GetActiveWebContents(),
+                               GURL(std::string("data:text/html,") + page)));
+  }
+  ASSERT_TRUE(ws.OpenMirror(first));
+  auto* second = ws.MirrorPeer(first);
+  ASSERT_TRUE(second);
+  EXPECT_EQ(1u, ws.Spaces().size());
+  EXPECT_EQ(2, tabs->count());
+  EXPECT_EQ(1, second->GetTabStripModel()->count());
+  ASSERT_TRUE(RunSplitAction(first,
+                             TabIdentity::GetId(tabs->GetWebContentsAt(0)),
+                             SplitAction::kBesideCurrent));
+  base::ScopedAllowBlockingForTesting allow;
+  ASSERT_TRUE(
+      base::WriteFile(first->GetProfile()->GetPath().AppendASCII("mirror-id"),
+                      SpaceIdentity::GetId(first)));
+}
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, MirrorRestoreOnce) {
+  auto* profile = browser()->GetProfile();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return !SessionRestore::IsRestoring(profile); }));
+  auto& ws = WorkspaceController::Get();
+  std::string id;
+  {
+    base::ScopedAllowBlockingForTesting allow;
+    ASSERT_TRUE(base::ReadFileToString(
+        profile->GetPath().AppendASCII("mirror-id"), &id));
+  }
+  EXPECT_EQ(1u, ws.Spaces().size());
+  EXPECT_FALSE(ws.other_window());
+  ASSERT_TRUE(ws.presented_browser());
+  EXPECT_EQ(id, SpaceIdentity::GetId(ws.presented_browser()));
+  auto* tabs = ws.presented_browser()->GetTabStripModel();
+  ASSERT_EQ(3, tabs->count());
+  int pairs = 0;
+  std::set<std::string> pages;
+  for (int i = 0; i < 3; i++) {
+    pages.insert(tabs->GetWebContentsAt(i)->GetVisibleURL().spec());
+    if (tabs->GetSplitForTab(i)) {
+      ++pairs;
+    }
+  }
+  EXPECT_EQ(2, pairs);
+  EXPECT_EQ((std::set<std::string>{"data:text/html,A", "data:text/html,B",
+                                   "data:text/html,C"}),
+            pages);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest,
+                       PRE_SpaceWindowsRestoreOnce) {
+  auto& workspace = WorkspaceController::Get();
+  auto* first = browser();
+  SessionStartupPref::SetStartupPref(
+      first->GetProfile(), SessionStartupPref(SessionStartupPref::LAST));
+  auto* strip = first->GetTabStripModel();
+  ASSERT_TRUE(
+      content::NavigateToURL(strip->GetActiveWebContents(),
+                             GURL("data:text/html,<title>Left</title>left")));
+  const auto id = TabIdentity::GetId(strip->GetActiveWebContents());
+  chrome::NewTab(first, NewTabTypes::kNewTabCommand);
+  ASSERT_TRUE(
+      content::NavigateToURL(strip->GetActiveWebContents(),
+                             GURL("data:text/html,<title>Right</title>right")));
+  ASSERT_TRUE(RunSplitAction(first, id, SplitAction::kBesideCurrent));
+  workspace.Create(first, "Reading", false);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return workspace.presented_browser() && !first->GetWindow()->IsVisible();
+  }));
+  auto* reading = workspace.presented_browser();
+  ASSERT_TRUE(content::NavigateToURL(
+      reading->GetTabStripModel()->GetActiveWebContents(),
+      GURL("data:text/html,<title>Reading</title>reading")));
+  workspace.OpenAlongside(reading, SpaceIdentity::GetId(first));
+  ASSERT_EQ(reading, workspace.other_window());
+  ASSERT_EQ(first, workspace.presented_browser());
+  base::RunLoop().RunUntilIdle();
+  ASSERT_EQ(
+      SpaceIdentity::GetId(first),
+      first->GetProfile()->GetPrefs()->GetString("personal.last_active_space"));
+  base::ScopedAllowBlockingForTesting allow;
+  ASSERT_TRUE(
+      base::WriteFile(first->GetProfile()->GetPath().AppendASCII("pair-owner"),
+                      SpaceIdentity::GetId(first)));
+}
+IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, SpaceWindowsRestoreOnce) {
+  auto* profile = browser()->GetProfile();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return !SessionRestore::IsRestoring(profile); }));
+  auto& workspace = WorkspaceController::Get();
+  std::string owner;
+  {
+    base::ScopedAllowBlockingForTesting allow;
+    ASSERT_TRUE(base::ReadFileToString(
+        profile->GetPath().AppendASCII("pair-owner"), &owner));
+  }
+  ASSERT_EQ(2u, workspace.Spaces().size());
+  ASSERT_TRUE(workspace.presented_browser());
+  EXPECT_EQ(owner, SpaceIdentity::GetId(workspace.presented_browser()));
+  EXPECT_FALSE(workspace.other_window());
+  int visible = 0, windows = 0, pairs = 0;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* window) {
+        if (window->GetProfile() != profile ||
+            window->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+          return true;
+        }
+        ++windows;
+        visible += window->GetWindow()->IsVisible();
+        auto* strip = window->GetTabStripModel();
+        if (SpaceIdentity::GetId(window) == owner) {
+          ++pairs;
+          EXPECT_EQ(2, strip->count());
+          if (strip->count() == 2) {
+            EXPECT_TRUE(strip->GetSplitForTab(0));
+            EXPECT_EQ(strip->GetSplitForTab(0), strip->GetSplitForTab(1));
+          }
+        } else {
+          EXPECT_EQ(1, strip->count());
+          EXPECT_EQ(GURL("data:text/html,<title>Reading</title>reading"),
+                    strip->GetActiveWebContents()->GetVisibleURL());
+        }
+        return true;
+      });
+  EXPECT_EQ(2, windows);
+  EXPECT_EQ(1, visible);
+  EXPECT_EQ(1, pairs);
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceRestoreBrowserTest, PRE_RestoresSelectedSpace) {
