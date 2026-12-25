@@ -30,7 +30,8 @@
 #include "url/gurl.h"
 
 #if defined(DANDY_SITE_PROTECTION_DEV_UPDATES)
-#include "personal/site_protection_updater.h"
+// GN cannot see the matching conditional dependency in BUILD.gn.
+#include "personal/site_protection_updater.h"  // nogncheck
 #endif
 
 namespace personal {

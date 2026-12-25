@@ -1,6 +1,10 @@
 # Beta 15 development notes
 
-Not released. The native changes have not been compiled yet.
+Release candidate for Apple Silicon Macs. The release build uses the bundled list. The separate development build also exercises signed list updates.
+
+Both configurations compiled against Chromium 159.0.8154.113 and passed the GN dependency check. The release configuration passed 181 offline tests, 6 organization tests, 190 session tests, 288 headless browser tests and 7 foreground browser tests.
+
+In the development build, a synthetic signed list blocked the first page in five disposable profiles and after restarting each one. The saved list took 62–79 ms to load on this Mac. These measurements used a current bundle and a warm machine. The expired-bundle, cold-disk and sleep checks below remain open before enabling background list updates for users.
 
 ## See whether phishing checks are current
 
