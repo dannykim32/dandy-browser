@@ -1,0 +1,353 @@
+{
+  "date": "2026-12-23",
+  "platform": "macOS 26.7.3 arm64",
+  "builds": {
+    "Dandy": "8154.113.12 (d956c0e10aae)",
+    "Chrome": "159.0.8154.113",
+    "Brave": "1.101.68"
+  },
+  "results": {
+    "Dandy": {
+      "offline": {
+        "bootstrapSeconds": 0,
+        "sites": 3,
+        "sessions": [
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          },
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          }
+        ],
+        "changedOnRestart": 0,
+        "linkAndStorage": {
+          "storage": "isolated",
+          "referrer": "origin",
+          "gpcHeader": false,
+          "gpcProperty": false,
+          "firstParty": true,
+          "thirdParty": false,
+          "ping": false
+        }
+      },
+      "afterComponentStartup": {
+        "bootstrapSeconds": 40,
+        "sites": 3,
+        "sessions": [
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          },
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          }
+        ],
+        "changedOnRestart": 0,
+        "linkAndStorage": {
+          "storage": "isolated",
+          "referrer": "origin",
+          "gpcHeader": false,
+          "gpcProperty": false,
+          "firstParty": true,
+          "thirdParty": false,
+          "ping": false
+        }
+      }
+    },
+    "Chrome": {
+      "offline": {
+        "bootstrapSeconds": 0,
+        "sites": 3,
+        "sessions": [
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          },
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          }
+        ],
+        "changedOnRestart": 0,
+        "linkAndStorage": {
+          "storage": "isolated",
+          "referrer": "origin",
+          "gpcHeader": false,
+          "gpcProperty": false,
+          "firstParty": true,
+          "thirdParty": true,
+          "ping": true
+        }
+      },
+      "afterComponentStartup": {
+        "bootstrapSeconds": 40,
+        "sites": 3,
+        "sessions": [
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          },
+          {
+            "distinctDrawings": 1,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          }
+        ],
+        "changedOnRestart": 0,
+        "linkAndStorage": {
+          "storage": "isolated",
+          "referrer": "origin",
+          "gpcHeader": false,
+          "gpcProperty": false,
+          "firstParty": true,
+          "thirdParty": true,
+          "ping": true
+        }
+      }
+    },
+    "Brave": {
+      "offline": {
+        "bootstrapSeconds": 0,
+        "sites": 3,
+        "sessions": [
+          {
+            "distinctDrawings": 3,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          },
+          {
+            "distinctDrawings": 3,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              }
+            }
+          }
+        ],
+        "changedOnRestart": 3,
+        "linkAndStorage": {
+          "storage": "isolated",
+          "referrer": "origin",
+          "gpcHeader": true,
+          "gpcProperty": true,
+          "firstParty": true,
+          "thirdParty": false,
+          "ping": true
+        }
+      },
+      "afterComponentStartup": {
+        "bootstrapSeconds": 40,
+        "sites": 3,
+        "sessions": [
+          {
+            "distinctDrawings": 3,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "load",
+                "reachedProxy": false,
+                "error": "no failure event"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": false,
+                "error": "net::ERR_BLOCKED_BY_CLIENT"
+              }
+            }
+          },
+          {
+            "distinctDrawings": 3,
+            "attempts": {
+              "control": {
+                "event": "error",
+                "reachedProxy": true,
+                "error": "net::ERR_TUNNEL_CONNECTION_FAILED"
+              },
+              "analytics": {
+                "event": "load",
+                "reachedProxy": false,
+                "error": "no failure event"
+              },
+              "pixel": {
+                "event": "error",
+                "reachedProxy": false,
+                "error": "net::ERR_BLOCKED_BY_CLIENT"
+              }
+            }
+          }
+        ],
+        "changedOnRestart": 3,
+        "linkAndStorage": {
+          "storage": "isolated",
+          "referrer": "origin",
+          "gpcHeader": true,
+          "gpcProperty": true,
+          "firstParty": true,
+          "thirdParty": false,
+          "ping": false
+        }
+      }
+    }
+  }
+}

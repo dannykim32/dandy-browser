@@ -11,6 +11,7 @@
 #include "ui/events/event.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font_list.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
@@ -137,7 +138,22 @@ OrganizationRow::OrganizationRow(std::u16string title,
   auto button = std::make_unique<RowButton>(actions_.activate, title_, focus,
                                             actions_.key, actions_.begin_rename,
                                             actions_.drag_done);
-  button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 4)));
+  if (actions_.open_copy) {
+    button->SetCallback(base::BindRepeating(
+        [](base::RepeatingClosure activate, base::RepeatingClosure copy,
+           const ui::Event& event) {
+          if (event.IsMouseEvent() && event.IsAltDown()) {
+            copy.Run();
+          } else {
+            activate.Run();
+          }
+        },
+        actions_.activate, actions_.open_copy));
+  }
+  // Leave the favicon column blank on a miss. Titles stay aligned as
+  // Chromium learns new icons, including inside a split row.
+  button->SetBorder(views::CreateEmptyBorder(
+      gfx::Insets::TLBR(0, icon.IsEmpty() ? 29 : 4, 0, 4)));
   button->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   button->SetMinSize(gfx::Size(0, split_segment_ ? 32 : 36));
   button->SetImageLabelSpacing(9);
@@ -176,12 +192,21 @@ OrganizationRow::~OrganizationRow() = default;
 views::View* OrganizationRow::button() const {
   return button_;
 }
+bool OrganizationRow::MatchesTemporaryTab(std::u16string_view title,
+                                          const ui::ImageModel& icon,
+                                          bool selected,
+                                          const ShellPalette& palette) const {
+  return !editor_ && !other_window_ && !smart_name_ && !split_segment_ &&
+         close_ && drop_indicator_ == DropIndicator::kNone &&
+         selected_ == selected && palette_ == palette && title_ == title &&
+         button_->GetImageModel(views::Button::STATE_NORMAL) == icon;
+}
 bool OrganizationRow::ContainsFocus() const {
   return button_->HasFocus() || (close_ && close_->HasFocus()) ||
          (disclosure_ && disclosure_->HasFocus()) ||
          (editor_ && editor_->HasFocus());
 }
-void OrganizationRow::StartEditing() {
+void OrganizationRow::StartEditing(const std::u16string& original) {
   if (editor_)
     return;
   button_->SetVisible(false);
@@ -190,8 +215,8 @@ void OrganizationRow::StartEditing() {
   auto field = std::make_unique<RenameField>(base::BindRepeating(
       &OrganizationRow::FinishEditing, weak_factory_.GetWeakPtr(), true));
   field->SetController(this);
-  field->SetText(title_);
-  field->GetViewAccessibility().SetName(u"Rename " + title_);
+  field->SetText(original);
+  field->GetViewAccessibility().SetName(u"Rename " + original);
   field->SetBackgroundColor(palette_.selected);
   field->SetColor(palette_.ink);
   field->SetPreferredSize(gfx::Size(0, 36));
@@ -233,8 +258,25 @@ void OrganizationRow::OnMouseExited(const ui::MouseEvent&) {
   hovered_ = false;
   UpdateSurface();
 }
+void OrganizationRow::MarkOtherWindow() {
+  other_window_ = true;
+  button_->GetViewAccessibility().SetDescription(
+      u"Selected in the other window.");
+  SchedulePaint();
+}
+void OrganizationRow::SetSmartNameHint(std::u16string_view original) {
+  smart_name_ = true;
+  const auto description =
+      u"Smart name · Original title: " + std::u16string(original);
+  button_->GetViewAccessibility().SetName(title_);
+  button_->GetViewAccessibility().SetDescription(description);
+  SchedulePaint();
+}
+
 void OrganizationRow::UpdateSurface() {
   const bool focused = ContainsFocus();
+  if (smart_name_)
+    SchedulePaint();
   const auto surface =
       (selected_ || drop_indicator_ == DropIndicator::kSplit)
           ? (split_segment_ ? palette_.hover : palette_.selected)
@@ -258,6 +300,31 @@ void OrganizationRow::SetDropIndicator(DropIndicator indicator) {
 }
 void OrganizationRow::OnPaintBorder(gfx::Canvas* canvas) {
   View::OnPaintBorder(canvas);
+  if (other_window_ && button_->GetVisible()) {
+    cc::PaintFlags outline;
+    outline.setColor(palette_.accent);
+    outline.setStyle(cc::PaintFlags::kStroke_Style);
+    outline.setStrokeWidth(1.25f);
+    outline.setAntiAlias(true);
+    const int x = button_->x() - 13;
+    const int y = (height() - 8) / 2;
+    canvas->DrawRoundRect(gfx::Rect(x, y, 10, 8), 2, outline);
+    canvas->DrawLine(gfx::Point(x, y + 3), gfx::Point(x + 10, y + 3), outline);
+  }
+  // Use the existing disclosure gutter. No text, favicon or hit target moves.
+  if (smart_name_ && button_->GetVisible() &&
+      (selected_ || hovered_ || ContainsFocus())) {
+    cc::PaintFlags mark;
+    mark.setColor(palette_.accent);
+    mark.setAntiAlias(true);
+    canvas->Save();
+    canvas->Translate(gfx::Vector2d(button_->x() - 8, height() / 2));
+    gfx::Transform rotation;
+    rotation.Rotate(45);
+    canvas->Transform(rotation);
+    canvas->DrawRect(gfx::Rect(-2, -2, 4, 4), mark);
+    canvas->Restore();
+  }
   if (drop_indicator_ == DropIndicator::kNone)
     return;
   cc::PaintFlags flags;

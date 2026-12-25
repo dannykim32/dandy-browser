@@ -11,6 +11,7 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
 #include "personal/identity.h"
+#include "personal/model_controls.h"
 #include "personal/model_pairing.h"
 #include "personal/workspace.h"
 
@@ -69,6 +70,16 @@ void ModelAccessSettings::Change(const base::ListValue& args) {
       (host != "codex" && host != "claude")) {
     ResolveJavascriptCallback(
         args[0], "Open Model access in the intended space and try again.");
+    return;
+  }
+  if (args[3].GetString() == "manage") {
+    ResolveJavascriptCallback(
+        args[0], UpdateModelManagement(owner, host, args[4].GetString()));
+    return;
+  }
+  if (args[3].GetString() == "undo") {
+    ResolveJavascriptCallback(
+        args[0], UndoModelChangeFromSettings(owner, host, args[4].GetString()));
     return;
   }
   if (args[3].GetString() == "update") {

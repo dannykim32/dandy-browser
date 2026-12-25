@@ -33,6 +33,38 @@ class StartPageBrowserTest : public InProcessBrowserTest {
   }
 };
 
+IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, TourIsLocalAndReversible) {
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), GURL("chrome://newtab/")));
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  EXPECT_EQ(true, content::EvalJs(contents, R"JS(
+    (async () => {
+      const follow = async link => {
+        const changed = new Promise(resolve =>
+            addEventListener('hashchange', resolve, {once: true}));
+        link.click();
+        await changed;
+      };
+      let current = document.querySelector('main');
+      for (const id of ['spaces', 'privacy', 'assistants', 'privacy', 'spaces']) {
+        await follow(current.querySelector('a[href="#' + id + '"]'));
+        current = document.getElementById(id);
+        if (!current.offsetHeight || document.querySelector('main').offsetHeight ||
+            document.querySelectorAll('section:target').length !== 1)
+          return false;
+        current.querySelector('summary').click();
+        if (!current.querySelector('details').open) return false;
+        current.querySelector('summary').click();
+      }
+      await follow(document.querySelector('header a'));
+      return !!document.querySelector('main').offsetHeight &&
+          !document.querySelector('article').offsetHeight &&
+          !document.querySelector('script,iframe') &&
+          performance.getEntriesByType('resource').every(
+              entry => entry.name.startsWith('chrome://'));
+    })()
+  )JS"));
+}
+
 IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
   ASSERT_TRUE(
       ui_test_utils::NavigateToURL(browser(), GURL("chrome://newtab/")));
@@ -41,8 +73,11 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
   EXPECT_EQ(
       "New tab",
       content::EvalJs(contents, "document.querySelector('h1').textContent"));
-  EXPECT_EQ(3, content::EvalJs(
-                   contents, "document.querySelectorAll('main li kbd').length"));
+  EXPECT_EQ(true, content::EvalJs(contents, R"JS(
+    [...document.querySelectorAll('main li')].some(row =>
+      row.textContent.includes('Find tabs in this Space') &&
+      row.querySelector('kbd').textContent === '⇧ ⌘ A')
+  )JS"));
   EXPECT_EQ(true, content::EvalJs(contents, R"JS(
     document.images.length === 1 &&
         document.querySelector('.mark img[src="dandy.svg"]').naturalWidth > 0
@@ -73,6 +108,18 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
   EXPECT_NE(std::u16string::npos, view->GetWindowTitle().find(u"Reading"));
   EXPECT_NE(std::u16string::npos,
             view->GetAccessibleWindowTitle().find(u"Reading"));
+}
+
+IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, SetupLinkOpensModelAccess) {
+  ASSERT_TRUE(
+      ui_test_utils::NavigateToURL(browser(), GURL("chrome://newtab/")));
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  content::TestNavigationObserver observer(contents);
+  ASSERT_TRUE(
+      content::ExecJs(contents, "document.querySelector('main a').click()"));
+  observer.Wait();
+  EXPECT_EQ(contents->GetLastCommittedURL(),
+            GURL("chrome://settings/modelAccess"));
 }
 
 IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, UpstreamNewTabFocusesAddress) {

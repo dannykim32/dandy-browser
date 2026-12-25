@@ -106,6 +106,64 @@ struct Walk {
     auto name = Name(*e.region);
     return name.empty() ? ui::ToString(e.region->GetRole()) : name;
   }
+  // Inline formatting can split a sentence into several AX text nodes. Only
+  // return short paragraphs or simple text runs, never a range that could
+  // cross a table row, editor or unrelated part of the page.
+  base::ListValue Nearby(size_t hit) const {
+    const Node* block = entries[hit].node;
+    // Frameworks also split short labels and amounts into adjacent text
+    // nodes. Only join a flat run under a single non-interactive container.
+    const auto* parent = block->GetParent();
+    if (parent && parent->GetRole() == Role::kGenericContainer &&
+        parent->GetChildCount() >= 2 && parent->GetChildCount() <= 4 &&
+        std::ranges::all_of(parent->GetAllChildren(), [](const Node* child) {
+          return child->GetRole() == Role::kStaticText;
+        })) {
+      block = parent;
+    } else {
+      while (block && block->GetRole() != Role::kParagraph) {
+        if (Section(block->GetRole()) || ui::IsTableRow(block->GetRole())) {
+          return {};
+        }
+        block = block->GetParent();
+      }
+    }
+    if (!block || editor_ancestors.contains(block->id())) {
+      return {};
+    }
+    constexpr size_t kMaxNodes = 48;
+    size_t start = hit;
+    while (start && entries[start - 1].node->IsDescendantOf(block)) {
+      --start;
+      if (hit - start >= kMaxNodes) {
+        return {};
+      }
+    }
+    base::ListValue parts;
+    size_t bytes = 0;
+    for (size_t i = start; i < entries.size(); ++i) {
+      const auto& node = *entries[i].node;
+      if (!node.IsDescendantOf(block)) {
+        break;
+      }
+      if (i - start >= kMaxNodes || PrivateSubtree(node)) {
+        return {};
+      }
+      if (node.GetRole() != Role::kStaticText) {
+        continue;
+      }
+      auto part = base::TrimWhitespaceASCII(Label(node), base::TRIM_ALL);
+      if (part.empty()) {
+        continue;
+      }
+      bytes += part.size();
+      if (bytes > 320 || parts.size() == 12) {
+        return {};
+      }
+      parts.Append(part);
+    }
+    return parts;
+  }
   // A sentence such as "What is [ ] % of [ ]" often has no HTML labels.
   // Use exposed static siblings, never the value or children of an editor.
   // A submit button may occupy a separate cell of the same layout row.
@@ -120,8 +178,8 @@ struct Walk {
       return n && (n->GetRole() == Role::kLayoutTableCell ||
                    ui::IsCellOrTableHeader(n->GetRole()));
     };
-    const Node* row = button && cell(parent) ? parent->GetUnignoredParent()
-                                             : nullptr;
+    const Node* row =
+        button && cell(parent) ? parent->GetUnignoredParent() : nullptr;
     if (row && row->GetRole() != Role::kLayoutTableRow &&
         !ui::IsTableRow(row->GetRole())) {
       row = nullptr;
@@ -133,7 +191,8 @@ struct Walk {
         return true;
       }
       return (container == parent ||
-              (row && cell(container) && container->GetUnignoredParent() == row)) &&
+              (row && cell(container) &&
+               container->GetUnignoredParent() == row)) &&
              (node.GetRole() == Role::kStaticText || CanFill(node));
     };
     size_t first = index;
@@ -280,6 +339,9 @@ std::optional<base::DictValue> ModelPageTools::Run(
   if (!CanInspect(active)) {
     return fail("Page changed or access expired.");
   }
+  // Only the installed assistant-tab lease can request this internal
+  // operation. Its result stays inside the browser, never in the MCP reply.
+  const bool resolve_link = method == "open_page" && allow_fill_ && interact_;
   const bool preview = method == "page_preview";
   if (preview && (!allow_fill_ || !interact_ || !args.empty())) {
     return fail("Preview requires an approved assistant tab and no arguments.");
@@ -287,8 +349,8 @@ std::optional<base::DictValue> ModelPageTools::Run(
   const bool find = method == "find_controls" || preview,
              outline = method == "outline_page",
              read = method == "read_section", fill = method == "fill_field",
-             act = method == "activate_control" || fill;
-  if (!Supports(method)) {
+             act = method == "activate_control" || fill || resolve_link;
+  if (!resolve_link && !Supports(method)) {
     return fail("Unknown page tool.");
   }
   if ((act && !interact_) || (fill && !allow_fill_)) {
@@ -371,6 +433,13 @@ std::optional<base::DictValue> ModelPageTools::Run(
       if (fill ? !CanFill(*e.node) : !CanActivate(*e.node)) {
         return fail("This control does not support the requested action.");
       }
+      if (resolve_link) {
+        if (!ui::IsLink(e.node->GetRole()) ||
+            saved->second.destination.empty()) {
+          return fail("This is not a direct link. Inspect the control again.");
+        }
+        return base::DictValue().Set("destination", saved->second.destination);
+      }
       ui::AXActionData action;
       action.action =
           fill ? ax::mojom::Action::kSetValue : ax::mojom::Action::kDoDefault;
@@ -434,6 +503,10 @@ std::optional<base::DictValue> ModelPageTools::Run(
     }
   }
   base::ListValue preview_text;
+  const auto mime = active->GetContentsMimeType();
+  const bool plain = mime == "application/json" || mime.ends_with("+json") ||
+                     mime == "text/plain";
+  const size_t preview_bytes = plain ? 4096 : 1024;
   size_t text_bytes = 0;
   base::ListValue items;
   int matched = 0;
@@ -467,13 +540,12 @@ std::optional<base::DictValue> ModelPageTools::Run(
         if (text.empty()) {
           continue;
         }
-        constexpr size_t kPreviewBytes = 1024;
-        if (preview_text.size() >= 20 || text_bytes >= kPreviewBytes) {
+        if (preview_text.size() >= 20 || text_bytes >= preview_bytes) {
           walk.limited = true;
           continue;
         }
-        auto chunk =
-            Clip(text, std::min<size_t>(256, kPreviewBytes - text_bytes));
+        auto chunk = Clip(text, std::min<size_t>(plain ? preview_bytes : 256,
+                                                 preview_bytes - text_bytes));
         walk.limited |= chunk.size() < text.size();
         text_bytes += chunk.size();
         if (!chunk.empty()) {
@@ -555,12 +627,19 @@ std::optional<base::DictValue> ModelPageTools::Run(
           if (matched++ < offset) {
             continue;
           }
-          if (!has_room(chunk.size())) {
-            break;
-          }
           auto excerpt = base::DictValue().Set("text", chunk);
+          if (search_document && allow_fill_ && !plain && items.size() < 3 &&
+              text.size() <= 320 && !walk.limited) {
+            auto parts = walk.Nearby(i);
+            if (parts.size() > 1) {
+              excerpt.Set("nearby", std::move(parts));
+            }
+          }
           if (search_document && e.region) {
             excerpt.Set("region", walk.RegionName(e));
+          }
+          if (!has_room(base::WriteJson(excerpt).value_or("").size())) {
+            break;
           }
           items.Append(std::move(excerpt));
         }

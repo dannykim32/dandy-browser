@@ -1,0 +1,23 @@
+name: Chromium release watch
+
+on:
+  schedule:
+    - cron: '23 14 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-mac-arm64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check the local phishing snapshot age
+        run: python3 scripts/site_protection.py
+      - name: Review new stable releases including staged rollouts
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check_upstream_release.py --include-staged

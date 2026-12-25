@@ -2,25 +2,86 @@
 
 Fresh connections use the MCP server name `dandy`. If you already connected through `personal_chromium`, Dandy keeps that registration so your existing chats and tool permissions continue to work. Both names refer to the same browser integration.
 
+An upgrade can start Python through a different symlink. Dandy accepts that change when both paths identify the same executable and the adapter, arguments and transport still match. Reconnecting refreshes the adapter and the selected Space without adding a duplicate server. A disabled server stays disabled. If the registration points elsewhere, check the server in your assistant’s MCP settings before removing it. Only remove an obsolete Dandy entry, then reconnect from **Model access** and start a new chat. Leave Dandy’s application support folders in place. Older directory names still hold active profiles and connector files.
+
 ## Pair from Settings
 
-1. Select the space you want to share. Open **Settings** with **⌘,** and select **Model access** in the Settings navigation. You can also enter `chrome://settings/modelAccess` or search the command bar for **Model access**.
+1. Select the space you want to share. Open **Settings** with **⌘,** and select **Model access** in the Settings navigation. You can also enter `chrome://settings/modelAccess` or press **⌘T**, type `>model` and press Return. Development builds also link to this walkthrough from Welcome and New Tab. Opening the guide grants no access.
 2. For browsing from chat, select **Browse in assistant tabs** under **Page actions**. For questions about a tab you already have open, select **Read current page** or choose one of the listed sites to allow clicks on that site.
-3. Click **Connect** beside **Codex** or **Claude Code**. Start a new chat in that assistant. For example, ask “Open the Python tutorial at https://docs.python.org/3/tutorial/ and tell me which chapter covers errors.” The browser must be running with the paired space selected. You can leave your foreground tab on another page or in Settings.
+3. Click **Connect** beside **Codex** or **Claude Code**. Open a new chat in that assistant. In development builds, use **Copy prompt** in step 3 of the walkthrough to get an example tailored to your selection. For example, ask “Open the Python tutorial at https://docs.python.org/3/tutorial/ and tell me which chapter covers errors.” Leave Dandy running. In Beta 13, keep the paired Space selected. See [background tabs after Beta 13](#background-tabs-after-beta-13) for the development build.
 4. To change access, choose a new **Page actions** mode and click **Update access** beside the intended assistant. The original seven-day expiry stays in place. Other assistants keep their own settings. Old page references expire, so ask the assistant to find the page or open it again. **Revoke** ends access.
-5. To work without switching windows, ask “Use Dandy’s open_page tool in a background tab. Leave my current tab selected.” Keep Dandy running in the paired space. A host using desktop control instead of MCP can still bring windows forward. Sign-in, site permissions and system prompts can require attention.
+5. To work without switching windows, ask “Use Dandy’s open_page tool in a background tab. Leave my current tab selected.” A host using desktop control instead of MCP can still bring windows forward. Sign-in, site permissions and system prompts can require attention.
 
 C92 testers use **⌘T → Model access** and the site checkbox in the earlier preview. Existing seven-day approvals carry over to the Settings version. The connector requires Python 3.9 or newer (Python.org, Homebrew, or an installed Apple developer toolchain) and a locally discoverable Codex or Claude Code executable. A fresh Mac still needs qualification for this integration.
 
 The Connect button installs a local MCP server through the host’s own settings. The host must be installed on this Mac. The normal chat uses your host’s selected model. If Codex reports an unsupported model before any tool runs, choose a model available to your account. A host may still ask before using tools according to its own approval settings.
 
-Pairing lasts seven days from the time you click Connect. You can quit and reopen the browser or the assistant during that week. Keep the paired space selected when asking about a page. In current-page mode the browser supplies the active tab’s main document, including signed-in content visible there. In assistant-tab mode the chat opens its own background tab in the paired space. Each host can point at one profile at a time. To stop access early, open **Model access** in the paired profile and click **Revoke** for that host. After expiry, click **Connect** again. To stop loading the integration in new chats, remove `dandy` (or your earlier `personal_chromium` registration) in the host’s MCP settings.
+Pairing lasts seven days from the time you click Connect. You can quit and reopen the browser or the assistant during that week. Keep the paired Space selected for current-page access and settings changes. In current-page mode the browser supplies the active tab’s main document, including signed-in content visible there. In assistant-tab mode the chat opens its own background tab in the paired space. Each host can point at one profile at a time. To stop access early, open **Model access** in the paired profile and click **Revoke** for that host. After expiry, click **Connect** again. To stop loading the integration in new chats, remove `dandy` (or your earlier `personal_chromium` registration) in the host’s MCP settings.
+
+## Dandy help and settings in Beta 13
+
+Ask “How do I find a tab in Dandy?” or “Where can I change my default search engine?” The installed connector searches its release guides and Settings labels locally. Your chat still uses your assistant provider. Dandy adds no paid inference service. If you connected before this build, revoke and reconnect once, then start a new chat.
+
+**Settings access** is separate from **Page actions**. Connecting still grants access to page content as described above. Choose the least page access you need.
+
+- **Help only** is the default for settings. `search_help`, `find_settings` and `list_actions` work without opening a page. Settings search hints are English labels from the pinned Chromium build. Some depend on your platform or profile.
+- **Read settings** adds `get_settings`. It returns this Space’s color, icon, smart naming, GitHub sort and grouping when enabled, the profile’s search suggestion switch and this assistant’s latest change.
+- **Manage this Space** allows `update_settings`, `undo_change` and `run_action`. Ask “Turn on smart tab names” or “Group pull requests by repository.” Each edit requires the current value. The assistant can also open Settings, Performance, Search engine or Privacy and security in a background tab. You make privacy, sign-in and permission changes yourself.
+
+Expand **Recent changes** under that assistant to undo the latest edit, even after reducing access. If you changed that setting yourself, Dandy rejects a stale undo. Dandy stores the last ten outstanding changes in this local grant. Revoking or replacing the grant clears this undo history. Changing settings access preserves the original expiration.
+
+## Background tabs after Beta 13
+
+**Which Space?** With **Browse in assistant tabs**, you can work in Personal while the assistant uses Engineering’s sign-ins. The paired Space must already be open in a regular window. It can be in the background. The assistant cannot read your Personal tab or switch Spaces through this permission. Current-page access and settings still require the paired Space to be selected. If the Space is closed, open it once and retry. Dandy won’t restore a closed Space or use an Incognito window for a task.
+
+**What stays open?** Connector 0.8.0 asks the assistant to call `finish_task` after research succeeds or fails. It clears this connection’s plan and references and reports tabs already closed (`closed`) separately from pending close requests (`closing`). Chromium still runs the site’s normal close handlers. Dandy also checks for cleanup when that connection exits. A chat reply alone does not tell the browser that research is over. Some hosts keep their connections open between replies.
+
+Only untouched background tabs owned by that connection are eligible. Dandy leaves explicit comparison tabs, tabs you selected or organized, pages with edits, and pages the assistant interacted with alone. It skips cleanup if it cannot confirm ownership or the paired window is unavailable. It never searches by site or closes tabs left by a previous session. To keep a page, select it or ask the assistant to open it with `new_tab: true`.
+
+**Upgrading.** On startup, Dandy checks active pairings and refreshes recognized connector copies for the bound profile. It leaves custom scripts, host configuration, Space permissions and approval expiry alone. Restart the assistant to load the new code. For older builds without automatic refresh, use **Revoke** and **Connect** in **Model access** if restarting still shows an old tool list.
+
+## One-off lookups
+
+Ask the assistant to “Use Dandy to check the last dispatch time. Close the lookup tab if you find the answer.” This requires **Browse in assistant tabs**. An installed host that still has an older tool schema needs a connector refresh. Revoke and reconnect in Settings, then start a new chat. The host decides which tools and options to call.
+
+For an MCP client, pass `open_page` an absolute HTTP(S) `url` or a current `link_ref`, plus `read_after` containing a literal phrase. The connector loads the page in the background and returns the matching text or table rows in `observation`. It checks for up to 1,500 ms by default after the page is ready. Set `wait_ms` from 0 to 8,000 to change that polling budget. Browser requests can take longer. Omit `find` and leave preview enabled. For example, a client can send
+
+```json
+{"url":"https://example.org/","read_after":"Example Domain","close_after_read":true}
+```
+
+The optional `close_after_read` defaults to false. Use it only when the user does not need a follow-up on this page. Dandy asks to release just that new tab after a complete result contains the phrase. A match does not establish that the answer is correct. Review the returned evidence. A missing, clipped or incomplete result keeps the page available. So do selecting the tab, pinning it, or moving it to a folder during the lookup. Moving the tab out of its window ends the connection’s access to that tab, even if it comes back.
+
+Check `closed` for the outcome. True ends that task and its page references. False indicates no confirmed close, and null indicates the reply was lost. Never repeat a navigation or an action solely because a read or cleanup failed. Closing a tab does not erase browser history, sign-ins, site storage, or data already returned to the host.
+
+## Slow pages
+
+- With Beta 10 and its installed connector, `open_page` waits up to five minutes for the main document and returns as soon as it is ready. No configuration is needed. Use `timeout_ms` from 1,000 to 300,000 for a shorter wait. Hosts that request progress receive elapsed time every 15 seconds without the page address or contents. A host or site may still enforce its own deadline.
+- This wait applies to navigation. It does not lengthen consent, change the seven-day approval, or extend the separate wait for text rendered after page load. Older connectors hand off to reads at 20 seconds to stay within their socket timeout.
+- For `status: loading`, use `read_section` with a literal `query` and `wait_ms` up to 8,000. A follow-up read stays on the same task. Repeating the open while it loads is refused unless a separate tab is requested. After an upgrade, older connectors can use a plain query without `wait_ms` and retry the read later. Reconnect the host and start a new chat to load connector 0.6.0 and the new schema.
+- `phase: navigation` means the document has yet to commit. `phase: document` means parsing is still in progress. A ready document can still be rendering. Treat `preview_state: no_visible_text` as inconclusive. Ask for the expected text before concluding that a page has no data.
+- A successful open includes the HTTP status when available. In builds after Beta 13, a still-loading document can also report the status and JSON or plain-text format once it commits on the requested origin. A download, a response with no document, a network error and a redirect to another origin have distinct diagnostics. A sign-in redirect can expose the destination origin, excluding its path and query. A download is not accessible through the page tools.
+- Calls execute in order so a read cannot race a subsequent navigation on that connection. For a measured delay of at least 100 ms, successful calls report `queue_ms` and `tool_ms`. Errors include the measured queue delay. Timing starts when the adapter reads the request and excludes host delays and input backpressure beyond the bounded queue.
 
 ## Browsing from a chat
 
-Each `open_page` request opens a new temporary tab through Chromium and waits for the main document. New tabs use the paired profile’s existing sign-ins. Reads, clicks and field entry in this mode act on the last tab opened by that chat’s connection. You can use other tabs in the same space while it works. The tabs remain available in the sidebar afterward. Another chat starts with no task tab. After a disconnect or browser restart, the assistant can open a new one under the same unexpired pairing.
+For a job description, give the assistant a starting address and ask it to use Dandy in the background. It can use the Space’s sign-in without taking over the tab you are reading. If the assistant switches to a different tool such as desktop control, Dandy cannot keep that tool in the background.
 
-By default, the installed connector attaches a short excerpt and up to six actionable controls to the opening result. Dandy prefers the first main landmark. The excerpt contains at most 20 text fragments and 1,024 bytes of text. The model can use those references immediately. This is a partial view even when the scan fits. For an intentional open without a read, use `preview: false`. On a slow or changing page, the preview may be unavailable. Use a page read or control search instead of opening a duplicate tab. Any text or labels from the page are untrusted.
+To follow a direct link, pass its current `ref` from a preview or `find_controls` to `open_page` as `link_ref`. Supply either `url` or `link_ref`. Dandy checks the link again and opens its HTTP(S) destination in the same untouched assistant tab when possible, even for a link marked to open in another tab. The previous page stays in Back history. This skips the site's click handler. The browser resolves the address locally. The result can include the destination origin and the new page's contents.
+
+Use `activate_control` for buttons or interactions that require a click. A page-created tab does not become the assistant’s target automatically. A control inside an embedded frame may be absent. If the action may have submitted something, check the result before retrying. Never guess a link.
+
+If an older installation still offers only `url` after an upgrade, revoke and reconnect that host in **Model access**, then start a new chat so the host loads the updated connector and tool descriptions.
+
+**Repeated queries.** A direct `open_page(url=…)` reuses the connection’s last untouched background tab. For example, a series of dashboard queries can share one tab. Select the tab to keep it. A pinned, grouped, renamed, edited or active tab is protected. A click or field entry by the assistant also protects the page. If Dandy cannot verify that reuse is safe, it opens a fresh tab.
+
+Use `new_tab: true` with a direct URL to keep a separate page for comparison. One-off `close_after_read` requests always get fresh tabs.
+
+**Several tasks in one chat (Beta 12).** Give the first open a `plan` of two to sixteen labels. Use one `task` label on each open. Finish one task before starting the next when possible. To return to an untouched starting page, use its task label and exact URL again and omit `new_tab`. Dandy can resume that document without another request. Use the fresh control references it returns. References from before the switch expire. This works only within the same connection and plan. Dandy never searches your other tabs to find a match. If you select a task tab yourself, the assistant opens a separate page on return.
+
+The browser waits for the main document and uses the paired profile’s sign-ins. Reads, clicks and field entry target the last task tab on that connection. Page references expire on replacement. A new connection starts without a task tab and cannot reclaim previous tabs. After a disconnect or browser restart, the assistant can open a new one under the same unexpired pairing.
+
+By default, the installed connector attaches a short excerpt and up to six actionable controls to the opening result. Dandy prefers the first main landmark. The excerpt contains at most 20 text fragments. The budget is 1,024 bytes for ordinary pages and 4,096 bytes for plain text or JSON in Beta 10 development builds. The model can use those references immediately. This is a partial view even when the scan fits. For an intentional open without a read, use `preview: false`. On a slow or changing page, the preview may be unavailable. Use a page read or control search instead of opening a duplicate tab. Any text or labels from the page are untrusted.
 
 The assistant can find accessible controls by name, fill ordinary single-line text and search inputs, click a search button, and read the results. For example, give it a travel site, dates and two airports and ask it to report options. A button click can submit information or make changes with your account. Supply nonsecret search terms. Date widgets, autocomplete menus, CAPTCHAs, third-party sign-in and airline-specific flows can require manual interaction. If a tab leaves the origin originally opened, the assistant must explicitly open the intended new destination to continue. Closing the task tab or moving it to another space ends its use by that connection.
 
@@ -30,17 +91,18 @@ Existing pairings keep their original access. To enable browsing on an existing 
 
 These optional arguments are for the installed connector. The assistant chooses them from the tool descriptions. No terminal commands are needed.
 
-- To find a known control on arrival, pass `find` to `open_page`. It replaces the general preview with matching controls. If the page changes during the search or a complete scan finds nothing, the connector retries the search up to three times, waiting 150, 300 and 400 ms between attempts. A match, a partial scan or a page of results with a continuation ends the search immediately. It never reopens the page. Continue with `find_controls` using the same query and any returned `next_offset`. Omit `find` when using `preview: false`.
+- To find a known control on arrival, pass `find` to `open_page`. It replaces the general preview with matching controls. If the page changes during the search or a complete scan finds nothing, the default retry budget is 850 ms. In Beta 12, pass `wait_ms` with `find` to vary that budget from 0 (one immediate read) to 8000 ms. This is separate from navigation time. A match, a partial scan or a page of results with a continuation ends the search immediately. It never reopens the page. Continue with `find_controls` using the same query and any returned `next_offset`. Omit `find` when using `preview: false`.
+- When a phrase spans inline formatting, Beta 12 can include `nearby` with the first three text matches in assistant tabs. Read the fragments in order. Each group includes the matched fragment and stays within a short paragraph or plain text run. It never combines table rows or includes editor values.
 - Look for `context` on unnamed fields and nearby buttons. For example, `What is [field] % of …` marks the first field. These hints use nearby static labels and omit field values. Reuse other unchanged controls from the search after filling a field. Search again after a click, navigation or stale reference.
 - Pass `read_after` to `fill_field` or `activate_control` with a short phrase expected to appear only after the change. The connector dispatches the action once and looks for matching text. The default polling budget is 1,500 ms. Set `wait_ms` from 0 to 8,000 to change that polling budget. You can also pass `wait_ms` with just a `query` to `read_section`. A match can include text that was already there. Verify the result in context. If the observation is unavailable, inspect the page before deciding whether to act again.
-- For a batch, pass `plan` with 2–16 distinct short, nonsecret labels and the first `task` label on the first open. Include the corresponding `task` on later opens. The connector reports `unopened` and `needs_read` for this connection. A nonempty excerpt or matching read counts as evidence of a read. Clicking or filling calls for another read. Empty lists do not prove the answers are correct. A new plan or a disconnected browser clears the previous checklist.
+- For a batch, pass `plan` with 2–16 distinct short, nonsecret labels and the first `task` label on the first open. Include the corresponding `task` on later opens. The connector reports `unopened` and `needs_read` for this connection. A nonempty excerpt or matching read counts as evidence of a read. Clicking or filling calls for another read. Empty lists do not prove the answers are correct. Finish the checklist before starting another, or explicitly use `discard_plan: true` on an open to abandon it. Disconnecting also clears it.
 
 ## One-time access
 
 Use a one-time connection for a temporary session or to share tabs, folders or bookmarks. Each connection path belongs to one open panel and one client. If it expires, open the command again, copy the new path and start a fresh client with that path.
 
 1. Open the browser and select a regular tab with an HTTP or HTTPS page. For a first run, choose a public page such as the Python tutorial.
-2. Press **⌘T**, type **One-time model connection**, and select the matching command. Leave the consent panel open.
+2. Choose **Space options (···) → Model access → One-time connection**. On Beta 10 use **⌘T** and type `>one-time`. Leave the consent panel open.
 3. For a reading session, uncheck **Tabs and folders** and check **Read the selected web page**. For an interaction session, choose **Read pages and activate links and buttons on this site in this tab**. A button can submit a form or change site data with the account already signed into this tab.
 4. Click **Copy connection path**. Use the copied path in one of the commands below. The bundled adapter requires Python 3.9 or later. Each recipe starts a new local CLI session using your existing host login.
 5. When the browser shows the client you just started, click **Allow selected access**. Closing this panel ends the connection. Reopen the one-time connection for a new session or a different site.
@@ -102,7 +164,7 @@ claude --restricted --tools '' --strict-mcp-config \
 
 | Operation | What the model receives or can do | Browser permission |
 |---|---|---|
-| `open_page` | Open a background tab in the paired space with a general preview or targeted control search. | Browse in assistant tabs |
+| `open_page` | Open a URL or follow a direct link by reference in the background. Preview, find controls or read matching text. For a one-off text lookup, optionally release the new tab after a complete match. | Browse in assistant tabs |
 | `fill_field` | Set an ordinary text or search input by a fresh control reference. | Browse in assistant tabs |
 | `outline_page` | Headings, landmarks, forms and tables with references. Optional name filter. | Selected page or site interaction |
 | `find_controls` | Links, buttons and fields with role, region and available state. Assistant tabs may include nearby form context. A link to another origin can include its destination origin. | Selected page or site interaction |

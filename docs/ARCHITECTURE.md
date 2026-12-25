@@ -1,10 +1,12 @@
 # Architecture
 
-## One window, multiple account contexts
+## Space windows and account contexts
 
-A Chromium profile owns cookies, storage, credentials, extensions and navigation sessions. Each space maps to one profile. The workspace controller presents one regular native browser at a time and parks the others. Switching a space presents the appropriate existing browser. A tab keeps its original profile for its entire life. When opening a link in another profile, the destination creates a new navigation with its own sign-ins. These rules keep native extension popups and credential prompts attached to their original owner. [Workspace controller](../personal/workspace.cc) · [External link routing](../personal/external_link_preview.cc)
+A Chromium profile owns cookies, storage, credentials, extensions and navigation sessions. Each space maps to one profile. The workspace controller presents one regular Space window by default. A second view can show the same Space or another Space. The other windows stay parked. Switching a space presents the appropriate existing browser. A tab keeps its original profile for its entire life. When opening a link in another profile, the destination creates a new navigation with its own sign-ins. These rules keep native extension popups and credential prompts attached to their original owner. [Workspace controller](../personal/workspace.cc) · [External link routing](../personal/external_link_preview.cc)
 
-For example, a research space can use work sign-ins while retaining its own tabs:
+Two windows of one Space share the sidebar order and can select different tabs. A live tab belongs to one native strip at a time. Selecting an ordinary background tab in the other window moves the live tab, preserving edits. Selecting a page that is already visible focuses its window. Before a window closes, Dandy returns its tabs to the surviving view. Local session restore combines a saved pair into one window. [Try the two-window workflow](BETA_13.md#two-windows-in-one-space).
+
+A research space can use work sign-ins while retaining its own tabs.
 
 ```mermaid
 flowchart LR
@@ -30,3 +32,9 @@ The local MCP adapter translates tool calls into requests to the browser over a 
 ## Maintaining an upstream fork
 
 The repository contains the owned browser sources, a lockfile and patches. The build tool fetches pinned Chromium and depot_tools, verifies source revisions, applies ordered hooks and installs the overlay. Release staging requires recorded build provenance and checks the app identity and required resources. Changing the Chromium pin requires a patch replay, updated dependency inputs and another native acceptance run. [Build](BUILD.md) · [Distribution](DISTRIBUTION.md)
+
+## Beta 13 preview
+
+Two regular windows can share one Space. Inactive pages move between native tab strips. Selecting a web page already visible in the other window creates a temporary second view with the same sidebar ID. Navigation to a different URL makes it a separate tab. Explicit copies always have their own IDs. The local tab finder searches one Space, while address suggestions use Chromium’s profile providers.
+
+The installed MCP connector searches packaged guides locally. The browser validates each settings request against the paired host, Space, expiry and access level. Only Space presentation and PR organization have setters. A bounded per-grant history supports conditional undo. Page tools cannot grant settings access.

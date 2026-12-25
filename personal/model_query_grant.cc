@@ -183,7 +183,8 @@ void ModelQueryGrant::RunPageTool(BrowserWindowInterface* browser,
                                   PageToolReply callback) {
   if (!AllowsPageTools(browser) ||
       (method == "activate_control" && !access_.interact_site) ||
-      ((method == "fill_field" || method == "page_preview") &&
+      ((method == "fill_field" || method == "page_preview" ||
+        method == "open_page") &&
        (!task_tab_ || !access_.interact_site))) {
     std::move(callback).Run(
         std::nullopt,

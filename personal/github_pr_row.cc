@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/github_pr_row.h"
 #include "base/functional/bind.h"
+#include "base/i18n/time_formatting.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "cc/paint/paint_flags.h"
 #include "personal/github_folder.h"
@@ -23,6 +25,34 @@
 #include "ui/views/layout/box_layout.h"
 namespace personal {
 namespace {
+std::u16string Age(base::Time since) {
+  const auto age = base::Time::Now() - since;
+  if (age < base::Minutes(1))
+    return u"now";
+  if (age < base::Hours(1))
+    return base::NumberToString16(age.InMinutes()) + u"m";
+  if (age < base::Days(1))
+    return base::NumberToString16(age.InHours()) + u"h";
+  if (age < base::Days(14))
+    return base::NumberToString16(age.InDays()) + u"d";
+  if (age < base::Days(365))
+    return base::NumberToString16(age.InDays() / 7) + u"w";
+  return base::NumberToString16(age.InDays() / 365) + u"y";
+}
+
+std::u16string Status(GitHubStatus status) {
+  switch (status) {
+    case GitHubStatus::kDraft:
+      return u"Draft";
+    case GitHubStatus::kApproved:
+      return u"Approved";
+    case GitHubStatus::kReady:
+      return u"Ready";
+    case GitHubStatus::kUnknown:
+      return {};
+  }
+}
+
 class GitHubMark final : public gfx::CanvasImageSource {
  public:
   explicit GitHubMark(SkColor color)
@@ -84,6 +114,7 @@ BEGIN_METADATA(CloseButton)
 END_METADATA
 }  // namespace
 GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
+                         GitHubSort sort,
                          bool selected,
                          bool open,
                          ShellPalette palette,
@@ -114,8 +145,34 @@ GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
       ->SetFlexForView(text, 1);
   title_ = text->AddChildView(
       std::make_unique<views::Label>(base::UTF8ToUTF16(item.title)));
-  author_ = text->AddChildView(std::make_unique<views::Label>(
-      base::UTF8ToUTF16(item.author.empty() ? item.repository : item.author)));
+  auto* meta = text->AddChildView(std::make_unique<views::View>());
+  auto* meta_layout = meta->SetLayoutManager(std::make_unique<views::BoxLayout>(
+      views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 5));
+  author_ = meta->AddChildView(std::make_unique<views::Label>(base::UTF8ToUTF16(
+      item.authored || item.author.empty() ? item.repository
+                                           : "@" + item.author)));
+  meta_layout->SetFlexForView(author_, 1);
+  const bool waiting = sort == GitHubSort::kLongestReview &&
+                       item.Section() == GitHubFilter::kReview;
+  const auto since = waiting ? item.review_seen : item.created;
+  auto detail = Status(item.status);
+  std::u16string description =
+      item.status == GitHubStatus::kReady ? u"Ready for review" : detail;
+  if (!since.is_null()) {
+    if (!detail.empty())
+      detail += u" · ";
+    detail += Age(since);
+    if (!description.empty())
+      description += u" · ";
+    description += (waiting ? u"Review first seen " : u"Opened ") +
+                   base::TimeFormatShortDateAndTime(since);
+  }
+  detail_ = meta->AddChildView(std::make_unique<views::Label>(detail));
+  detail_->SetFontList(gfx::FontList().DeriveWithSizeDelta(-1));
+  detail_->SetVisible(!detail.empty());
+  detail_->SetEnabledColor(item.status == GitHubStatus::kApproved
+                               ? palette_.accent
+                               : palette_.muted);
   title_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
   author_->SetFontList(gfx::FontList());
   for (auto* label : {title_.get(), author_.get()}) {
@@ -123,11 +180,15 @@ GitHubPRRow::GitHubPRRow(const GitHubPullRequest& item,
     label->SetElideBehavior(gfx::ELIDE_TAIL);
     label->SetMultiLine(false);
   }
-  button->SetTooltipText(base::UTF8ToUTF16(
-      item.title + "\n" + item.repository + " #" + std::to_string(item.number) +
-      (item.review ? " · Review requested" : "") +
-      (item.assigned ? " · Assigned" : "") +
-      (item.authored ? " · Authored by you" : "")));
+  button->SetTooltipText(
+      base::UTF8ToUTF16(item.title + "\n" + item.repository + " #" +
+                        std::to_string(item.number) +
+                        (item.review ? " · Review requested" : "") +
+                        (item.assigned ? " · Assigned" : "") +
+                        (item.authored ? " · Authored by you" : "")) +
+      (description.empty() ? std::u16string() : u"\n" + description));
+  if (!description.empty())
+    button->GetViewAccessibility().SetDescription(description);
   button->GetViewAccessibility().SetName(
       base::UTF8ToUTF16(item.title + ", " + item.repository + " #" +
                         std::to_string(item.number)));
@@ -173,6 +234,7 @@ void GitHubPRRow::UpdateSurface() {
   SetBackground(views::CreateRoundedRectBackground(surface, 8));
   title_->SetBackgroundColor(surface);
   author_->SetBackgroundColor(surface);
+  detail_->SetBackgroundColor(surface);
   title_->SetEnabledColor(palette_.ink);
   author_->SetEnabledColor(palette_.muted);
   static_cast<CloseButton*>(close_.get())->label()->SetBackgroundColor(surface);

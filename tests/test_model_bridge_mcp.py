@@ -114,12 +114,14 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         record = {"expires": time.time() + lifetime, "endpoint": str(endpoint), "token": "fixture-approval"}
         bridge.atomic_write(pair_dir / "connection.json", json.dumps(record).encode())
 
-    def workflow(self, handler, fixture=None):
+    def workflow(self, handler, fixture=None, navigate=None, capabilities=None):
         client, pair = fixture or self.install_fixture()
         def respond(message):
             if message["method"] == "hello":
-                return {"ok": True, "data": {"protocol": 1}}
+                return {"ok": True, "data": {"protocol": 1, **(capabilities or {})}}
             if message["method"] == "open_page":
+                if navigate:
+                    return navigate(message)
                 return {"ok": True, "data": {"origin": "https://example.org", "status": "ready"}}
             return handler(message)
         host = self.fixture(respond)
@@ -138,6 +140,222 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                 raise bridge.BridgeError(result["content"][0]["text"])
             return result["structuredContent"]["result"]
         return host, call
+
+    def test_progress_is_opt_in_and_scoped_to_one_navigation(self):
+        client, pair = self.install_fixture()
+        def respond(message):
+            if message["method"] == "hello":
+                return {"ok": True, "data": {"protocol": 1, "max_navigation_wait_ms": 300000}}
+            time.sleep(0.08)
+            return {"ok": True, "data": {"origin": "https://example.org", "status": "ready"}}
+        host = self.fixture(respond)
+        self.publish(pair, host.path)
+        connection = bridge.BrowserConnection(None, "codex", client / "binding")
+        self.addCleanup(connection.close)
+        adapter = bridge.Adapter(connection, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+        params = {"name": "open_page", "arguments": {"url": "https://example.org/private", "preview": False}}
+        with mock.patch.object(bridge, "PROGRESS_INTERVAL", 0.01):
+            for token in (0, None):
+                events = []
+                meta = {"progressToken": token} if token is not None else {}
+                reply = adapter.handle(request(2, "tools/call", {**params, "_meta": meta}), notify=events.append)
+                self.assertIn("structuredContent", reply["result"])
+                self.assertEqual(connection.socket.gettimeout(), 95)
+                self.assertEqual(bool(events), token is not None)
+                self.assertNotIn("private", json.dumps(events))
+                for event in events:
+                    self.assertEqual(event["method"], "notifications/progress")
+                    self.assertEqual(event["params"]["progressToken"], token)
+                    self.assertGreater(event["params"]["progress"], 0)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "open_page"])
+
+    def test_negotiated_navigation_wait(self):
+        url = "https://example.org"
+        host, call = self.workflow(self.fail, capabilities={"max_navigation_wait_ms": 300000})
+        for options, expected in (({}, 300000), ({"timeout_ms": 1500}, 1500), ({}, 300000)):
+            call("open_page", url=url, preview=False, **options)
+            self.assertEqual(host.messages[-1]["params"], {"url": url, "timeout_ms": expected})
+        limit = bridge.schema("open_page")["properties"]["timeout_ms"]
+        self.assertEqual(limit["default"], 300000)
+        self.assertEqual(limit["maximum"], 300000)
+
+    def test_finish_task_forgets_page_and_plan(self):
+        host, call = self.workflow(lambda message: {"ok": True, "data": {"closed": 1}})
+        call("open_page", url="https://example.org", preview=False, plan=["one", "two"], task="one")
+        self.assertEqual(call("finish_task"), {"closed": 1})
+        self.assertEqual(host.messages[-1]["method"], "finish_task")
+        with self.assertRaisesRegex(bridge.BridgeError, "requires a tab"):
+            call("read_section", query="old", wait_ms=1)
+        call("open_page", url="https://example.org", preview=False)
+        with self.assertRaises(ValueError):
+            bridge.validate_arguments("finish_task", {"url": "https://example.org"})
+
+    def test_upgrade_only_refreshes_owned_adapter_in_bound_profile(self):
+        for host in ("codex", "claude"):
+            client, pair = self.install_fixture(host)
+            path = client / "browser_mcp.py"
+            binding = (client / "binding").read_bytes()
+            source = path.read_bytes()
+            with mock.patch.object(bridge, "__file__", str(client / "next.py")), \
+                    mock.patch.object(bridge.subprocess, "run", side_effect=AssertionError):
+                (client / "next.py").write_bytes(source + b"# upgraded")
+                bridge.refresh_host(host, pair.parent / "other", client.parent)
+                self.assertEqual(path.read_bytes(), source)
+                bridge.refresh_host(host, pair, client.parent)
+                self.assertEqual(path.read_bytes(), source + b"# upgraded")
+                path.write_bytes(b"# custom")
+                bridge.refresh_host(host, pair, client.parent)
+                self.assertEqual(path.read_bytes(), b"# custom")
+                self.assertEqual((client / "binding").read_bytes(), binding)
+                path.unlink()
+                path.symlink_to(client / "next.py")
+                bridge.refresh_host(host, pair, client.parent)
+                self.assertTrue(path.is_symlink())
+
+    def test_pending_navigation_retains_task_for_waiting_read(self):
+        origin = "https://example.org"
+        host, call = self.workflow(
+            lambda _: {"ok": True, "data": {"origin": origin, "items": [{"text": "found"}]}},
+            navigate=lambda _: {"ok": True, "data": {"status": "loading", "origin": origin}})
+        pending = call("open_page", url=origin, timeout_ms=32000, read_after="found",
+                       plan=["one", "two"], task="one")
+        self.assertEqual(pending["progress"]["needs_read"], ["one"])
+        self.assertEqual(host.messages[-1]["params"], {"url": origin, "timeout_ms": 32000})
+        self.assertEqual(call("read_section", query="found", wait_ms=8000)["progress"]["needs_read"], [])
+        for args in ({"plan": ["again", "two"], "task": "two"}, {}):
+            with self.assertRaisesRegex(bridge.BridgeError, "plan"):
+                call("open_page", url=origin, **args)
+        self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "read_section"])
+        self.assertNotIn("progress", call("open_page", url=origin, discard_plan=True))
+        self.assertEqual(host.messages[-1]["params"], {"url": origin})
+        for bad in (True, 999, 300001, 1234.5):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", {"url": origin, "timeout_ms": bad})
+
+    def test_task_slots_are_private_to_a_plan(self):
+        host, call = self.workflow(lambda _: {}, capabilities={"task_slots": True})
+        def start(label, **kwargs):
+            result = call("open_page", url="https://example.org", task=label,
+                          preview=False, **kwargs)
+            params = host.messages[-1]["params"]
+            self.assertNotIn("task", params)
+            self.assertNotIn("task_slot", result)
+            return params["task_slot"]
+        first = start("shop", plan=["shop", "news"], new_tab=True)
+        self.assertNotEqual(start("news", new_tab=True), first)
+        self.assertEqual(start("shop"), first)
+        self.assertNotEqual(start("shop", discard_plan=True, plan=["shop", "news"]), first)
+
+    def test_refusal_keeps_prior_target_and_plan(self):
+        origin = "https://example.org"
+        def navigate(message):
+            if "link_ref" in message["params"]:
+                return {"ok": False, "navigation_started": False, "error": "stale link"}
+            return {"ok": True, "data": {"origin": origin, "status": "ready"}}
+        host, call = self.workflow(lambda _: {"ok": True, "data": {
+            "origin": origin, "items": ["found"]}}, navigate=navigate)
+        call("open_page", url=origin, preview=False, plan=["a", "b"], task="a")
+        with self.assertRaises(bridge.BridgeError):
+            call("open_page", link_ref="x"*36, task="b")
+        result = call("read_section", query="found", wait_ms=80)
+        self.assertEqual(result["progress"], {"unopened": ["b"], "needs_read": []})
+
+    def test_lookup_releases_only_on_match_and_never_exposes_ticket(self):
+        origin = "https://example.org"
+        def navigate(message):
+            return {"ok": True, "data": {"origin": origin, "status": "ready",
+                                         "read_ticket": "opaque"}}
+        def respond(m):
+            if m["method"] == "finish_read":
+                return {"ok": True, "data": {"closed": True}}
+            hits = [{"text": "Found"}] if m["params"]["query"] == "found" else []
+            return {"ok": True, "data": {"origin": origin, "items": hits}}
+        host, call = self.workflow(respond, navigate=navigate)
+        lookup = dict(url=origin, wait_ms=0, close_after_read=True)
+        miss = call("open_page", **lookup, read_after="missing")
+        self.assertFalse(miss["closed"])
+        self.assertNotIn("read_ticket", miss)
+        hit = call("open_page", **lookup, read_after="found", plan=["a", "b"], task="a")
+        self.assertTrue(hit["closed"])
+        self.assertNotIn("read_ticket", hit)
+        self.assertEqual(hit["progress"], {"unopened": ["b"], "needs_read": []})
+        self.assertEqual([m["method"] for m in host.messages],
+                         ["hello", "open_page", "read_section", "open_page", "read_section", "finish_read"])
+        with self.assertRaises(bridge.BridgeError):
+            call("read_section", query="found", wait_ms=1)
+        for invalid in ({"close_after_read": True}, {"close_after_read": 1, "read_after": "a"},
+                        {"read_after": "a", "find": "b"}, {"read_after": "a", "preview": False}):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", {"url": origin, **invalid}, installed=True)
+        self.assertEqual(len(host.messages), 6)
+
+    def test_delayed_lookup_retries_only_reads_and_preserves_answer_on_lost_close(self):
+        origin = "https://example.org"
+        reads = iter([[], [{"text": "Shipment sent"}]])
+        def navigate(message):
+            return {"ok": True, "data": {"origin": origin, "status": "ready",
+                                         "read_ticket": "opaque"}}
+        def respond(message):
+            if message["method"] == "finish_read":
+                return b""
+            return {"ok": True, "data": {"origin": origin, "items": next(reads)}}
+        host, call = self.workflow(respond, navigate=navigate)
+        with mock.patch.object(bridge.time, "sleep") as sleep:
+            result = call("open_page", url=origin, read_after="shipment", close_after_read=True)
+        sleep.assert_called_once()
+        self.assertIsNone(result["closed"])
+        self.assertEqual(result["observation"]["items"], [{"text": "Shipment sent"}])
+        self.assertEqual([m["method"] for m in host.messages],
+                         ["hello", "open_page", "read_section", "read_section", "finish_read"])
+
+    def test_keep_lookup_on_redirect_or_clipped_evidence(self):
+        origin = "https://example.org"
+        def navigate(message):
+            return {"ok": True, "data": {"origin": origin, "status": "ready",
+                                         "read_ticket": "opaque"}}
+        replies = iter([{"origin": "https://example.net", "items": [{"text": "Shipment"}]},
+                        {"origin": origin, "items": [{"cells": [{"text": "Shipment", "truncated": True}]}]}])
+        host, call = self.workflow(lambda _: {"ok": True, "data": next(replies)}, navigate=navigate)
+        for _ in range(2):
+            result = call("open_page", url=origin, read_after="Shipment", close_after_read=True)
+            self.assertFalse(result["closed"])
+        self.assertNotIn("finish_read", [m["method"] for m in host.messages])
+
+    def test_keep_lookup_for_partial_or_omitted_evidence(self):
+        row = {"cells": [{"text": "Dispatch"}]}
+        self.assertTrue(bridge.complete_match({"items": [row]}, "dispatch"))
+        for response in ({"items": [row], "next_offset": 24},
+                         {"items": [row], "scan_limited": True},
+                         {"items": [{"cells": [{"text": "Dispatch", "truncated": True}]}]},
+                         {"items": [{"region": "Dispatch", "text": "No result"}]}):
+            self.assertFalse(bridge.complete_match(response, "dispatch"))
+
+    def test_open_page_separate_tab_is_explicit(self):
+        url = "https://example.org"
+        host, call = self.workflow(lambda m: {"ok": True, "data": {"origin": url}})
+        for flag in (False, True):
+            call("open_page", url=url, preview=False, new_tab=flag)
+            self.assertEqual(host.messages[-1]["params"],
+                             {"url": url, **({"new_tab": True} if flag else {})})
+        for args in ({"url": url, "new_tab": 1}, {"link_ref": "x"*36, "new_tab": True},
+                     {"url": url, "new_tab": True, "read_after": "x", "close_after_read": True}):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", args)
+
+    def test_open_link_ref_keeps_destination_in_browser(self):
+        def handler(m):
+            return {"ok": True, "data": {"origin": "https://example.org", "items": []}}
+        host, call = self.workflow(handler)
+        call("open_page", url="https://example.org", preview=False)
+        ref = "x" * 36
+        call("open_page", link_ref=ref, preview=False)
+        self.assertEqual(host.messages[-1]["method"], "open_page")
+        self.assertEqual(host.messages[-1]["params"], {"link_ref": ref})
+        for args in ({}, {"link_ref": ref, "url": "https://example.org"}, {"link_ref": "bad"}):
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", args)
 
     def test_checklist_distinguishes_unopened_and_missing_evidence(self):
         def handler(m):
@@ -263,6 +481,25 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         self.assertEqual(result, {"origin": origin, "status": "ready", "preview": "unavailable"})
         self.assertEqual(len(host.messages), 6)
 
+    def test_open_find_custom_wait_is_bounded_and_never_repeats_navigation(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        hit = {**empty, "items": [{"ref": "ready"}]}
+        for wait, replies, pauses in [(0, [empty], 0), (50, [empty, empty], 1),
+                                      (5000, [empty] * 4 + [hit], 4)]:
+            series = iter(replies)
+            host, call = self.workflow(lambda _: {"ok": True, "data": next(series)})
+            with mock.patch.object(bridge.time, "sleep") as pause:
+                result = call("open_page", url=origin, find="Menu", wait_ms=wait)
+            self.assertEqual(result["controls"], replies[-1]["items"])
+            self.assertEqual(pause.call_count, pauses)
+            self.assertLessEqual(sum(c.args[0] for c in pause.call_args_list), wait / 1000)
+            self.assertEqual([m["method"] for m in host.messages],
+                             ["hello", "open_page"] + ["find_controls"] * len(replies))
+        for invalid in [-1, True, 8001]:
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("open_page", {"url": origin, "find": "Menu", "wait_ms": invalid})
+
     def test_open_find_budget_and_immediate_results(self):
         origin = "https://example.org"
         empty = {"origin": origin, "items": [], "scan_limited": False}
@@ -281,7 +518,9 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         empty = {"origin": origin, "excerpt": [], "items": [], "scan_limited": False}
         host, call = self.workflow(lambda _: {"ok": True, "data": empty})
         with mock.patch.object(bridge.time, "sleep") as pause:
-            self.assertEqual(call("open_page", url=origin)["controls"], [])
+            opened = call("open_page", url=origin)
+            self.assertEqual(opened["controls"], [])
+            self.assertEqual(opened["preview_state"], "no_visible_text")
             self.assertEqual(call("find_controls", query="Missing")["items"], [])
         pause.assert_not_called()
         self.assertEqual([m["method"] for m in host.messages],
@@ -385,7 +624,7 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                                         input="".join(json.dumps(m) + "\n" for m in messages),
                                         text=True, capture_output=True, check=True, timeout=10)
                 _, discovery, read = [json.loads(line)["result"] for line in result.stdout.splitlines()]
-                self.assertEqual({d["name"] for d in discovery["tools"]}, set(bridge.PAGE_METHODS) | set(bridge.TASK_METHODS))
+                self.assertEqual({d["name"] for d in discovery["tools"]}, set(bridge.PAGE_METHODS) | set(bridge.TASK_METHODS) | set(bridge.DANDY_METHODS))
                 self.assertEqual(read["structuredContent"]["result"]["time"], "4:30 PM")
                 self.assertEqual(endpoint.messages[0]["params"]["client_name"], host)
                 connection = bridge.BrowserConnection(None, host, client / "binding")
@@ -492,6 +731,36 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                                  [["mcp", "get", "dandy"], ["mcp", "get", "personal_chromium"]])
                 self.assertEqual((client / "binding").read_text(), str(pair))
 
+    def test_renewal_recognizes_python_alias_for_current_and_legacy_hosts(self):
+        for host in ("codex", "claude"):
+            for legacy in (False, True):
+                with self.subTest(host=host, legacy=legacy):
+                    client, pair = self.install_fixture(host)
+                    alias = client / "python alias"
+                    alias.symlink_to(sys.executable)
+                    args = [str(client / "browser_mcp.py"), "--installed", host]
+                    # A user-customized legacy name must retain its tool restrictions.
+                    record = {"disabled_tools": ["open_page"], "transport": {
+                        "type": "stdio", "command": str(alias), "args": args}}
+                    details = (json.dumps(record) if host == "codex" else
+                               f"Type: stdio\nCommand: {alias}\nArgs: {' '.join(args)}")
+                    results = [subprocess.CompletedProcess([], 0, details, "")]
+                    if legacy:
+                        results.insert(0, subprocess.CompletedProcess([], 1, "", "No MCP server named dandy"))
+                    with mock.patch.object(bridge.subprocess, "run", side_effect=results):
+                        bridge.install_host(host, pair.parent / "current", client.parent, executable="/fixture/host")
+                    self.assertEqual((client / "binding").read_text(), str(pair.parent / "current"))
+
+    def test_renewal_rejects_different_command_even_with_matching_arguments(self):
+        client, pair = self.install_fixture()
+        record = {"transport": {"type": "stdio", "command": "/bin/sh",
+                               "args": [str(client / "browser_mcp.py"), "--installed", "codex"]}}
+        with mock.patch.object(bridge.subprocess, "run", return_value=subprocess.CompletedProcess(
+                [], 0, json.dumps(record), "")):
+            with self.assertRaisesRegex(bridge.BridgeError, "points elsewhere"):
+                bridge.install_host("codex", pair.parent / "current", client.parent, executable="/fixture/host")
+        self.assertEqual((client / "binding").read_text(), str(pair))
+
     def test_disabled_codex_server_is_reported_without_rebinding(self):
         client, pair = self.install_fixture()
         record = {"enabled": False, "transport": {
@@ -512,6 +781,38 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         self.assertEqual({t["name"] for t in tools}, set(bridge.METHODS))
         self.assertEqual([t["name"] for t in tools if not t["annotations"]["readOnlyHint"]], ["activate_tab", "activate_control"])
         self.assertEqual(len(tools), 10)
+
+    def test_offline_guide_never_calls_the_browser(self):
+        adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)
+        for message in setup_messages():
+            adapter.handle(message)
+
+        def call(name, **args):
+            reply = adapter.handle(request(2, "tools/call", {"name": name, "arguments": args}))
+            return reply["result"]["structuredContent"]["result"]
+
+        with mock.patch.object(bridge, "HELP_DOCUMENTS", {"Guide.md": "## Spaces\n\nPress ⌘N to mirror a Space."}):
+            self.assertIn("⌘N", call("search_help", query="mirror a space")["matches"][0]["text"])
+            self.assertFalse(call("search_help", query="typozzzz")["matches"])
+        self.assertIn("open_settings", call("list_actions")["actions"])
+        match = call("find_settings", query="space colour")["matches"][0]
+        self.assertEqual(match["key"], "space_color")
+        self.assertIn("sky", match["choices"])
+        self.assertFalse(call("find_settings", query="search suggestions")["matches"][0]["editable"])
+        self.assertTrue(set(bridge.DANDY_METHODS).isdisjoint(bridge.Adapter(None).methods))
+
+    def test_settings_schema_refuses_unbounded_changes(self):
+        valid = {"key": "space_color", "expected": "sky", "value": "mint"}
+        bridge.validate_arguments("update_settings", valid)
+        for name, args in (("get_settings", {"key": "cookies"}), ("search_help", {"query": " "}),
+                           ("run_action", {"action": "chrome://version"}),
+                           ("update_settings", {**valid, "value": "home"}),
+                           ("update_settings", {**valid, "key": "search_suggestions"}),
+                           ("update_settings", {**valid, "expected": False}),
+                           ("update_settings", {"key": "space_color", "value": "sky"}),
+                           ("undo_change", {"change_id": ""})):
+            with self.subTest(name=name, args=args), self.assertRaises(ValueError):
+                bridge.validate_arguments(name, args)
 
     def test_task_tools_validate_and_mark_mutations(self):
         adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)

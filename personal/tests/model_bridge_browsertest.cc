@@ -41,7 +41,9 @@
 #include "personal/identity.h"
 #include "personal/model_bridge.h"
 #include "personal/model_bridge_transport.h"
+#include "personal/model_frame_snapshot.h"
 #include "personal/model_pairing.h"
+#include "personal/organization_prefs.h"
 #include "personal/workspace.h"
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/base/base_window.h"
@@ -168,18 +170,23 @@ class LocalPeer {
   base::ScopedFD descriptor_;
 };
 BrowserWindowInterface* VisibleSpace() {
+  // During a Space handoff the old window stays behind the new one until
+  // its first frame. A single-Space test must wait for that overlap to end.
   BrowserWindowInterface* visible = nullptr;
+  size_t count = 0;
   GlobalBrowserCollection::GetInstance()->ForEach(
       [&](BrowserWindowInterface* candidate) {
         if (candidate->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
             candidate->GetProfile()->IsRegularProfile() &&
             candidate->GetWindow()->IsVisible()) {
-          EXPECT_EQ(visible, nullptr);
+          ++count;
           visible = candidate;
         }
         return true;
       });
-  return visible;
+  return count == 1 && visible == WorkspaceController::Get().presented_browser()
+             ? visible
+             : nullptr;
 }
 class ModelBridgeBrowserTest : public InProcessBrowserTest {
  public:
@@ -1007,6 +1014,479 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
 }
 
 IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
+                       FollowAssistantLinkInBackground) {
+  auto* strip = browser()->GetTabStripModel();
+  auto* foreground = strip->GetActiveWebContents();
+  AuthorizeModelPairing(browser(), "codex", "assistant-tabs");
+  auto record = PairedEndpoint(browser()->GetProfile());
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  const GURL start = embedded_test_server()->GetURL("/agent_flights.html");
+  ASSERT_EQ(
+      Call(peer, Tool("open_page", base::DictValue().Set("url", start.spec())))
+          .FindBool("ok"),
+      true);
+  auto* task = strip->GetWebContentsAt(strip->count() - 1);
+  ASSERT_NE(task, foreground);
+  ASSERT_TRUE(content::ExecJs(task, R"JS(
+    document.body.innerHTML = `
+      <button>Not a link</button>
+      <a href="/model_page.html?local-marker" target="_blank">Role details</a>
+      <a href="javascript:void(0)">Unsupported link</a>`;
+  )JS"));
+  auto find = [&](std::string name) {
+    return Ref(
+        Call(peer, Tool("find_controls", base::DictValue().Set("query", name))),
+        name);
+  };
+  auto follow = [&](const std::string& ref) {
+    return Call(peer,
+                Tool("open_page", base::DictValue().Set("link_ref", ref)));
+  };
+  const int count = strip->count();
+  for (const auto* label : {"Not a link", "Unsupported link"}) {
+    const auto ref = find(label);
+    ASSERT_FALSE(ref.empty());
+    EXPECT_EQ(follow(ref).FindBool("ok"), false);
+  }
+  auto ref = find("Role details");
+  ASSERT_FALSE(ref.empty());
+  ASSERT_TRUE(content::ExecJs(
+      task, "document.querySelector('a').href = '/model_page.html?changed'"));
+  EXPECT_EQ(follow(ref).FindBool("ok"), false);
+  ASSERT_EQ(strip->count(), count);
+  ref = find("Role details");
+  auto result = follow(ref);
+  ASSERT_EQ(result.FindBool("ok"), true) << result;
+  EXPECT_EQ(result.DebugString().find("changed"), std::string::npos);
+  ASSERT_EQ(strip->count(), count);
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+  EXPECT_EQ(task->GetLastCommittedURL(),
+            start.Resolve("/model_page.html?changed"));
+  EXPECT_EQ(follow(ref).FindBool("ok"), false);
+  EXPECT_EQ(strip->count(), count);
+  EXPECT_TRUE(task->GetController().CanGoBack());
+  auto* next = task;
+  ASSERT_TRUE(content::ExecJs(next, R"JS(
+    document.body.innerHTML = `<button onclick="window.open('/model_page.html', 'details', 'width=420,height=360')">Open details</button>`;
+  )JS"));
+  auto popup = find("Open details");
+  ASSERT_FALSE(popup.empty());
+  ASSERT_EQ(
+      Call(peer, Tool("activate_control", base::DictValue().Set("ref", popup)))
+          .FindBool("ok"),
+      true);
+  ASSERT_TRUE(
+      base::test::RunUntil([&] { return strip->count() == count + 1; }));
+  auto* child = strip->GetWebContentsAt(count);
+  ASSERT_TRUE(content::WaitForLoadStop(child));
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+  EXPECT_EQ(child->GetVisibility(), content::Visibility::HIDDEN);
+  RevokeModelPairing(browser(), "codex");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, ResumePlannedAssistantTab) {
+  auto* strip = browser()->GetTabStripModel();
+  const int count = strip->count();
+  auto* foreground = strip->GetActiveWebContents();
+  AuthorizeModelPairing(browser(), "codex", "assistant-tabs");
+  auto record = PairedEndpoint(browser()->GetProfile());
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  auto hello = Call(peer, PairedHello(*record.FindString("token")));
+  ASSERT_EQ(hello.FindBoolByDottedPath("data.task_slots"), true);
+  const auto start = embedded_test_server()->GetURL("/agent_flights.html");
+  constexpr char a[] = "01234567-1234-4123-8123-012345678901";
+  constexpr char b[] = "01234567-1234-4123-8123-012345678902";
+  auto open = [&](const char* slot, bool separate = false) {
+    auto args = base::DictValue().Set("url", start.spec()).Set("task_slot", slot);
+    if (separate)
+      args.Set("new_tab", true);
+    return Call(peer, Tool("open_page", std::move(args))).FindBool("ok");
+  };
+  ASSERT_EQ(open("invalid"), false);
+  ASSERT_EQ(open(a, true), true);
+  auto* first = strip->GetWebContentsAt(count);
+  ASSERT_TRUE(content::ExecJs(first, "window.existingDocument = true",
+                              content::EXECUTE_SCRIPT_NO_USER_GESTURE));
+  auto page = Call(peer, Tool("page_preview", base::DictValue()));
+  const auto stale = Ref(page, "Departure airport");
+  ASSERT_FALSE(stale.empty());
+  ASSERT_EQ(open(b, true), true);
+  ASSERT_EQ(strip->count(), count + 2);
+  EXPECT_FALSE(IsModelTaskTab(first));
+  ASSERT_EQ(open(a), true);
+  ASSERT_EQ(strip->count(), count + 2);
+  EXPECT_TRUE(IsModelTaskTab(first));
+  EXPECT_EQ(content::EvalJs(first, "window.existingDocument",
+                            content::EXECUTE_SCRIPT_NO_USER_GESTURE),
+            true);
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+  auto expired = Call(
+      peer, Tool("activate_control", base::DictValue().Set("ref", stale)));
+  EXPECT_EQ(expired.FindBool("ok"), false);
+  // A stale click from another task must not claim a tab. Returning to
+  // the same document after a history rewrite must not reload it.
+  ASSERT_TRUE(content::ExecJs(first, "history.replaceState({}, '', location.href)",
+                              content::EXECUTE_SCRIPT_NO_USER_GESTURE));
+  ASSERT_EQ(open(b), true);
+  ASSERT_EQ(open(a), true);
+  ASSERT_EQ(strip->count(), count + 2);
+  EXPECT_EQ(content::EvalJs(first, "window.existingDocument",
+                            content::EXECUTE_SCRIPT_NO_USER_GESTURE),
+            true);
+  ASSERT_EQ(open(b), true);
+  strip->ActivateTabAt(strip->GetIndexOfWebContents(first));
+  strip->ActivateTabAt(0);
+  ASSERT_EQ(open(a), true);
+  ASSERT_EQ(strip->count(), count + 3);
+  EXPECT_FALSE(IsModelTaskTab(first));
+  ASSERT_EQ(open(a, true), true);
+  EXPECT_EQ(strip->count(), count + 4);
+  RevokeModelPairing(browser(), "codex");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, ReuseUntouchedAssistantTab) {
+  auto* strip = browser()->GetTabStripModel();
+  auto* foreground = strip->GetActiveWebContents();
+  const int count = strip->count();
+  AuthorizeModelPairing(browser(), "codex", "assistant-tabs");
+  auto record = PairedEndpoint(browser()->GetProfile());
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  const GURL start = embedded_test_server()->GetURL("/agent_flights.html");
+  auto open = [&](const GURL& url, bool separate = false) {
+    auto params = base::DictValue().Set("url", url.spec());
+    if (separate) {
+      params.Set("new_tab", true);
+    }
+    return Call(peer, Tool("open_page", std::move(params))).FindBool("ok");
+  };
+  ASSERT_EQ(open(start), true);
+  ASSERT_EQ(strip->count(), count + 1);
+  auto* first = strip->GetWebContentsAt(count);
+  auto page = Call(peer, Tool("page_preview", base::DictValue()));
+  const auto old_ref = Ref(page, "Departure airport");
+  ASSERT_FALSE(old_ref.empty());
+  const auto next = start.Resolve("/model_page.html?query=2");
+  ASSERT_EQ(open(next), true);
+  ASSERT_EQ(strip->count(), count + 1);
+  EXPECT_EQ(strip->GetWebContentsAt(count), first);
+  EXPECT_EQ(first->GetLastCommittedURL(), next);
+  EXPECT_TRUE(IsModelTaskTab(first));
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+  ASSERT_EQ(open(next.Resolve("#section")), true);
+  EXPECT_EQ(first->GetLastCommittedURL(), next.Resolve("#section"));
+  // Selecting a tab even briefly claims it permanently.
+  strip->ActivateTabAt(count);
+  strip->ActivateTabAt(0);
+  ASSERT_EQ(open(start), true);
+  ASSERT_EQ(strip->count(), count + 2);
+  EXPECT_EQ(first->GetLastCommittedURL(), next.Resolve("#section"));
+  EXPECT_FALSE(IsModelTaskTab(first));
+
+  EXPECT_EQ(
+      Call(peer, Tool("fill_field",
+                      base::DictValue().Set("ref", old_ref).Set("text", "SEA")))
+          .FindBool("ok"),
+      false);
+
+  // Explicit comparison tabs are separate in both directions.
+  ASSERT_EQ(open(next, true), true);
+  ASSERT_EQ(strip->count(), count + 3);
+  ASSERT_EQ(open(start), true);
+  ASSERT_EQ(strip->count(), count + 4);
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+
+  // A 204 leaves Chromium displaying the previous document. It must not
+  // satisfy reads for the new request, even on the same origin.
+  ASSERT_EQ(open(start.Resolve("/nocontent")), false);
+  EXPECT_EQ(Call(peer, Tool("outline_page", base::DictValue())).FindBool("ok"),
+            false);
+  EXPECT_EQ(strip->count(), count + 4);
+  RevokeModelPairing(browser(), "codex");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
+                       PairedAssistantWorksInParkedSpace) {
+  auto& workspace = WorkspaceController::Get();
+  const auto personal = SpaceIdentity::GetId(browser());
+  auto* personal_page = browser()->GetTabStripModel()->GetActiveWebContents();
+  workspace.Create(browser(), "Work", true);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return VisibleSpace() && VisibleSpace() != browser(); }));
+  auto* work = VisibleSpace();
+  ASSERT_NE(browser()->GetProfile(), work->GetProfile());
+  const auto work_id = SpaceIdentity::GetId(work);
+  auto* strip = work->GetTabStripModel();
+  auto* selected = strip->GetActiveWebContents();
+  const int count = strip->count();
+  AuthorizeModelPairing(work, "codex", "assistant-tabs");
+  auto initial = PairedEndpoint(work->GetProfile());
+  ASSERT_TRUE(UpdateModelManagement(work, "codex", "manage").empty());
+  auto record =
+      PairedEndpoint(work->GetProfile(), *initial.FindString("endpoint"));
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  workspace.Select(personal);
+  ASSERT_TRUE(
+      base::test::RunUntil([&] { return VisibleSpace() == browser(); }));
+  auto request = [&](const char* path) {
+    return Call(peer,
+                Tool("open_page",
+                     base::DictValue().Set(
+                         "url", embedded_test_server()->GetURL(path).spec())));
+  };
+  auto read = [&] {
+    return Call(
+        peer, Tool("read_section",
+                   base::DictValue().Set("query", "Only this selected page")));
+  };
+  EXPECT_EQ(read().FindBool("ok"), false);
+  auto result = request("/model_page.html");
+  ASSERT_EQ(result.FindBool("ok"), true) << result;
+  ASSERT_EQ(strip->count(), count + 1);
+  EXPECT_EQ(strip->GetActiveWebContents(), selected);
+  EXPECT_EQ(browser()->GetTabStripModel()->count(), 1);
+  EXPECT_EQ(browser()->GetTabStripModel()->GetActiveWebContents(),
+            personal_page);
+  EXPECT_EQ(VisibleSpace(), browser());
+  auto* task = strip->GetWebContentsAt(count);
+  EXPECT_TRUE(IsModelTaskTab(task));
+  EXPECT_EQ(task->GetBrowserContext(), work->GetProfile());
+  EXPECT_EQ(read().FindBool("ok"), true);
+  EXPECT_EQ(Call(peer, Tool("get_settings", base::DictValue())).FindBool("ok"),
+            false);
+  workspace.Select(work_id);
+  ASSERT_TRUE(base::test::RunUntil([&] { return VisibleSpace() == work; }));
+  EXPECT_EQ(read().FindBool("ok"), true);
+  EXPECT_EQ(Call(peer, Tool("get_settings", base::DictValue())).FindBool("ok"),
+            true);
+  workspace.Create(work, "Research", false);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return VisibleSpace() && VisibleSpace() != work; }));
+  auto* research = VisibleSpace();
+  ASSERT_EQ(research->GetProfile(), work->GetProfile());
+  ASSERT_NE(SpaceIdentity::GetId(research), work_id);
+  EXPECT_EQ(request("/agent_flights.html").FindBool("ok"), true);
+  EXPECT_EQ(strip->count(), count + 1);
+  EXPECT_EQ(strip->GetWebContentsAt(count), task);
+  EXPECT_EQ(research->GetTabStripModel()->count(), 1);
+  EXPECT_EQ(VisibleSpace(), research);
+  EXPECT_EQ(Call(peer, Tool("finish_task", base::DictValue()))
+                .FindIntByDottedPath("data.closed"),
+            1);
+  EXPECT_EQ(strip->count(), count);
+  EXPECT_EQ(strip->GetActiveWebContents(), selected);
+  EXPECT_EQ(VisibleSpace(), research);
+  ASSERT_EQ(request("/agent_flights.html").FindBool("ok"), true);
+  auto controls =
+      Call(peer, Tool("find_controls",
+                      base::DictValue().Set("query", "Departure airport")));
+  auto departure = Ref(controls, "Departure airport");
+  ASSERT_FALSE(departure.empty());
+  ASSERT_EQ(
+      Call(peer,
+           Tool("fill_field",
+                base::DictValue().Set("ref", departure).Set("text", "SEA")))
+          .FindBool("ok"),
+      true);
+  EXPECT_EQ(VisibleSpace(), research);
+  EXPECT_EQ(strip->GetActiveWebContents(), selected);
+  EXPECT_EQ(Call(peer, Tool("finish_task", base::DictValue()))
+                .FindIntByDottedPath("data.closed"),
+            0);
+  EXPECT_EQ(strip->count(), count + 1);
+  RevokeModelPairing(work, "codex");
+  workspace.Select(personal);
+  ASSERT_TRUE(
+      base::test::RunUntil([&] { return VisibleSpace() == browser(); }));
+  CloseBrowserSynchronously(research);
+  CloseBrowserSynchronously(work);
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, AssistantStaysInOriginalMirror) {
+  auto& workspace = WorkspaceController::Get();
+  auto* strip = browser()->GetTabStripModel();
+  auto* first = strip->GetActiveWebContents();
+  const int count = strip->count();
+  AuthorizeModelPairing(browser(), "codex", "assistant-tabs");
+  auto record = PairedEndpoint(browser()->GetProfile());
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  auto open = [&](const char* path) {
+    return Call(peer,
+                Tool("open_page",
+                     base::DictValue().Set(
+                         "url", embedded_test_server()->GetURL(path).spec())))
+        .FindBool("ok");
+  };
+  ASSERT_EQ(open("/model_page.html"), true);
+  ASSERT_EQ(strip->count(), count + 1);
+  auto* task = strip->GetWebContentsAt(count);
+  ASSERT_TRUE(workspace.OpenMirror(browser()));
+  auto* mirror = workspace.MirrorPeer(browser());
+  ASSERT_TRUE(mirror);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return workspace.presented_browser() == mirror; }));
+  auto* other = mirror->GetTabStripModel();
+  auto* second = other->GetActiveWebContents();
+  ASSERT_NE(second, task);
+  ASSERT_EQ(open("/agent_flights.html"), true);
+  ASSERT_EQ(strip->count(), count + 1);
+  EXPECT_EQ(strip->GetWebContentsAt(count), task);
+  EXPECT_EQ(Call(peer, Tool("finish_task", base::DictValue()))
+                .FindIntByDottedPath("data.closed"),
+            1);
+  EXPECT_EQ(strip->count(), count);
+  EXPECT_EQ(strip->GetActiveWebContents(), first);
+  EXPECT_EQ(other->count(), 1);
+  EXPECT_EQ(other->GetActiveWebContents(), second);
+  EXPECT_EQ(workspace.presented_browser(), mirror);
+  RevokeModelPairing(browser(), "codex");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, AssistantTabCleanup) {
+  auto* strip = browser()->GetTabStripModel();
+  const int count = strip->count();
+  auto* foreground = strip->GetActiveWebContents();
+  AuthorizeModelPairing(browser(), "codex", "assistant-tabs");
+  auto record = PairedEndpoint(browser()->GetProfile());
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  auto open = [&](bool lookup = false) {
+    auto args = base::DictValue().Set(
+        "url", embedded_test_server()->GetURL("/model_page.html").spec());
+    if (lookup) {
+      args.Set("lookup", true);
+    }
+    return Call(peer, Tool("open_page", std::move(args))).FindBool("ok");
+  };
+  for (int i = 0; i < 5; ++i) {
+    ASSERT_EQ(open(), true);
+    ASSERT_EQ(strip->count(), count + 1);
+    ASSERT_TRUE(content::ExecJs(strip->GetWebContentsAt(count),
+                                "history.replaceState({}, '', '/explore?q=1')",
+                                content::EXECUTE_SCRIPT_NO_USER_GESTURE));
+  }
+  ASSERT_EQ(open(true), true);
+  ASSERT_EQ(open(true), true);
+  ASSERT_EQ(strip->count(), count + 1);
+  auto finish = [&]() {
+    return Call(peer, Tool("finish_task", base::DictValue()))
+        .FindIntByDottedPath("data.closed");
+  };
+  EXPECT_EQ(finish(), 1);
+  EXPECT_EQ(finish(), 0);
+  ASSERT_EQ(strip->count(), count);
+  ASSERT_EQ(open(), true);
+  ASSERT_EQ(
+      Call(peer, Tool("open_page",
+                      base::DictValue().Set(
+                          "url",
+                          embedded_test_server()->GetURL("/nocontent").spec())))
+          .FindBool("ok"),
+      false);
+  EXPECT_EQ(finish(), 1);
+  ASSERT_EQ(strip->count(), count);
+  ASSERT_EQ(open(), true);
+  auto* claimed = strip->GetWebContentsAt(count);
+  strip->ActivateTabAt(count);
+  strip->ActivateTabAt(0);
+  EXPECT_EQ(finish(), 0);
+  ASSERT_EQ(open(), true);
+  ASSERT_EQ(strip->count(), count + 2);
+  peer.Reset();
+  ASSERT_TRUE(
+      base::test::RunUntil([&] { return strip->count() == count + 1; }));
+  EXPECT_EQ(strip->GetWebContentsAt(count), claimed);
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+  RevokeModelPairing(browser(), "codex");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, LookupLifetimeAndDetach) {
+  auto* strip = browser()->GetTabStripModel();
+  auto* foreground = strip->GetActiveWebContents();
+  AuthorizeModelPairing(browser(), "codex", "assistant-tabs");
+  auto record = PairedEndpoint(browser()->GetProfile());
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  const GURL start = embedded_test_server()->GetURL("/model_page.html");
+  auto lookup = [&]() {
+    auto result = Call(
+        peer,
+        Tool("open_page",
+             base::DictValue().Set("url", start.spec()).Set("lookup", true)));
+    auto* ticket = result.FindStringByDottedPath("data.read_ticket");
+    return ticket ? *ticket : std::string();
+  };
+  auto finish = [&](const std::string& ticket) {
+    return Call(peer,
+                Tool("finish_read", base::DictValue().Set("ticket", ticket)))
+        .FindBoolByDottedPath("data.closed");
+  };
+  const int count = strip->count();
+  auto first = lookup();
+  ASSERT_FALSE(first.empty());
+  EXPECT_EQ(finish("wrong"), false);
+  EXPECT_EQ(finish(first), true);
+  EXPECT_EQ(strip->count(), count);
+  auto taken = lookup();
+  ASSERT_FALSE(taken.empty());
+  EXPECT_EQ(finish(first), false);
+  strip->ActivateTabAt(count);
+  strip->ActivateTabAt(0);
+  EXPECT_EQ(finish(taken), false);
+  auto* task = strip->GetWebContentsAt(count);
+  EXPECT_TRUE(IsModelTaskTab(task));
+  auto read = [&]() {
+    return Call(peer, Tool("outline_page", base::DictValue())).FindBool("ok");
+  };
+  EXPECT_EQ(read(), true);
+  auto detached = strip->DetachTabAtForInsertion(count);
+  EXPECT_FALSE(IsModelTaskTab(task));
+  strip->InsertDetachedTabAt(count, std::move(detached), ADD_NONE);
+  EXPECT_EQ(read(), false);
+  EXPECT_EQ(finish(taken), false);
+  EXPECT_EQ(strip->count(), count + 1);
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+
+  // A Dandy pin is a saved organization node, not a native Chromium pin.
+  auto pinned = lookup();
+  ASSERT_FALSE(pinned.empty());
+  auto* prefs = browser()->GetProfile()->GetPrefs();
+  const auto space = SpaceIdentity::GetId(browser());
+  auto* background = strip->GetWebContentsAt(count + 1);
+  if (!IsModelTaskTab(background))
+    background = strip->GetWebContentsAt(count);
+  ASSERT_TRUE(IsModelTaskTab(background));
+  ASSERT_TRUE(content::WaitForLoadStop(background));
+  base::RunLoop().RunUntilIdle();
+  auto id = TabIdentity::GetId(background);
+  OrganizationModel model;
+  std::string error;
+  ASSERT_TRUE(ReadOrganization(prefs, space, &model, &error));
+  ASSERT_TRUE(model.AdoptTab(id, &error));
+  ASSERT_TRUE(model.SetSaved(id, true, &error));
+  ASSERT_TRUE(WriteOrganization(prefs, space, model, &error));
+  EXPECT_EQ(finish(pinned), false);
+  EXPECT_EQ(strip->count(), count + 2);
+  RevokeModelPairing(browser(), "codex");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
                        ChatStartsFlightSearchInBackgroundTab) {
   auto* strip = browser()->GetTabStripModel();
   auto* foreground = strip->GetActiveWebContents();
@@ -1135,8 +1615,8 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   for (size_t i = 0; i < 2; ++i) {
     const auto* context = (*Items(unnamed))[i].GetDict().FindString("context");
     ASSERT_TRUE(context);
-    EXPECT_EQ(*context, i == 0 ? "What is [field] % of …"
-                               : "What is … % of [field]");
+    EXPECT_EQ(*context,
+              i == 0 ? "What is [field] % of …" : "What is … % of [field]");
     const auto* hint = (*Items(preview))[i].GetDict().FindString("context");
     ASSERT_TRUE(hint);
     EXPECT_EQ(*hint, *context);
@@ -1146,9 +1626,9 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   ASSERT_TRUE(second);
   ASSERT_FALSE(find("Calculate").empty());
   auto use_second = [&] {
-    return Call(peer, Tool("fill_field", base::DictValue()
-                                            .Set("ref", *second)
-                                            .Set("text", "30")));
+    return Call(peer,
+                Tool("fill_field",
+                     base::DictValue().Set("ref", *second).Set("text", "30")));
   };
   ASSERT_EQ(use_second().FindBool("ok"), true);
   EXPECT_EQ(use_second().FindBool("ok"), false);
@@ -1156,11 +1636,11 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   ASSERT_TRUE(content::ExecJs(task, R"(
     document.querySelector('td').firstChild.textContent = 'Changed ';
   )"));
-  EXPECT_EQ(Call(peer, Tool("fill_field", base::DictValue()
-                                            .Set("ref", old_ref)
-                                            .Set("text", "25")))
-                .FindBool("ok"),
-            false);
+  EXPECT_EQ(
+      Call(peer, Tool("fill_field",
+                      base::DictValue().Set("ref", old_ref).Set("text", "25")))
+          .FindBool("ok"),
+      false);
   ASSERT_TRUE(content::NavigateToURL(
       task, embedded_test_server()->GetURL("localhost", "/model_page.html")));
   EXPECT_EQ(read().FindBool("ok"), false);
@@ -1298,7 +1778,16 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   ASSERT_EQ(other->GetProfile(), profile);
   EXPECT_NE(SpaceIdentity::GetId(other), space_id);
   EXPECT_FALSE(UpdateModelPairing(other, "codex", "assistant-tabs").empty());
-  EXPECT_EQ(Call(peer, lookup.Clone()).FindBool("ok"), false);
+  auto denied = Call(peer, lookup.Clone());
+  EXPECT_EQ(denied.FindBool("ok"), false);
+  ASSERT_TRUE(denied.FindString("error"));
+  EXPECT_NE(
+      denied.FindString("error")->find(
+          WorkspaceController::Get().SpaceForBrowser(browser()).DisplayName()),
+      std::string::npos);
+  EXPECT_EQ(denied.FindString("error")->find("Other paired reader QA"),
+            std::string::npos);
+  EXPECT_EQ(presented(), other);
   WorkspaceController::Get().Select(space_id);
   ASSERT_TRUE(base::test::RunUntil([&] { return presented() == browser(); }));
   EXPECT_EQ(Call(peer, lookup.Clone()).FindBool("ok"), true);
@@ -1354,6 +1843,94 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, ExpiredPairingIsNotRestored) {
       "");
 }
 
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, PairedSpaceControlsAndUserUndo) {
+  auto* profile = browser()->GetProfile();
+  AuthorizeModelPairing(browser(), "codex", {});
+  auto record = PairedEndpoint(profile);
+  auto connect = [&] {
+    base::SequenceBound<LocalPeer> peer(
+        runner(), base::FilePath(*record.FindString("endpoint")));
+    EXPECT_EQ(
+        Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+        true);
+    return peer;
+  };
+  auto peer = connect();
+  auto update = [&] {
+    return Tool("update_settings", base::DictValue()
+                                       .Set("key", "smart_tab_names")
+                                       .Set("expected", "off")
+                                       .Set("value", "on"));
+  };
+  EXPECT_FALSE(Call(peer, Tool("get_settings")).FindBool("ok").value_or(true));
+  EXPECT_FALSE(UpdateModelManagement(browser(), "codex", "all").empty());
+  EXPECT_TRUE(UpdateModelManagement(browser(), "codex", "read").empty());
+  record = PairedEndpoint(profile, *record.FindString("endpoint"));
+  peer = connect();
+  auto read = Call(peer, Tool("get_settings"));
+  ASSERT_TRUE(read.FindStringByDottedPath("data.settings.smart_tab_names"));
+  EXPECT_EQ(*read.FindStringByDottedPath("data.settings.smart_tab_names"),
+            "off");
+  EXPECT_EQ(Call(peer, update()).FindBool("ok"), false);
+  EXPECT_EQ(Call(peer, Tool("run_action",
+                            base::DictValue().Set("action", "open_settings")))
+                .FindBool("ok"),
+            false);
+  auto* settings = OpenModelSettings();
+  ASSERT_TRUE(settings);
+  ASSERT_TRUE(content::ExecJs(settings, R"(
+   const level=modelControls.querySelector('#codex-settings');
+   level.value='manage';level.dispatchEvent(new Event('change'));
+ )"));
+  record = PairedEndpoint(profile, *record.FindString("endpoint"));
+  peer = connect();
+  EXPECT_EQ(
+      Call(peer, Tool("update_settings", base::DictValue()
+                                             .Set("key", "search_suggestions")
+                                             .Set("expected", "off")
+                                             .Set("value", "on")))
+          .FindBool("ok"),
+      false);
+  EXPECT_EQ(Call(peer, Tool("run_action",
+                            base::DictValue().Set(
+                                "action", "chrome://settings/passwords")))
+                .FindBool("ok"),
+            false);
+  auto wrote = Call(peer, update());
+  ASSERT_TRUE(wrote.FindStringByDottedPath("data.change_id"));
+  EXPECT_TRUE(
+      WorkspaceController::Get().SpaceForBrowser(browser()).smart_tab_names);
+  EXPECT_EQ(Call(peer, update()).FindBool("ok"), false);
+  auto undo = [&](std::string id) {
+    return Call(peer,
+                Tool("undo_change", base::DictValue().Set("change_id", id)))
+        .FindBool("ok");
+  };
+  EXPECT_EQ(undo("wrong"), false);
+  EXPECT_EQ(undo(*wrote.FindStringByDottedPath("data.change_id")), true);
+  EXPECT_FALSE(
+      WorkspaceController::Get().SpaceForBrowser(browser()).smart_tab_names);
+  EXPECT_EQ(Call(peer, update()).FindBool("ok"), true);
+  ASSERT_TRUE(content::ExecJs(settings, R"(
+   window.dispatchEvent(new Event('focus'));
+ )"));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return content::EvalJs(settings,
+                           "!!modelControls.querySelector('details cr-button')")
+        .ExtractBool();
+  }));
+  EXPECT_TRUE(UpdateModelManagement(browser(), "codex", "off").empty());
+  ASSERT_TRUE(content::ExecJs(settings, R"(
+   modelControls.querySelector('details cr-button').click();
+ )"));
+  EXPECT_TRUE(base::test::RunUntil([&] {
+    return !WorkspaceController::Get()
+                .SpaceForBrowser(browser())
+                .smart_tab_names;
+  }));
+  RevokeModelPairing(browser(), "codex");
+}
+
 IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
                        UpdateAccessInSettingsPreservesExpiryAndRotatesPeer) {
   auto* profile = browser()->GetProfile();
@@ -1402,6 +1979,55 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   RevokeModelPairing(browser(), "claude");
   EXPECT_FALSE(
       UpdateModelPairing(browser(), "codex", "assistant-tabs").empty());
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, SettingsRestoresSelectedSite) {
+  const auto origin =
+      url::Origin::Create(embedded_test_server()->GetURL("/")).Serialize();
+  AuthorizeModelPairing(browser(), "codex", origin);
+  auto* settings = OpenModelSettings();
+  ASSERT_TRUE(settings);
+  EXPECT_EQ(
+      content::EvalJs(settings, "modelControls.querySelector('#site').value"),
+      origin);
+  EXPECT_EQ(true, content::EvalJs(settings, R"(
+    modelControls.querySelector('#siteDescription').textContent.includes(
+      modelControls.querySelector('#site').value) &&
+      !modelControls.querySelector('#codex-update')
+  )"));
+  RevokeModelPairing(browser(), "codex");
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
+                       SettingsGuideDoesNotGrantAccess) {
+  auto* settings = OpenModelSettings();
+  ASSERT_TRUE(settings);
+  EXPECT_EQ(true, content::EvalJs(settings, R"(
+    (async () => {
+      const root = modelControls;
+      const example = () => root.querySelector('#example').textContent;
+      const menu = root.querySelector('#site');
+      if (menu.value || !example().includes('current tab') ||
+          root.querySelectorAll('h2.step').length !== 3) return false;
+      menu.value = 'assistant-tabs';
+      menu.dispatchEvent(new Event('change'));
+      await root.host.updateComplete;
+      let copied = '';
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {writeText: async text => { copied = text; }},
+      });
+      root.querySelector('#copy-example').click();
+      await Promise.resolve();
+      await root.host.updateComplete;
+      return copied === example() && copied.includes('docs.python.org') &&
+             root.querySelector('[role=status]').innerText.includes('Prompt copied') &&
+             root.querySelector('#siteDescription').textContent.includes('sign-ins') &&
+             root.querySelector('#copy-example').innerText.includes('Copy prompt');
+    })()
+  )"));
+  EXPECT_FALSE(HasModelPairing(browser(), "codex"));
+  EXPECT_FALSE(HasModelPairing(browser(), "claude"));
 }
 
 IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, SettingsOffersOnlyOpenWebSites) {

@@ -20,6 +20,9 @@ base::DictValue ModelPairingSettings(BrowserWindowInterface* browser);
 std::string UpdateModelPairing(BrowserWindowInterface* browser,
                                const std::string& host,
                                const std::string& origin);
+std::string UpdateModelManagement(BrowserWindowInterface* browser,
+                                  const std::string& host,
+                                  const std::string& level);
 void InstallModelPairing(BrowserWindowInterface* browser,
                          std::string host,
                          std::string action_origin,

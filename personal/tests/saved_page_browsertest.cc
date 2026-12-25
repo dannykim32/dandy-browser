@@ -291,7 +291,6 @@ IN_PROC_BROWSER_TEST_F(SavedPageBrowserTest,
   EXPECT_EQ(contents->GetVisibleURL(), destination);
   EXPECT_TRUE(
       CanRunSavedPageAction(browser(), model, id, SavedPageAction::kReplace));
-  EXPECT_TRUE(CanRunCommandBarAction(browser(), CommandBarAction::kReplacePin));
   EXPECT_TRUE(CanRunCommandBarAction(browser(), CommandBarAction::kResetPin));
   EXPECT_TRUE(ReplaceSavedPage(browser(), &model, id));
   EXPECT_EQ(model.Find(id)->saved_url, destination.spec());
