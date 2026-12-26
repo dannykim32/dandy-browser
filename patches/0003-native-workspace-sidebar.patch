@@ -43,11 +43,9 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..df95704b8cacdc9eef0b5af5d0b82f39
      ":app_menu_button",
      ":browser_frame_view",
      ":browser_native_widget",
-diff --git a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
-index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d2949500161e94e109 100644
 --- a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
-@@ -299,6 +299,7 @@ const tabs::TabData& BaseTabStripRegionView::GetTabData(
+@@ -302,6 +302,7 @@
  
  views::View* BaseTabStripRegionView::GetTabAnchorView(
      const tabs::TabHandle& tab) {
@@ -55,7 +53,7 @@ index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d294950016
    if (!root_node_) {
      return nullptr;
    }
-@@ -308,6 +309,7 @@ views::View* BaseTabStripRegionView::GetTabAnchorView(
+@@ -311,6 +312,7 @@
  
  views::View* BaseTabStripRegionView::GetTabGroupAnchorView(
      const tab_groups::TabGroupId& group) {
@@ -63,7 +61,16 @@ index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d294950016
    if (!tab_strip_model_->SupportsTabGroups() || !root_node_) {
      return nullptr;
    }
-@@ -334,6 +336,7 @@ TabDragContext* BaseTabStripRegionView::GetDragContext() {
+@@ -337,7 +339,7 @@
+ 
+ TabDragTarget* BaseTabStripRegionView::GetTabDragTarget(
+     const gfx::Point& point_in_screen) {
+-  if (!drag_handler_) {
++  if (!tab_strip_view_ || !tab_strip_view_->GetVisible() || !drag_handler_) {
+     return nullptr;
+   }
+   gfx::Rect tab_strip_draggable_bounds = GetTabStripDraggableBounds();
+@@ -365,6 +367,7 @@
  
  std::optional<BrowserRootView::DropIndex> BaseTabStripRegionView::GetDropIndex(
      const ui::DropTargetEvent& event) {
@@ -71,7 +78,7 @@ index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d294950016
    // Check pinned tabs.
    PinnedTabContainerView* pinned_container = GetPinnedTabsContainer();
    if (pinned_container && !pinned_container->children().empty()) {
-@@ -398,7 +401,8 @@ std::optional<BrowserRootView::DropIndex> BaseTabStripRegionView::GetDropIndex(
+@@ -435,7 +438,8 @@
  
  BrowserRootView::DropTarget* BaseTabStripRegionView::GetDropTarget(
      gfx::Point loc_in_local_coords) {
@@ -81,7 +88,7 @@ index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d294950016
      return nullptr;
    }
  
-@@ -415,6 +419,7 @@ views::View* BaseTabStripRegionView::GetViewForDrop() {
+@@ -452,6 +456,7 @@
  }
  
  bool BaseTabStripRegionView::CanDrop(const OSExchangeData& data) {
@@ -89,7 +96,7 @@ index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d294950016
    if (drag_handler_ && drag_handler_->GetDragContext()) {
      return drag_handler_->GetDragContext()->CanDrop(data);
    }
-@@ -424,6 +429,7 @@ bool BaseTabStripRegionView::CanDrop(const OSExchangeData& data) {
+@@ -461,6 +466,7 @@
  bool BaseTabStripRegionView::GetDropFormats(
      int* formats,
      std::set<ui::ClipboardFormatType>* format_types) {
@@ -97,7 +104,7 @@ index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d294950016
    if (drag_handler_ && drag_handler_->GetDragContext()) {
      return drag_handler_->GetDragContext()->GetDropFormats(formats,
                                                             format_types);
-@@ -466,7 +472,8 @@ TabHoverCardController* BaseTabStripRegionView::GetHoverCardController() {
+@@ -503,7 +509,8 @@
  }
  
  bool BaseTabStripRegionView::TraverseUsingUpDownKeys() {
@@ -107,16 +114,6 @@ index 0425c6b55a8bb707c202d63692f9ac0c1a97c868..8bb4bf68933679e18f6981d294950016
  }
  
  std::unique_ptr<ExpandOnHoverLock> BaseTabStripRegionView::GetExpandOnHoverLock(
-@@ -495,6 +502,7 @@ gfx::Rect BaseTabStripRegionView::GetLinkDropBoundsForTesting(
- 
- TabDragTarget* BaseTabStripRegionView::GetTabDragTarget(
-     const gfx::Point& point_in_screen) {
-+  if (tab_strip_view_ && !tab_strip_view_->GetVisible()) return nullptr;
-   if (!drag_handler_) {
-     return nullptr;
-   }
-diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..f1efeda7db616818b8129a2915f051c7107a14ed 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -3,6 +3,7 @@
@@ -127,7 +124,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..f1efeda7db616818b8129a2915f051c7
  
  #include <stdint.h>
  
-@@ -1650,6 +1651,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+@@ -1410,6 +1411,7 @@
  // BrowserView, BrowserWindow implementation:
  
  void BrowserView::Show() {
@@ -135,15 +132,15 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..f1efeda7db616818b8129a2915f051c7
    // Attempts to show closed windows should no-op.
    if (browser_widget_->IsClosed()) {
      return;
-@@ -1715,6 +1717,7 @@ void BrowserView::Show() {
+@@ -1487,6 +1489,7 @@
+     }
+   }
+ 
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), false)) return;
+   browser_widget_->ShowInactive();
  }
  
- void BrowserView::ShowInactive() {
-+  if (!personal::WorkspaceController::Get().MayPresent(browser(), false)) return;
-   if (!browser_widget_->IsVisible()) {
-     browser_widget_->ShowInactive();
-   }
-@@ -1758,6 +1761,7 @@ void BrowserView::Close() {
+@@ -1537,6 +1540,7 @@
  }
  
  void BrowserView::Activate() {
@@ -174,21 +171,17 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..af3c425728f1a250528a0a0b38f251e5
    const gfx::Size organizer_panel_size =
        organizer_panel_view_ ? organizer_panel_view_->GetPreferredSize()
                              : gfx::Size();
-@@ -522,6 +525,13 @@ void VerticalTabStripRegionView::Layout(PassKey) {
+@@ -706,6 +709,9 @@ views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
+   if (ShouldTrapFocusForOrganizerPanel()) {
+     return organizer_panel_view_;
    }
- }
- 
-+views::View* VerticalTabStripRegionView::GetDefaultFocusableChild() {
 +  if (personal_sidebar_) {
 +    return personal_sidebar_;
 +  }
-+  return BaseTabStripRegionView::GetDefaultFocusableChild();
-+}
-+
- gfx::Size VerticalTabStripRegionView::GetMinimumSize() const {
-   auto min_size = BaseTabStripRegionView::GetMinimumSize();
-   min_size.set_width((state_controller_->IsCollapsed() || IsAnimatingSize())
-@@ -877,7 +887,19 @@ void VerticalTabStripRegionView::AddTabStripView(
+   return BaseTabStripRegionView::GetDefaultFocusableChild();
+ }
+ 
+@@ -877,7 +883,19 @@ void VerticalTabStripRegionView::AddTabStripView(
    std::optional<size_t> separator_index =
        content_parent->GetIndexOf(top_button_separator_);
    CHECK(separator_index.has_value());
@@ -208,7 +201,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..af3c425728f1a250528a0a0b38f251e5
  
    // Pre-set the animation values to the appropriate state.
    auto* const animation_controller =
-@@ -956,6 +978,7 @@ bool VerticalTabStripRegionView::IsCollapseButtonHovered() const {
+@@ -956,6 +974,7 @@ bool VerticalTabStripRegionView::IsCollapseButtonHovered() const {
  }
  
  gfx::Rect VerticalTabStripRegionView::GetTabStripDraggableBounds() const {
@@ -220,15 +213,7 @@ diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/ch
 index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..581ccbe4223a9ba2405687472920f0f2762e8b01 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-@@ -102,6 +102,7 @@ class VerticalTabStripRegionView final
-   void AddedToWidget() override;
-   void RemovedFromWidget() override;
-   void Layout(PassKey) override;
-+  views::View* GetDefaultFocusableChild() override;
-   gfx::Size GetMinimumSize() const override;
-   gfx::Size CalculatePreferredSize(
-       const views::SizeBounds& available_size) const override;
-@@ -227,6 +228,7 @@ class VerticalTabStripRegionView final
+@@ -235,6 +235,7 @@ class VerticalTabStripRegionView final
    raw_ptr<views::View> organizer_panel_view_ = nullptr;
    double organizer_panel_show_percent_ = 0.0;
  

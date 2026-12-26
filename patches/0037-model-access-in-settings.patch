@@ -21,28 +21,26 @@ index 5bbc68b04701220ca7e0b6041648f7ee67e6619a..ca3e674a7c6c53f590283eabbccedcf3
    grd_prefix = "settings"
  
    static_files = [
-diff --git a/chrome/browser/resources/settings/route.ts b/chrome/browser/resources/settings/route.ts
-index ebc2df151c46c21e85226e7fd6519d33cb778d73..ce2db3b20f7518d18a4ec15125ce5c8ea33a1e62 100644
 --- a/chrome/browser/resources/settings/route.ts
 +++ b/chrome/browser/resources/settings/route.ts
-@@ -290,6 +290,9 @@ function createRoutes(): SettingsRoutes {
+@@ -364,6 +364,11 @@
    }
    // </if>
  
 +  // <if expr="is_macosx">
-+  r.MODEL_ACCESS = r.BASIC.createSection('/modelAccess', 'modelAccess', 'Model access');
++  r.MODEL_ACCESS = r.BASIC.createSection(
++      '/modelAccess', 'modelAccess', 'Model access',
++      'cr:chrome-extension-filled');
 +  // </if>
    if (!isSettingsRefresh2026Enabled && visibility.onStartup !== false) {
      r.ON_STARTUP = r.BASIC.createSection(
-         '/onStartup', 'onStartup', loadTimeData.getString('onStartup'));
-diff --git a/chrome/browser/resources/settings/router.ts b/chrome/browser/resources/settings/router.ts
-index 69edaad2ff86b1c95fcc401a3be752ec4d591df5..f29eff4502c9910ad87bfab69d8db97a10da1977 100644
+         '/onStartup', 'onStartup', loadTimeData.getString('onStartup'),
 --- a/chrome/browser/resources/settings/router.ts
 +++ b/chrome/browser/resources/settings/router.ts
-@@ -43,6 +43,7 @@ export interface SettingsRoutes {
-   INLINE_CUE_MENU: Route;
+@@ -45,6 +45,7 @@
    LANGUAGES: Route;
    MANAGE_PROFILE: Route;
+   OFFERS_AND_LOYALTY_CARDS: Route;
 +  MODEL_ACCESS: Route;
    OFFER_WRITING_HELP: Route;
    // <if expr="_google_chrome">
@@ -66,39 +64,35 @@ index 790d5b23e8a0193bebc454298614c7403a962c58..369f6bb2eb2392656dbb9c0f99393022
    ${!this.settingsRefresh2026Enabled_ &&
            this.showPage_(this.pageVisibility_?.onStartup) ?
        html`
-diff --git a/chrome/browser/resources/settings/settings_main/settings_main.ts b/chrome/browser/resources/settings/settings_main/settings_main.ts
-index 5aabe7982d844bc9051e5a5ea56b643e5e993061..dc60b5db4c3d6da06af36937c33f6945098ffa85 100644
 --- a/chrome/browser/resources/settings/settings_main/settings_main.ts
 +++ b/chrome/browser/resources/settings/settings_main/settings_main.ts
-@@ -13,6 +13,9 @@ import '../about_page/about_page.js';
- import '../ai_page/ai_page_index.js';
+@@ -14,6 +14,9 @@
  import '../appearance_page/appearance_page_index.js';
  import '../autofill_page/autofill_page_index.js';
+ import '../home_page/home_page_index.js';
 +// <if expr="is_macosx">
 +import '../model_access_page.js';
 +// </if>
  import '../on_startup_page/on_startup_page.js';
  import '../people_page/people_page_index.js';
  import '../performance_page/performance_page_index.js';
-diff --git a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-index a2dd519d2309dc1ba97ecc58304abdde0e6d5508..b8ff4c14422ce4e2b8b14e3825a13dfa87079529 100644
 --- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
 +++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
-@@ -93,6 +93,14 @@ export function getHtml(this: SettingsMenuElement) {
+@@ -94,6 +94,14 @@
        </a>
        <div class="menu-separator"></div>
      ` : ''}
 +<if expr="is_macosx">
 +    <a role="menuitem" id="modelAccess" href="/modelAccess"
-+        class="cr-nav-menu-item">
++        class="cr-nav-menu-item menu-item">
 +      <cr-icon icon="cr:chrome-extension-filled"></cr-icon>
 +      <span class="menu-label">Model access</span>
 +      <cr-ripple></cr-ripple>
 +    </a>
 +</if>
-     <a role="menuitem" id="languages" href="/languages" class="cr-nav-menu-item"
+     <a role="menuitem" id="languages" href="/languages"
+         class="cr-nav-menu-item menu-item"
          ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.languages)}">
-       <cr-icon icon="settings:translate"></cr-icon>
 diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
 index 9b02231934cfaa23ec19db021c334e4ae6dbc89b..031c66bbbf8feeda20834a0431848d9f1443073a 100644
 --- a/chrome/browser/ui/webui/settings/BUILD.gn

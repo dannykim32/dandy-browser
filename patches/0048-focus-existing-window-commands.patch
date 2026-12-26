@@ -1,4 +1,3 @@
-diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
 @@ -4,6 +4,7 @@
@@ -9,28 +8,30 @@ diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_c
  
  #include <algorithm>
  #include <memory>
-@@ -1334,11 +1335,15 @@
+@@ -1388,13 +1389,16 @@
    }
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
  #endif  // BUILDFLAG(IS_MAC)
--  NewEmptyWindow(profile->GetOriginalProfile());
+-  NewEmptyWindow(profile->GetOriginalProfile(),
+-                 /*should_trigger_session_restore=*/true, trigger_time);
 +  Profile* regular = profile->GetOriginalProfile();
 +  if (!personal::WorkspaceController::Get().FocusWindowForCommand(regular))
-+    NewEmptyWindow(regular);
++    NewEmptyWindow(regular, /*should_trigger_session_restore=*/true, trigger_time);
  }
  
- void NewIncognitoWindow(Profile* profile) {
--  NewEmptyWindow(profile->GetPrimaryOTRProfile(/*create_if_needed=*/true));
+ void NewIncognitoWindow(Profile* profile, base::TimeTicks trigger_time) {
+-  NewEmptyWindow(profile->GetPrimaryOTRProfile(/*create_if_needed=*/true),
+-                 /*should_trigger_session_restore=*/true, trigger_time);
 +  Profile* private_profile = profile->GetPrimaryOTRProfile(/*create_if_needed=*/true);
 +  if (!personal::WorkspaceController::Get().FocusWindowForCommand(private_profile))
-+    NewEmptyWindow(private_profile);
++    NewEmptyWindow(private_profile, /*should_trigger_session_restore=*/true,
++                   trigger_time);
  }
  
  void CloseWindow(BrowserWindowInterface* browser) {
-diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -976,6 +976,7 @@
+@@ -928,6 +928,7 @@
        "//extensions/buildflags",
        "//pdf:features",
        "//personal:identity",

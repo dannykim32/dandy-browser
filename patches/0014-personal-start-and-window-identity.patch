@@ -1,25 +1,6 @@
-diff --git a/chrome/app/chromium_strings.grd b/chrome/app/chromium_strings.grd
-index 1cbf3e728d7482c6474207250892e3a55d6c7c2d..3f4dc93afe8610f80f3b0682566e42d265ebded4 100644
---- a/chrome/app/chromium_strings.grd
-+++ b/chrome/app/chromium_strings.grd
-@@ -294,10 +294,10 @@ If you update this file, be sure also to update google_chrome_strings.grd. -->
-         </then>
-         <else>
-           <message name="IDS_PRODUCT_NAME" desc="The Chrome application name" translateable="false">
--            Chromium
-+            Personal Chromium
-           </message>
-           <message name="IDS_SHORT_PRODUCT_NAME" desc="The Chrome application short name." translateable="false">
--            Chromium
-+            Personal Chromium
-           </message>
-         </else>
-       </if>
-diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 2296732d4565c66b30e4eb7bb351d12641b0f818..2c9e1fc1a78c792a71e92806944422d56bcb8548 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -3775,7 +3775,9 @@ bool BrowserView::CanActivate() const {
+@@ -3615,7 +3615,9 @@
  std::u16string BrowserView::GetWindowTitle() const {
    std::u16string title =
        WindowMetadataController::From(browser_.get())
@@ -30,17 +11,17 @@ index 2296732d4565c66b30e4eb7bb351d12641b0f818..2c9e1fc1a78c792a71e92806944422d5
  #if BUILDFLAG(IS_MAC)
    bool any_tab_playing_audio = false;
    bool any_tab_playing_muted_audio = false;
-@@ -3822,6 +3824,10 @@ std::u16string BrowserView::GetAccessibleWindowTitleForChannelAndProfile(
+@@ -3660,6 +3662,10 @@
+   } else {
+     title = WindowMetadataController::From(browser_.get())
                  ->GetWindowTitleForCurrentTab(false /* include_app_name */);
-   }
- 
-+  if (personal::UseShell(browser_.get()) && profile == browser_->GetProfile()) {
-+    return personal::SpaceWindowTitle(browser_.get(), std::move(title));
 +  }
 +
++  if (personal::UseShell(browser_.get()) && profile == browser_->GetProfile()) {
++    return personal::SpaceWindowTitle(browser_.get(), std::move(title));
+   }
+ 
    // Add the name of the browser, unless this is an app window.
-   if (browser()->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL ||
-       browser()->GetType() == BrowserWindowInterface::Type::TYPE_POPUP) {
 diff --git a/chrome/browser/ui/views/location_bar/BUILD.gn b/chrome/browser/ui/views/location_bar/BUILD.gn
 index b58241b75d0839bfab0545981854cf42d815b9e6..bad5b07472131747bbdc278a3fbce1954ff357df 100644
 --- a/chrome/browser/ui/views/location_bar/BUILD.gn

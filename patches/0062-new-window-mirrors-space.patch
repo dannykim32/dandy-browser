@@ -1,6 +1,7 @@
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
-@@ -1336,4 +1336,10 @@
+@@ -1389,6 +1389,12 @@
+   }
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
  #endif  // BUILDFLAG(IS_MAC)
 +  // Only a New Window command from the current regular Space may mirror.
@@ -11,3 +12,4 @@
 +  }
    Profile* regular = profile->GetOriginalProfile();
    if (!personal::WorkspaceController::Get().FocusWindowForCommand(regular))
+     NewEmptyWindow(regular, /*should_trigger_session_restore=*/true, trigger_time);

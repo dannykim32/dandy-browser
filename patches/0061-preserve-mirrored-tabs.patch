@@ -1,6 +1,7 @@
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -4715,4 +4715,8 @@
+@@ -4549,6 +4549,10 @@
+     return views::CloseRequestResult::kCannotClose;
    }
  
 +  if (personal::WorkspaceController::Get().HandleMirrorClose(browser_.get())) {
@@ -9,6 +10,7 @@
 +
    // Give beforeunload handlers, the user, or policy the chance to cancel the
    // close before we hide the window below.
+   if (!UnloadController::From(browser_)->HandleBeforeClose()) {
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
 @@ -812,4 +812,8 @@

@@ -1,8 +1,6 @@
-diff --git a/chrome/browser/sessions/BUILD.gn b/chrome/browser/sessions/BUILD.gn
-index f69c5d5..c9d7258 100644
 --- a/chrome/browser/sessions/BUILD.gn
 +++ b/chrome/browser/sessions/BUILD.gn
-@@ -83,6 +83,7 @@ source_set("impl") {
+@@ -83,6 +83,7 @@
    ]
  
    deps = [
@@ -89,11 +87,9 @@ index ee887ad..7bb8489 100644
    int index = 0;
    for (const tabs::TabInterface* tab_interface : *tab_strip) {
      WebContents* tab = tab_interface->GetContents();
-diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 88668a0..0c9785e 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -498,6 +498,7 @@ if (!is_android) {
+@@ -476,6 +476,7 @@
      sources = [ "browser_tabrestore.cc" ]
      public_deps = [ ":browser_tabrestore" ]
      deps = [
@@ -101,7 +97,7 @@ index 88668a0..0c9785e 100644
        ":browser_window_header",
        ":tab_ui_helper",
        "//base",
-@@ -557,6 +558,7 @@ if (!is_android) {
+@@ -536,6 +537,7 @@
      sources = [ "browser_live_tab_context.cc" ]
      public_deps = [ ":browser_live_tab_context" ]
      deps = [

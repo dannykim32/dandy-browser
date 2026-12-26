@@ -5,6 +5,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_commands.h"
+#include "chrome/browser/ui/tab_ui_helper.h"
 #include "chrome/browser/ui/tabs/tab_change_type.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
@@ -95,9 +96,15 @@ IN_PROC_BROWSER_TEST_F(SidebarSplitDropBrowserTest, IdleTabSignalsKeepRows) {
   ASSERT_TRUE(unchanged.view());
   views::ViewTracker row(Row(Root(), u"Source"));
   ASSERT_TRUE(row.view());
-  for (auto change : {TabChangeType::kResourceUsageOnly,
-                      TabChangeType::kAttentionOnly}) {
-    strip->NotifyTabChanged(strip->GetTabAtIndex(1), change);
+  auto* tab = strip->GetTabAtIndex(1);
+  strip->NotifyTabChanged(tab, TabChangeType::kResourceUsageOnly);
+  base::RunLoop().RunUntilIdle();
+  ASSERT_TRUE(row.view());
+
+  auto* helper = TabUIHelper::From(tab);
+  ASSERT_TRUE(helper);
+  for (bool needs_attention : {true, false}) {
+    helper->SetNeedsAttention(needs_attention);
     base::RunLoop().RunUntilIdle();
     ASSERT_TRUE(row.view());
   }

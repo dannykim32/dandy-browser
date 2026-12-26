@@ -1,7 +1,6 @@
-diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -3076,6 +3076,8 @@
+@@ -2962,6 +2962,8 @@
  }
  
  bool BrowserView::IsToolbarVisible() const {
@@ -10,7 +9,7 @@ diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/v
  #if BUILDFLAG(IS_MAC)
    // Immersive full screen makes it possible to display the toolbar when
    // kShowFullscreenToolbar is not set.
-@@ -3690,6 +3692,11 @@
+@@ -3613,6 +3615,11 @@
  }
  
  std::u16string BrowserView::GetWindowTitle() const {

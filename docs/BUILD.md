@@ -2,7 +2,7 @@
 
 Use an Apple Silicon Mac with Git, Python 3.11 or newer, full Xcode and enough free space for Chromium. Open Xcode to complete its license and macOS setup. The doctor checks the selected SDK and links a small arm64 AppKit program. The setup script checks for at least 100 GiB before an initial checkout. Allow additional space for compilation and Xcode.
 
-Chromium 159 compiles ANGLE's internal shaders during the build. In Xcode, open **Xcode → Settings → Components**, find **Metal Toolchain**, click **Get**, and wait for installation to finish. The command-line equivalent is `xcodebuild -downloadComponent MetalToolchain`. Run `python3 scripts/chromium.py doctor` to check that the selected toolchain can compile and link a macOS Metal shader.
+Chromium 160 compiles ANGLE's internal shaders during the build. In Xcode, open **Xcode → Settings → Components**, find **Metal Toolchain**, click **Get**, and wait for installation to finish. The command-line equivalent is `xcodebuild -downloadComponent MetalToolchain`. Run `python3 scripts/chromium.py doctor` to check that the selected toolchain can compile and link a macOS Metal shader.
 
 Use a checkout path without spaces. From the project root:
 

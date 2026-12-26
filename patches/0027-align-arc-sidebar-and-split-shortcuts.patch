@@ -32,28 +32,6 @@
                Item(IDS_CUSTOMIZE_TOUCH_BAR)
                    .tag(IDC_CUSTOMIZE_TOUCH_BAR)
                    .action(@selector(toggleTouchBarCustomizationPalette:))
---- a/chrome/browser/ui/browser_command_controller.cc
-+++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -724,6 +724,9 @@
-       ToggleVerticalTabs(browser_);
-       break;
-     case IDC_TOGGLE_VERTICAL_TABS_COLLAPSE:
-+      if (personal::RunTabShortcutIfRegistered(
-+              browser_, personal::TabShortcutAction::kToggleSidebar))
-+        break;
- #if !BUILDFLAG(IS_MAC)
-       // On Mac, the logging for both the keyboard shortcut and the view menu
-       // is handled in BrowserNativeWidgetMac::ExecuteCommand to correctly
-@@ -876,6 +879,9 @@
-       MoveActiveTabToNewWindow(browser_);
-       break;
-     case IDC_NEW_SPLIT_TAB:
-+      if (personal::RunTabShortcutIfRegistered(
-+              browser_, personal::TabShortcutAction::kAddSplit))
-+        break;
-       if (!browser_->tab_strip_model()->GetActiveTab()->IsSplit()) {
-         NewSplitTab(browser_, split_tabs::SplitTabLayout::kSideBySide,
-                     split_tabs::SplitTabCreatedSource::kKeyboardShortcut);
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
 @@ -1174,6 +1174,9 @@

@@ -680,12 +680,12 @@ class Sidebar final : public views::View,
     recent_tabs_->RecordActiveTab();
     QueueRefresh();
   }
-  void OnTabChangedAt(tabs::TabInterface* tab, TabChangeType change) override {
-    // No attention badge or resource counter is displayed. Keep the existing
-    // buttons and focus. Loading signals still reconcile saved destinations
-    // and titles even when no favicon or title notification follows.
-    if (change == TabChangeType::kResourceUsageOnly ||
-        change == TabChangeType::kAttentionOnly)
+  void OnTabChanged(tabs::TabHandle handle, TabChangeType change) override {
+    // No resource counter is displayed. Keep the existing buttons and focus.
+    // Loading signals still reconcile saved destinations and titles even when
+    // no favicon or title notification follows.
+    auto* tab = handle.Get();
+    if (!tab || change == TabChangeType::kResourceUsageOnly)
       return;
     WorkspaceController::Get().ScheduleSharedPageCheck();
     RefreshPeer();
@@ -708,8 +708,9 @@ class Sidebar final : public views::View,
       tab_update_.Start(FROM_HERE, base::Milliseconds(16), this,
                         &Sidebar::QueueRefresh);
   }
-  void OnTabPinnedStateChanged(tabs::TabInterface*, int index) override {
+  void OnTabPinnedStateChanged(tabs::TabHandle tab) override {
     auto* tabs = browser_->GetTabStripModel();
+    const int index = tabs->GetIndexOfTab(tab);
     if (writable_ && space_id_ == SpaceIdentity::GetId(browser_) &&
         index >= 0 && index < tabs->count()) {
       const auto id = TabIdentity::GetId(tabs->GetWebContentsAt(index));
@@ -3309,7 +3310,7 @@ class Sidebar final : public views::View,
   std::map<std::string, gfx::Image> dormant_favicons_;
   std::set<std::string> requested_favicons_;
   base::CancelableTaskTracker favicon_tracker_;
-  std::map<raw_ptr<views::View, CtnExperimental>, std::string> context_views_;
+  std::map<raw_ptr<views::View>, std::string> context_views_;
   std::unordered_map<std::string, int> tab_indices_;
   std::vector<std::string> visible_ids_;
   std::vector<std::string> pin_ids_;

@@ -94,18 +94,18 @@ index d645df9772960fd765448e5d51ed5d6199e8dd87..f0606f3547e9ed02ac35a9e91c2ebd7b
  #endif  // CHROME_BROWSER_UI_VIEWS_OMNIBOX_OMNIBOX_POPUP_VIEW_WEBUI_H_
 --- a/chrome/browser/ui/views/omnibox/omnibox_popup_host.h
 +++ b/chrome/browser/ui/views/omnibox/omnibox_popup_host.h
-@@ -11,6 +11,10 @@
+@@ -6,6 +6,10 @@
+ #define CHROME_BROWSER_UI_VIEWS_OMNIBOX_OMNIBOX_POPUP_HOST_H_
  
- #include "ui/gfx/range/range.h"
- 
+ #include <memory>
++
 +namespace views {
 +class Widget;
 +}  // namespace views
-+
+ 
  class OmniboxPopupDeactivationBlocker;
  class OmniboxPopupWebUIBaseContent;
- 
-@@ -22,6 +26,10 @@
+@@ -18,6 +22,10 @@
  class OmniboxPopupHost {
   public:
    virtual ~OmniboxPopupHost() = default;

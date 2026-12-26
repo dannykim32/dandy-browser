@@ -31,6 +31,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_attributes_entry.h"
 #include "chrome/browser/profiles/profile_attributes_storage.h"
+#include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/sessions/session_restore.h"
 #include "chrome/browser/sessions/session_service.h"
@@ -1280,7 +1281,8 @@ void WorkspaceController::Create(BrowserWindowInterface* source,
     return;
   }
   ProfileManager::CreateMultiProfileAsync(
-      base::UTF8ToUTF16(name), 0, false,
+      base::UTF8ToUTF16(name), profiles::GetPlaceholderAvatarIndex(),
+      /*is_hidden=*/false,
       base::BindOnce(
           [](WorkspaceController* self, uint64_t expected, Space created,
              Profile* profile) {

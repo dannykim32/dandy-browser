@@ -1,14 +1,3 @@
---- a/chrome/browser/ui/browser_command_controller.cc
-+++ b/chrome/browser/ui/browser_command_controller.cc
-@@ -776,6 +776,8 @@
-       break;
-     }
-     case IDC_CLOSE_TAB:
-+      if (personal::CloseLastSavedPageIfRegistered(browser_))
-+        break;
-       base::RecordAction(base::UserMetricsAction("CloseTabByKey"));
-       CloseTab(browser_);
-       break;
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
 @@ -3051,6 +3051,8 @@

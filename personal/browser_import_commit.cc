@@ -8,6 +8,7 @@
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
 #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/bookmarks/browser/bookmark_model_load_waiter.h"
@@ -133,7 +134,8 @@ void Commit(Plan plan, Done done) {
   }
   auto label = base::UTF8ToUTF16(plan.name);
   ProfileManager::CreateMultiProfileAsync(
-      label, 0, false,
+      label, profiles::GetPlaceholderAvatarIndex(),
+      /*is_hidden=*/false,
       base::BindOnce(&Created, std::move(plan), std::move(done)));
 }
 }  // namespace personal::migration

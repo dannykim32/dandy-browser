@@ -50,11 +50,9 @@ index 33cdaad9d20d06bd94c9ec0c701178b54f10bc32..20954351bfcd7f87d714cc3401639f94
    registry->RegisterBooleanPref(prefs::kTabSearchPinnedToTabstrip, true);
    registry->RegisterBooleanPref(prefs::kOrganizerPanelPinnedToTabstrip, true);
    registry->RegisterBooleanPref(prefs::kEverythingMenuPinnedToTabstrip, true);
-diff --git a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
-index 8bb4bf68933679e18f6981d2949500161e94e109..bfd8155fc0e82c6adf3e8ff1ba7b17d9d5c08b02 100644
 --- a/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/base_tab_strip_region_view.cc
-@@ -609,7 +609,9 @@ void BaseTabStripRegionView::OnChildrenAdded(
+@@ -626,7 +626,9 @@
      }
    }
    hover_tab_selector_->CancelTabTransition();
@@ -65,9 +63,9 @@ index 8bb4bf68933679e18f6981d2949500161e94e109..bfd8155fc0e82c6adf3e8ff1ba7b17d9
  }
  
  void BaseTabStripRegionView::OnChildrenRemoved() {
-@@ -619,7 +621,9 @@ void BaseTabStripRegionView::OnChildrenRemoved() {
- 
- void BaseTabStripRegionView::OnChildMoved(TabCollectionNode* moved_node) {
+@@ -638,7 +640,9 @@
+     TabCollectionNode* moved_node,
+     const TabCollectionNode* src_parent_node) {
    hover_tab_selector_->CancelTabTransition();
 -  tab_strip_view_->OnChildMoved(moved_node);
 +  if (tab_strip_view_ && tab_strip_view_->GetVisible()) {
@@ -76,7 +74,7 @@ index 8bb4bf68933679e18f6981d2949500161e94e109..bfd8155fc0e82c6adf3e8ff1ba7b17d9
  }
  
  void BaseTabStripRegionView::OnActiveTabChanged(
-@@ -628,7 +632,9 @@ void BaseTabStripRegionView::OnActiveTabChanged(
+@@ -647,7 +651,9 @@
      hover_card_controller_->UpdateHoverCard(
          nullptr, HoverCardUpdateType::kSelectionChanged);
    }
@@ -87,11 +85,9 @@ index 8bb4bf68933679e18f6981d2949500161e94e109..bfd8155fc0e82c6adf3e8ff1ba7b17d9
  }
  
  
-diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index f1efeda7db616818b8129a2915f051c7107a14ed..616022252edf806ff9e6414e8361d3116d02f07d 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -1651,12 +1651,13 @@ void BrowserView::OnVerticalTabStripModeChanged(
+@@ -1411,11 +1411,12 @@
  // BrowserView, BrowserWindow implementation:
  
  void BrowserView::Show() {
@@ -100,13 +96,12 @@ index f1efeda7db616818b8129a2915f051c7107a14ed..616022252edf806ff9e6414e8361d311
    if (browser_widget_->IsClosed()) {
      return;
    }
- 
-+  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
 +
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+ 
    if (auto* manager = InitialWebUIManager::From(browser())) {
      if (manager->RequestDeferShow(base::BindOnce(
-             &BrowserView::Show, weak_ptr_factory_.GetWeakPtr()))) {
-@@ -1761,7 +1762,6 @@ void BrowserView::Close() {
+@@ -1540,13 +1541,14 @@
  }
  
  void BrowserView::Activate() {
@@ -114,23 +109,24 @@ index f1efeda7db616818b8129a2915f051c7107a14ed..616022252edf806ff9e6414e8361d311
    if (browser_widget_->IsClosed()) {
      // Since the activation is asynchronous, it's possible that the browser has
      // been closed before the activation is ready, in this case, we don't have
-@@ -1769,6 +1769,8 @@ void BrowserView::Activate() {
+     // to continue.
      return;
    }
- 
-+  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
 +
++  if (!personal::WorkspaceController::Get().MayPresent(browser(), true)) return;
+ 
    if (auto* manager = InitialWebUIManager::From(browser())) {
      if (manager->RequestDeferShow(base::BindOnce(
-             &BrowserView::Activate, weak_ptr_factory_.GetWeakPtr()))) {
 --- a/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_strip_view.cc
-@@ -403,7 +403,7 @@
+@@ -386,7 +386,9 @@
    if (visible && is_first_window_presentation_) {
      is_first_window_presentation_ = false;
      // Only scroll-in the active tab for the first window presentation.
--    if (collection_node_) {
-+    if (GetVisible() && collection_node_) {
-       OnActiveTabChanged(collection_node_->GetController()->GetActiveTab());
-     }
+-    OnActiveTabChanged(collection_node_->GetController()->GetActiveTab());
++    if (GetVisible()) {
++      OnActiveTabChanged(collection_node_->GetController()->GetActiveTab());
++    }
    }
+ }
+ 

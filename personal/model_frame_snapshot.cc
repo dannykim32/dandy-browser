@@ -6,9 +6,9 @@
 #include "base/supports_user_data.h"
 #include "base/time/time.h"
 #include "content/browser/renderer_host/render_frame_host_impl.h"
-#include "content/common/frame.mojom.h"
 #include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
+#include "third_party/blink/public/mojom/frame/frame.mojom.h"
 #include "ui/accessibility/ax_mode.h"
 #include "ui/accessibility/ax_tree_update.h"
 
@@ -30,7 +30,7 @@ bool IsModelTaskTab(content::WebContents* tab) {
 
 void CaptureModelFrame(content::RenderFrameHost& frame,
                        base::OnceCallback<void(ui::AXTreeUpdate)> callback) {
-  auto params = content::mojom::SnapshotAccessibilityTreeParams::New();
+  auto params = blink::mojom::SnapshotAccessibilityTreeParams::New();
   params->ax_mode = ui::AXMode::kWebContents | ui::AXMode::kExtendedProperties |
                     ui::AXMode::kScreenReader;
   params->max_nodes = kModelPageNodeLimit;
