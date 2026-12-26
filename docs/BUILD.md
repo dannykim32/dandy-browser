@@ -27,6 +27,8 @@ test_profile="$(mktemp -d)"
 
 Quit that instance before running a different build. See [contributing](../CONTRIBUTING.md) to build native tests and [distribution](DISTRIBUTION.md) to build and stage a standalone app.
 
+See the [Beta 17 migration report](BETA_17.md) for the Chromium 160 test results and recovery checks.
+
 ## Try the assistant on a fictional page
 
 Use the app under `.build/releases/candidate/unsigned/` after the distribution staging step. The development build and the staged bundle include the Python adapter. This walkthrough uses the staged bundle. Python 3.11 or newer meets the source build requirements. For the connector alone, Python 3.9 or newer and either the Codex or Claude Code host are required on the same Mac.
