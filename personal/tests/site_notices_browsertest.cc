@@ -12,6 +12,7 @@
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "components/history/core/browser/history_service.h"
@@ -68,6 +69,27 @@ class SiteNoticesTest : public InProcessBrowserTest {
  public:
   SiteNoticesTest() { UseSoftwareCompositing(); }
 };
+
+IN_PROC_BROWSER_TEST_F(SiteNoticesTest, ReportProblemRequiresConfirmation) {
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* menu = SpaceOptionsForTesting(browser());
+  ASSERT_TRUE(menu);
+  size_t index = 0;
+  while (index < menu->GetItemCount() &&
+         menu->GetLabelAt(index) != u"Report a problem…")
+    ++index;
+  ASSERT_LT(index, menu->GetItemCount());
+  ASSERT_TRUE(menu->IsEnabledAt(index));
+  auto* tabs = browser()->GetTabStripModel();
+  const int before = tabs->count();
+  menu->ActivatedAt(index);
+  const auto* title = u"Report a problem";
+  ASSERT_TRUE(base::test::RunUntil([&] { return FindDialog(root, title); }));
+  EXPECT_EQ(before, tabs->count());
+  FindDialog(root, title)->CancelDialog();
+  ASSERT_TRUE(base::test::RunUntil([&] { return !FindDialog(root, title); }));
+  EXPECT_EQ(before, tabs->count());
+}
 
 IN_PROC_BROWSER_TEST_F(SiteNoticesTest, OnlyFreshVerifiedDomains) {
   const auto now = base::Time::Now();

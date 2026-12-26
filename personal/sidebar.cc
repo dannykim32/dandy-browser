@@ -142,6 +142,7 @@ constexpr int kOneWindow = 55;
 constexpr int kMirrorWindow = 56;
 constexpr int kMirrorTab = 57;
 constexpr int kCopyHere = 58;
+constexpr int kReportProblem = 59;
 constexpr int kOtherWindowFirst = 2000;
 constexpr int kOtherWindowEnd = 3000;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
@@ -798,6 +799,12 @@ class Sidebar final : public views::View,
                 base::Seconds(3));
       return;
     }
+    if (command == kReportProblem) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, base::BindOnce(&Sidebar::ReportProblem,
+                                    weak_factory_.GetWeakPtr()));
+      return;
+    }
     if (command == kSiteNotices) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
           FROM_HERE, base::BindOnce(&Sidebar::ConfigureSiteNotices,
@@ -1042,6 +1049,9 @@ class Sidebar final : public views::View,
                                           : SplitAction::kSeparate;
       return writable_ && CanRunSplitAction(browser_, context_id_, action);
     }
+    if (command == kReportProblem || command == kCheckUpdates ||
+        command == kAutomaticUpdates)
+      return true;
     if (command == 13)
       return CanChangeTabLayout(browser_);
     return command < 20 || (command >= 1000 && command < 2000) || writable_;
@@ -1083,7 +1093,7 @@ class Sidebar final : public views::View,
         gfx::FontList().DeriveWithSizeDelta(4).DeriveWithWeight(
             gfx::Font::Weight::SEMIBOLD));
     welcome_detail_ = welcome_->AddChildView(std::make_unique<views::Label>(
-        u"Preview tabs and bookmarks before importing."));
+        u"Preview tabs and bookmarks. Passwords and sign-ins stay behind."));
     welcome_detail_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
     welcome_detail_->SetMultiLine(true);
     welcome_detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
@@ -2165,6 +2175,35 @@ class Sidebar final : public views::View,
       report_bubble_ = widget->GetWeakPtr();
     widget->Show();
   }
+  void ReportProblem() {
+    if (!CanHandleAccelerators())
+      return;
+    auto model =
+        ui::DialogModel::Builder()
+            .SetInternalName("DandyReportProblem")
+            .SetTitle(u"Report a problem")
+            .AddParagraph(ui::DialogModelLabel(
+                u"Dandy build " + updates::InstalledBuild() +
+                u". GitHub issues are public. Leave out private links, "
+                u"account details and screenshots with personal information."))
+            .AddParagraph(ui::DialogModelLabel(
+                u"For security issues, use the private reporting link on "
+                u"GitHub. Dandy attaches no logs or browsing data."))
+            .AddOkButton(
+                base::BindOnce(&Sidebar::OpenReportPage,
+                               weak_factory_.GetWeakPtr()),
+                ui::DialogModel::Button::Params().SetLabel(u"Open GitHub"))
+            .AddCancelButton(base::DoNothing())
+            .Build();
+    ShowNoticeBubble(space_options_, std::move(model));
+  }
+  void OpenReportPage() {
+    content::OpenURLParams params(
+        GURL("https://github.com/dannykim32/dandy-browser/issues/new/choose"),
+        content::Referrer(), WindowOpenDisposition::kNewForegroundTab,
+        ui::PAGE_TRANSITION_LINK, false);
+    browser_->OpenURL(params, {});
+  }
   void ConfigureSiteNotices() {
     if (!CanHandleAccelerators()) {
       return;
@@ -2245,6 +2284,8 @@ class Sidebar final : public views::View,
   }
   void RefreshUpdate() {
     site_notice_->SetEnabledTextColors(palette_.ink);
+    if (updates::Ready())
+      restart_->SetText(updates::RestartLabel());
     restart_->SetVisible(updates::Ready());
     restart_->SetEnabledTextColors(palette_.ink);
     restart_->SetBackground(
@@ -2976,9 +3017,10 @@ class Sidebar final : public views::View,
     }
     menu_->AddItem(kImportBrowser, u"Import from Chrome or Arc…");
     menu_->AddItem(13, u"Toggle sidebar");
+    menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_->AddItem(kReportProblem, u"Report a problem…");
     if (updates::Available()) {
-      menu_->AddSeparator(ui::NORMAL_SEPARATOR);
-      menu_->AddItem(kCheckUpdates, updates::Ready() ? u"Restart to update"
+      menu_->AddItem(kCheckUpdates, updates::Ready() ? updates::RestartLabel()
                                                     : u"Check for updates…");
       menu_->AddItem(kAutomaticUpdates, updates::Automatic()
                                             ? u"Turn off automatic updates"

@@ -3,6 +3,8 @@
 #ifndef PERSONAL_UPDATES_H_
 #define PERSONAL_UPDATES_H_
 
+#include <string>
+
 #include "base/callback_list.h"
 
 namespace personal::updates {
@@ -13,6 +15,8 @@ namespace personal::updates {
 base::CallbackListSubscription Observe(base::RepeatingClosure callback);
 bool Available();
 bool Ready();
+std::u16string RestartLabel();
+std::u16string InstalledBuild();
 bool Automatic();
 void SetAutomatic(bool enabled);
 void Check();

@@ -1,17 +1,17 @@
 name: Browser bug
-description: Report a reproducible problem in an experimental preview.
+description: Report a reproducible problem in an Dandy beta.
 body:
   - type: markdown
     attributes:
       value: |
-        Describe one problem with a small example. Include the preview/version you tested.
+        Describe one problem with a small example. This report will be public.
         Please omit credentials, private page contents and whole browser profiles.
   - type: input
     id: browser_version
     attributes:
       label: Browser version or preview cut
-      description: The app version is in Dandy → About Dandy. Add the preview cut if known.
-      placeholder: e.g. 157.0.8103.79 / C70
+      description: Find the build number in Space options → Report a problem, or enter your beta number.
+      placeholder: e.g. Beta 16 or 8154.113.16
     validations:
       required: true
   - type: input
