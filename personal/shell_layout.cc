@@ -41,6 +41,10 @@ BrowserViewLayoutImpl::ProposedLayout ShellLayout::CalculateProposedLayout(
   auto layout = BrowserViewTabbedLayoutImpl::CalculateProposedLayout(params);
   if (!SidebarLayout())
     return layout;
+  // Chromium reserves a separator below the horizontal toolbar. Clear it
+  // before applying bounds. Hiding it in post-layout briefly shrinks the
+  // page by one pixel and dismisses extension menus that close on resize.
+  views().multi_contents_view->SetShouldShowTopSeparator(false);
   const bool collapsed = views().browser_view->GetProperty(kShellCollapsedKey);
   const auto area = params.visual_client_area;
   const int sidebar_width =
@@ -148,7 +152,6 @@ void ShellLayout::DoPostLayoutVisualAdjustments(
     if (auto* background = view->background()->AsA<CustomCornersBackground>())
       background->SetVisible(false);
   }
-  views().multi_contents_view->SetShouldShowTopSeparator(false);
   views().multi_contents_view->SetBackgroundRadii(gfx::RoundedCornersF(10));
 }
 }  // namespace personal

@@ -11,6 +11,7 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/contents_web_view.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "content/public/test/browser_test.h"
@@ -32,6 +33,7 @@
 #include "ui/views/controls/resize_area_delegate.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/view_class_properties.h"
+#include "ui/views/view_observer.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 
@@ -198,6 +200,31 @@ IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,
     ASSERT_TRUE(folder);
     EXPECT_EQ(gfx::ALIGN_CENTER, folder->GetHorizontalAlignment());
   }
+}
+
+IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,
+                       RelayoutKeepsPageBoundsStable) {
+  WideWindow();
+  auto* page = browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::NavigateToURL(
+      page, GURL("data:text/html,<input type=password>")));
+  Layout();
+
+  // Even a transient one-pixel change can dismiss an extension's in-field
+  // menu. Comparing only the final bounds misses the intermediate resize.
+  class BoundsObserver : public views::ViewObserver {
+   public:
+    void OnViewBoundsChanged(views::View*) override { ++changes; }
+    int changes = 0;
+  } observer;
+  auto* web_view = View()->contents_web_view_for_testing();
+  web_view->AddObserver(&observer);
+  Layout();
+  Layout();
+  EXPECT_EQ(0, observer.changes);
+  Widen(40, true);
+  EXPECT_GT(observer.changes, 0);
+  web_view->RemoveObserver(&observer);
 }
 
 IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,
