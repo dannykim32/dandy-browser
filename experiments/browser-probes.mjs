@@ -22,6 +22,7 @@ export async function launch(src, binary, home, env = {}, options = {}) {
     env: {...process.env, ...env, HOME: home, CFFIXED_USER_HOME: home},
     ignoreDefaultArgs,
     args: ['--use-mock-keychain',
+      ...(options.recoverCrash ? ['--restore-last-session'] : []),
       ...(prepareComponents ? [] : ['--disable-background-networking',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']),
       ...(localProxyPort ? ['--proxy-server=http://127.0.0.1:' + localProxyPort] : []),
