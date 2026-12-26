@@ -75,13 +75,24 @@ try {
   urls.push(origin + '/latest');
   await latest.goto(urls.at(-1));
   await delay(6000); // Allow Chromium's delayed session write to reach disk.
+  // Preferences are written asynchronously. Killing too early can leave a
+  // clean exit marker and accidentally test an ordinary restart twice.
+  const exitType = async () => JSON.parse(await readFile(
+      join(home, 'profile', 'Default', 'Preferences'), 'utf8')).profile.exit_type;
+  const deadline = Date.now() + 30000;
+  while (await exitType() !== 'Crashed' && Date.now() < deadline) {
+    await delay(200);
+  }
+  assert.equal(await exitType(), 'Crashed', 'missing crash marker before kill');
   const child = browser.process();
   assert.ok(child.spawnargs.includes('--user-data-dir=' + join(home, 'profile')));
   const exited = once(child, 'exit');
-  child.kill('SIGKILL');
-  await exited;
+  assert.ok(child.kill('SIGKILL'));
+  const [, signal] = await exited;
+  assert.equal(signal, 'SIGKILL');
   browser = null;
   await delay(1000);
+  assert.equal(await exitType(), 'Crashed', 'unexpected clean shutdown');
   for (const forced of [true, false]) {
     browser = await launch(src, binary, home, {}, {restoreSession: true, recoverCrash: forced});
     await verify(forced ? 'crash restore' : 'clean restart');

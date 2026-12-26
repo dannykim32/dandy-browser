@@ -18,11 +18,15 @@ export async function launch(src, binary, home, env = {}, options = {}) {
   if (options.restoreSession) ignoreDefaultArgs.push('about:blank');
   return puppeteer.launch({
     executablePath, protocolTimeout: 30000,
+    targetFilter: options.targetFilter,
     userDataDir: join(home, 'profile'), headless, pipe: true, enableExtensions,
     env: {...process.env, ...env, HOME: home, CFFIXED_USER_HOME: home},
     ignoreDefaultArgs,
     args: ['--use-mock-keychain',
-      ...(options.recoverCrash ? ['--restore-last-session'] : []),
+      // Explicit, headless recovery only. Chromium otherwise waits for the
+      // crash prompt even with --restore-last-session, to avoid a crash loop.
+      ...(headless && options.recoverCrash ?
+        ['--restore-last-session', '--hide-crash-restore-bubble'] : []),
       ...(prepareComponents ? [] : ['--disable-background-networking',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']),
       ...(localProxyPort ? ['--proxy-server=http://127.0.0.1:' + localProxyPort] : []),
