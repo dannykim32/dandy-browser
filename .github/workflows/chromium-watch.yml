@@ -24,3 +24,8 @@ jobs:
       - name: Review new stable releases including staged rollouts
         if: ${{ !cancelled() }}
         run: python3 scripts/check_upstream_release.py --include-staged
+      - name: Check the release people receive
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_shipped_release.py

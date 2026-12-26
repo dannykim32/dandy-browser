@@ -50,7 +50,7 @@ Dandy shipped release check, 2026-12-26 05:32:56 UTC
 Compares public records only. It does not verify signatures or download the app.
 
 Offered build:       8154.113.16 (v0.1.0-beta.16)
-Tag commit:          71811f98cf89d75c3d82c9197c4fd768d7c117af
+Tag commit:          516e821298554482cbe31c6ce005e81d30f4d427
 Shipped engine:      159.0.8154.113
 Shipped list:        active, collected 2026-12-24 06:13:47 UTC
   Age:               1 days 23 hours
@@ -65,9 +65,9 @@ REVIEW NEEDED: Stable 160.0.8195.44 is in early rollout. Read its release notes 
 A version number alone does not show whether a security fix is missing.
 ```
 
-## Proposed daily step
+## Daily check
 
-Not enabled. Add it to `.github/workflows/chromium-watch.yml` after the existing steps, which should stay:
+Enabled in [Chromium release watch](../.github/workflows/chromium-watch.yml). This final step runs daily and on manual runs, even if an earlier check fails. Cancelling the job skips it.
 
 ```yaml
       - name: Check the release people receive
