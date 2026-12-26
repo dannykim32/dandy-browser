@@ -14,67 +14,30 @@ It does not cover Chromium's networking or signature library. The native tests d
 
 ## Set up on the personal signing Mac
 
-The proposed site is `https://dannykim32.github.io/dandy-lists/hosts.txt` in the separate `dandy-lists` repository. Confirm the final Pages address before shipping. Changing it requires an app update. Browser downloads stay opt-in. The commands below create local files only.
-
-Use Terminal in the browser repository. Confirm `openssl version` reports OpenSSL 3 or 4. Choose two independent passphrases. Enter them at OpenSSL's prompts. Keep private files and passphrases off GitHub, chat, shell history and cloud sync. Use an encrypted removable volume with file ownership enabled for the recovery key. Replace `Dandy Backup` below with its mounted name.
-
-```sh
-weekly="$HOME/.dandy-list-signing"
-spare="/Volumes/Dandy Backup/dandy-recovery"
-python3 scripts/prepare_list_channel.py generate weekly "$weekly"
-python3 scripts/prepare_list_channel.py check weekly "$weekly"
-python3 scripts/prepare_list_channel.py generate recovery "$spare"
-```
-
-Eject and remount the recovery drive. Test the saved key directly from the drive. The test signs a random challenge that cannot be used as a list. If public export was interrupted after generating a private key, use `export` in place of `generate` in the same command.
-
-```sh
-python3 scripts/prepare_list_channel.py check recovery "$spare"
-```
-
-Only the two **.pub** files should travel. When ready for the activation review, run the following on a dedicated branch with the two public files. This creates a new local site directory and edits the browser's channel configuration. It does not deploy either.
-
-```sh
-python3 scripts/prepare_list_channel.py configure \
-  https://dannykim32.github.io/dandy-lists/hosts.txt \
-  "$weekly/weekly.pub" "$spare/recovery.pub" ../dandy-lists
-git diff -- personal/site_protection_channel.inc
-```
-
-Eject the recovery drive and store it separately. For the initial list, use the two commands below with `--first`, skipping the pull. Initialize the separate site repository, review and commit only `.nojekyll`, `README.md` and `hosts.txt`. Confirm the deployed URL serves the exact file without redirects. Complete [the activation checks](#turning-it-on) before releasing a browser with these pins.
+Follow the [personal Mac installation guide](WEEKLY_MAC.md) once. The [installer](../scripts/weekly_mac.py) uses the personal GitHub CLI interactively to create the dedicated public site, grant one deploy key and enable Pages. Its background job has no GitHub CLI login dependency. The [publisher](../scripts/weekly_lists.py) uses an isolated Git directory, a fixed repository, the `pages` branch and [GitHub’s published SSH host key](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints). It pushes only the README, .nojekyll and hosts.txt. GitHub account access alone cannot produce an accepted signature.
 
 ## Weekly release
 
-`site` is a local copy of the repository that serves the list.
+The [calendar job](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html) and its failure handling are described in [the guide](WEEKLY_MAC.md#after-installation). There is no routine manual release step. Each provider must change since the previous release. The scheduled job never accepts a change above the manual review threshold. It checks the local signature and compares the local, Git and deployed copies before signing a new version. An interrupted push retries only the exact signed bytes. It will not force-push or reset the version on a missing repository.
+
+## Correct a mistake or recover from key loss
+
+Stop the schedule first. Confirm the bad host, add it to [the exceptions file](../config/site_protection_exceptions.txt) with a date and link, and update the frozen copy under `~/.dandy-list-publisher/config/` as well. Notify the provider. For a manual correction use a clean clone of the site's `pages` branch, and a browser checkout containing the reviewed public channel pins. Compare the remote, live and installed versions. Resolve any pending upload first. Use the offline recovery key only during supervised recovery.
 
 ```sh
-git -C ../dandy-lists pull --ff-only
-python3 scripts/site_protection_publish.py prepare --site ../dandy-lists --candidate "$TMPDIR/list.inc"
-```
-
-This contacts both providers and prints how many hosts were added and removed. It signs nothing. If the change looks ordinary:
-
-```sh
-python3 scripts/site_protection_publish.py publish --site ../dandy-lists --candidate "$TMPDIR/list.inc" \
-  --key-id weekly --private-key "$HOME/.dandy-list-signing/weekly.pem"
-git -C ../dandy-lists add -- hosts.txt
-git -C ../dandy-lists commit -m "Update list" -- hosts.txt && git -C ../dandy-lists push
+site=../dandy-lists
+git -C "$site" pull --ff-only
+python3 scripts/site_protection_publish.py prepare --site "$site" --candidate "$TMPDIR/list.inc"
+# Review the counts and collection time before signing.
+python3 scripts/site_protection_publish.py publish --site "$site" --candidate "$TMPDIR/list.inc" \
+  --key-id recovery --private-key "/Volumes/Dandy Backup/dandy-recovery/recovery.pem"
+git -C "$site" add -- hosts.txt
+git -C "$site" commit -m "Correct phishing list" -- hosts.txt
+git -C "$site" push origin HEAD:pages
 python3 scripts/site_protection_publish.py status
 ```
 
-`publish` picks the next version, signs, checks the result as a browser would and replaces one local file. It refuses a key that is not pinned, data older than the published list, a damaged published list, and a change to more than half of the hosts unless you pass `--accept-change`. For the very first release, pass `--first` to both commands.
-
-The push is the only step that reaches users. `status` downloads the public file and checks it.
-
-## Correct a mistake
-
-1. Confirm the report. Add the exact host to [`site_protection_exceptions.txt`](../config/site_protection_exceptions.txt) with a date and link.
-2. Run the weekly release now. The host is left out of this and every later list, including the one bundled with the app.
-3. Tell the provider.
-
-Running browsers receive the correction within about a day. Never republish an old file. Browsers refuse it.
-
-The same file already protects widely used sign-in hosts from a provider mistake. It matches exact names only.
+Verify that Pages serves those exact bytes before replacing the publisher's `site/hosts.txt` with the verified file and re-enabling. If the weekly key is lost, keep signing manually with the spare until an app release pins the replacement. If stolen, revoke it in a new browser release. An automatic refresh never revokes a key.
 
 ## If something goes wrong
 
@@ -104,13 +67,9 @@ The same file already protects widely used sign-in hosts from a provider mistake
 
 ### Keys: one for use, one spare
 
-1. Create two Ed25519 keys on the signing Mac, each protected by its own passphrase. Neither is the app-update key.
-2. Keep the first there for weekly releases. Keep the second only on offline storage somewhere else.
-3. Pin both public keys. The spare then works at once, without an app release.
-4. Before launch, sign a test file with the spare **from its backup** and verify it. An untested backup may not work.
-5. Replace a key only when it is lost, exposed or the person holding it changes.
+The [Swift helper](../scripts/weekly_signer.swift) creates the weekly Ed25519 key in the login Keychain without syncing it. It signs locally without requiring a weekly passphrase prompt. The encrypted recovery PEM stays on a separate volume. The [deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys) is an independent, unencrypted SSH credential in the owner's private folder. It grants write access only to the dedicated repository. Keep FileVault on. Someone controlling the logged-in account could invoke the signer and push a bad list. Revoke the deploy key and replace the affected public signing key in the browser if that occurs.
 
-Do not put a key in GitHub Actions at launch. Signing in CI would remove the weekly task, but anyone who took over the GitHub account could then publish and sign. Today they would need the signing Mac too.
+The scheduler runs a private copy of reviewed sources, never code pulled from the site. Apply reviewed changes to that copy while the job is stopped, retaining its local state and keys. Test with `enable` after changes. Rebuilding the signing helper can require authorizing the new executable in Keychain.
 
 ## Maintenance plan
 
@@ -120,14 +79,14 @@ Do not put a key in GitHub Actions at launch. Signing in CI would remove the wee
 | 2 | Host | GitHub Pages in a separate repository |
 | 3 | Own domain | Only if one is already maintained |
 | 4 | Who holds the key and the spare | Weekly key on the personal signing Mac, spare on offline storage |
-| 5 | How often to publish | Weekly by hand. **Phishing sites are often short-lived, so weekly lists will miss many.** Daily would protect better but needs automatic signing |
+| 5 | How often to publish | Weekly on the personal Mac. **Phishing sites are often short-lived, so weekly lists will miss many.** A shorter interval would require retesting the change and freshness rules |
 | 6 | Off by default, or ask on first run? | Off by default. Users opt in from Settings |
 
 ## Turning it on
 
 After those decisions, in one reviewed change:
 
-1. Fill in the address and both public keys. A half-filled file stops the tests and release staging.
+1. Save only the two public lines as `weekly.pub` and `recovery.pub` in a temporary directory. Use `python3 scripts/prepare_list_channel.py configure https://dannykim32.github.io/dandy-lists/hosts.txt /path/to/weekly.pub /path/to/recovery.pub /path/to/new-empty-staging-site` to populate the browser pins. Discard the generated site template after review. The Mac already published the live site. A half-filled file stops the tests and release staging.
 2. Update `test_no_channel_is_pinned`, name the host in [Privacy and data](PRIVACY_AND_DATA.md), and update [SECURITY.md](../SECURITY.md).
-3. Publish the first list, then run `status`.
+3. Run `python3 scripts/site_protection_publish.py status` to verify the live list with the returned keys.
 4. Build, run the native tests and the checks in [Beta 15 notes](BETA_15.md#automatic-list-updates), and test a release build against the real host before shipping it.
