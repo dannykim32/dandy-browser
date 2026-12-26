@@ -31,7 +31,7 @@ Beta 16 retains the following features introduced in Beta 14.
 
 **Beta 16.** A regression test checks that routine layout leaves the page size unchanged and dragging the sidebar still resizes it. With LastPass signed in, both in-field menus stayed open until dismissed on GitHub, after a reload and after switching tabs. The signed DMG and updater ZIP contained identical apps. Disposable Beta 13 and 15 profiles retained their Spaces, bookmark, cookie and local storage through upgrade and restart.
 
-The [Beta 16 tag](https://github.com/dannykim32/dandy-browser/tree/v0.1.0-beta.16) uses public commit `71811f98cf89`. The build record and source archive use `cda44a9b1634`. The commits differ in Git metadata and have the same source tree, `3e28aa49fabd57615ca06e078d3ca31e8b8852b6`.
+The [Beta 16 tag](https://github.com/dannykim32/dandy-browser/tree/v0.1.0-beta.16) and the signed build share the same source tree. The build record and source archive retain the original build ID `cda44a9b1634`. The tree ID is `3e28aa49fabd57615ca06e078d3ca31e8b8852b6`.
 
 [Beta 15 verification](BETA_15.md) covered 494 native cases and 190 offline tests. The signed disk image and update ZIP contain the same app. A disposable Beta 14 profile retained its bookmark, cookie, local storage and Space catalog through upgrade and restart. A legacy assistant connection preserved its name and disabled tools.
 

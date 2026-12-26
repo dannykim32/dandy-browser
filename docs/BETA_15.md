@@ -4,7 +4,7 @@ Release candidate for Apple Silicon Macs. The release build uses the bundled lis
 
 ## Verification on December 25, 2026
 
-Both configurations at `7bb1b77` compiled against Chromium 159.0.8154.113 on Apple Silicon and passed the GN check for `//personal:*`. The default build passed 15 site protection tests and the development build passed 16. Both passed the three browser security tests.
+Both configurations at [the pre-release test revision `68e64b2`](https://github.com/dannykim32/dandy-browser/commit/68e64b29107c057df750e01018eb237e09653a8b) compiled against Chromium 159.0.8154.113 on Apple Silicon and passed the GN check for `//personal:*`. The default build passed 15 site protection tests and the development build passed 16. Both passed the three browser security tests.
 
 The default build passed all 494 native cases (6 organization, 190 session, 291 headless browser and 7 foreground browser). These counts include the focused default tests. All 190 offline tests and 34 local publishing rehearsal steps passed.
 
