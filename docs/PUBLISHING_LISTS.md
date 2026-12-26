@@ -8,9 +8,40 @@ For maintainers. **Nothing is published today, and no production key exists.** T
 python3 scripts/site_protection_publish.py rehearse
 ```
 
-Takes a few seconds and needs Python, OpenSSL 3 and a C++ compiler. It makes throwaway keys and invented hosts, serves them on this machine and runs the browser's own rules for accepting and saving lists. It covers a first release, a refresh, a correction, a spare key, a stolen key, a misbehaving host and an expired list. It stops at the first step that does not behave as documented. The offline tests run it too.
+Use Python 3.11 or newer, OpenSSL 3 or 4 and a C++ compiler. It makes throwaway keys and invented hosts, serves them on this machine and runs the browser's own rules for accepting and saving lists. It covers a first release, a refresh, a correction, a spare key, a stolen key, a misbehaving host and an expired list. It stops at the first step that does not behave as documented. The offline tests run it too.
 
 It does not cover Chromium's networking or signature library. The native tests do.
+
+## Set up on the personal signing Mac
+
+The proposed site is `https://dannykim32.github.io/dandy-lists/hosts.txt` in the separate `dandy-lists` repository. Confirm the final Pages address before shipping. Changing it requires an app update. Browser downloads stay opt-in. The commands below create local files only.
+
+Use Terminal in the browser repository. Confirm `openssl version` reports OpenSSL 3 or 4. Choose two independent passphrases. Enter them at OpenSSL's prompts. Keep private files and passphrases off GitHub, chat, shell history and cloud sync. Use an encrypted removable volume with file ownership enabled for the recovery key. Replace `Dandy Backup` below with its mounted name.
+
+```sh
+weekly="$HOME/.dandy-list-signing"
+spare="/Volumes/Dandy Backup/dandy-recovery"
+python3 scripts/prepare_list_channel.py generate weekly "$weekly"
+python3 scripts/prepare_list_channel.py check weekly "$weekly"
+python3 scripts/prepare_list_channel.py generate recovery "$spare"
+```
+
+Eject and remount the recovery drive. Test the saved key directly from the drive. The test signs a random challenge that cannot be used as a list. If public export was interrupted after generating a private key, use `export` in place of `generate` in the same command.
+
+```sh
+python3 scripts/prepare_list_channel.py check recovery "$spare"
+```
+
+Only the two **.pub** files should travel. When ready for the activation review, run the following on a dedicated branch with the two public files. This creates a new local site directory and edits the browser's channel configuration. It does not deploy either.
+
+```sh
+python3 scripts/prepare_list_channel.py configure \
+  https://dannykim32.github.io/dandy-lists/hosts.txt \
+  "$weekly/weekly.pub" "$spare/recovery.pub" ../dandy-lists
+git diff -- personal/site_protection_channel.inc
+```
+
+Eject the recovery drive and store it separately. For the initial list, use the two commands below with `--first`, skipping the pull. Initialize the separate site repository, review and commit only `.nojekyll`, `README.md` and `hosts.txt`. Confirm the deployed URL serves the exact file without redirects. Complete [the activation checks](#turning-it-on) before releasing a browser with these pins.
 
 ## Weekly release
 
@@ -25,8 +56,9 @@ This contacts both providers and prints how many hosts were added and removed. I
 
 ```sh
 python3 scripts/site_protection_publish.py publish --site ../dandy-lists --candidate "$TMPDIR/list.inc" \
-  --key-id KEY_ID --private-key PATH_OUTSIDE_THIS_REPOSITORY
-git -C ../dandy-lists commit -am "Update list" && git -C ../dandy-lists push
+  --key-id weekly --private-key "$HOME/.dandy-list-signing/weekly.pem"
+git -C ../dandy-lists add -- hosts.txt
+git -C ../dandy-lists commit -m "Update list" -- hosts.txt && git -C ../dandy-lists push
 python3 scripts/site_protection_publish.py status
 ```
 
@@ -80,16 +112,16 @@ The same file already protects widely used sign-in hosts from a provider mistake
 
 Do not put a key in GitHub Actions at launch. Signing in CI would remove the weekly task, but anyone who took over the GitHub account could then publish and sign. Today they would need the signing Mac too.
 
-## Decisions for the owner
+## Maintenance plan
 
-| # | Decision | Suggested |
+| # | Decision | Plan |
 | --- | --- | --- |
-| 1 | Publish updates at all? | Yes, if someone can do a short task every week |
+| 1 | Publish updates at all? | Weekly after activation checks |
 | 2 | Host | GitHub Pages in a separate repository |
 | 3 | Own domain | Only if one is already maintained |
-| 4 | Who holds the key and the spare | One person each, or one person with two places |
+| 4 | Who holds the key and the spare | Weekly key on the personal signing Mac, spare on offline storage |
 | 5 | How often to publish | Weekly by hand. **Phishing sites are often short-lived, so weekly lists will miss many.** Daily would protect better but needs automatic signing |
-| 6 | Off by default, or ask on first run? | Off by default for now. Few people find a setting, so a one-time question in the welcome tour would help most |
+| 6 | Off by default, or ask on first run? | Off by default. Users opt in from Settings |
 
 ## Turning it on
 
