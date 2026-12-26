@@ -1,17 +1,19 @@
 # Dandy Browser release status
 
-## Beta 15
+## Beta 16
 
-[Beta 15](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.15) is signed and notarized for Apple Silicon. Build `8154.113.15` uses Chromium `159.0.8154.113`.
+[Beta 16](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.16) is signed and notarized for Apple Silicon. Build `8154.113.16` uses Chromium `159.0.8154.113`.
 
-- **Check the phishing list.** Open **Settings → Privacy and resources → Local phishing checks** to see when the list was collected and whether it’s still in use. Beta 15 ships the list with the app. Separate automatic list downloads are disabled.
+Clicking the LastPass icon in a login field could open the menu and immediately dismiss it. Beta 16 fixes a one-pixel page resize during sidebar layout that caused this behavior. Unwanted autofill in unrelated form fields remains a separate, intermittent report.
+
+- **Check the phishing list.** Open **Settings → Privacy and resources → Local phishing checks** to see when the list was collected and whether it’s still in use. Beta 16 ships the list with the app. Separate automatic list downloads are disabled.
 - **Keep existing assistant permissions.** New Codex and Claude Code connections use `dandy`. Reconnecting an older `personal_chromium` setup preserves its name and tool rules. [Connection guide](MODEL_CLIENT_SETUP.md)
 - **Browse.** ⌘T suggests history and bookmarks. ⇧⌘A finds open tabs. ⌘L selects the current address on one line. Choose **Commands** or type `>` to find actions.
 - **Connect an assistant.** Start from the welcome screen, New Tab or `>model`. Review permissions and try a sample prompt in Codex or Claude Code. Viewing the guide grants no access.
 
 ## What changed for assistants
 
-Beta 15 retains the following features introduced in Beta 14.
+Beta 16 retains the following features introduced in Beta 14.
 
 - **Stay in your Space.** [Browse in assistant tabs](MODEL_CLIENT_SETUP.md#background-tabs-after-beta-13) lets a paired assistant work in another already open regular Space. The assistant keeps its original window if you focus a second view. Current-page and settings access still require the paired Space to be selected.
 - **Fewer leftover tabs.** The connector asks the assistant to call `finish_task` after success or failure. Dandy also checks on disconnect. It preserves tabs you claim, edit or explicitly ask to keep. A chat reply alone does not signal completion.
@@ -26,6 +28,10 @@ Beta 15 retains the following features introduced in Beta 14.
 - **Assistants.** A local connection can return signed-in page content to your model host. [Review permissions](MODEL_CLIENT_SETUP.md) before connecting. [Website comparisons](WEBSITE_AGENT_BENCHMARK.md) describe specific test runs, not a guarantee on every site.
 
 ## Release checks
+
+**Beta 16.** A regression test checks that routine layout leaves the page size unchanged and dragging the sidebar still resizes it. With LastPass signed in, both in-field menus stayed open until dismissed on GitHub, after a reload and after switching tabs. The signed DMG and updater ZIP contained identical apps. Disposable Beta 13 and 15 profiles retained their Spaces, bookmark, cookie and local storage through upgrade and restart.
+
+The [Beta 16 tag](https://github.com/dannykim32/dandy-browser/tree/v0.1.0-beta.16) uses public commit `71811f98cf89`. The build record and source archive use `cda44a9b1634`. The commits differ in Git metadata and have the same source tree, `3e28aa49fabd57615ca06e078d3ca31e8b8852b6`.
 
 [Beta 15 verification](BETA_15.md) covered 494 native cases and 190 offline tests. The signed disk image and update ZIP contain the same app. A disposable Beta 14 profile retained its bookmark, cookie, local storage and Space catalog through upgrade and restart. A legacy assistant connection preserved its name and disabled tools.
 
