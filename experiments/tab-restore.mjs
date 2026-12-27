@@ -82,5 +82,6 @@ try {
   }
 } finally {
   server.close();
-  await rm(home, {recursive: true, force: true});
+  // A Mac helper can still create Library directories after browser.close().
+  await rm(home, {recursive: true, force: true, maxRetries: 5, retryDelay: 250});
 }
