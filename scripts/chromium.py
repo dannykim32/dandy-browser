@@ -406,8 +406,11 @@ class Checkout:
             raise SetupError("Unexpected macOS icon configuration")
         generated = self.src / self.out / "gen/chrome/dandy"
         helpers = app / "Contents/Frameworks" / f"{APP_NAME} Framework.framework/Helpers"
-        bundles = [app, helpers / f"{APP_NAME} Helper (Alerts).app",
-                   helpers / f"{APP_NAME} Helper (Aperitif Alerts).app"]
+        # Chromium 160 builds and signs a single notification helper. An old
+        # second bundle left in the output would be outside its signing plan.
+        if (helpers / f"{APP_NAME} Helper (Aperitif Alerts).app").exists():
+            raise SetupError("Stale Aperitif Alerts helper in the Chromium 160 bundle")
+        bundles = [app, helpers / f"{APP_NAME} Helper (Alerts).app"]
         for filename in ("app.icns", "Assets.car"):
             path = generated / filename
             if not path.is_file() or not path.stat().st_size:

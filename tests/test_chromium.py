@@ -260,13 +260,12 @@ class CheckoutTests(unittest.TestCase):
         self.assertEqual((self.src / "requested-targets").read_text().splitlines(),
                          ["-C", checkout.out, "-j", "4", "chrome", "chrome/installer/mac"])
 
-    def test_release_checks_both_icon_formats_and_both_alert_helpers(self):
+    def test_release_checks_both_icon_formats_and_the_chromium_160_alert_helper(self):
         output = self.src / self.checkout.out
         generated = output / "gen/chrome/dandy"
         app = output / "Dandy.app"
         helpers = app / "Contents/Frameworks/Dandy Framework.framework/Helpers"
-        destinations = [app, helpers / "Dandy Helper (Alerts).app",
-                        helpers / "Dandy Helper (Aperitif Alerts).app"]
+        destinations = [app, helpers / "Dandy Helper (Alerts).app"]
         generated.mkdir(parents=True)
         for bundle in destinations:
             (bundle / "Contents/Resources").mkdir(parents=True)
@@ -284,6 +283,14 @@ class CheckoutTests(unittest.TestCase):
                 with self.assertRaisesRegex(chromium.SetupError, "stale Dandy artwork"):
                     self.checkout.verify_artwork(app)
                 asset.write_bytes(name.encode())
+        obsolete = helpers / "Dandy Helper (Aperitif Alerts).app"
+        obsolete.mkdir()
+        with self.assertRaisesRegex(chromium.SetupError, "Stale Aperitif Alerts"):
+            self.checkout.verify_artwork(app)
+        obsolete.rmdir()
+        (destinations[1] / "Contents/Resources/app.icns").unlink()
+        with self.assertRaisesRegex(chromium.SetupError, "Missing or stale Dandy artwork"):
+            self.checkout.verify_artwork(app)
         info.write_bytes(plistlib.dumps({"CFBundleIconFile": "app.icns"}))
         with self.assertRaisesRegex(chromium.SetupError, "icon configuration"):
             self.checkout.verify_artwork(app)
