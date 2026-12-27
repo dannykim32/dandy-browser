@@ -76,18 +76,18 @@ One-time connections use a fresh panel and require approval of the connecting cl
 
 ## Automatic phishing list updates
 
-**Not active in any build.** No server has been chosen, so Dandy hides the setting and makes no request. If a later release enables it, this is how it works.
+The Beta 17 candidate offers optional updates from **dannykim32.github.io** on GitHub Pages. Dandy makes no list request until you opt in. Beta 16 uses only the snapshot included with the app.
 
 - **Off until you turn it on** under **Settings → Privacy and resources**. One choice covers every profile on this device. It also pauses while automatic app updates are off.
-- **What is sent.** About once a day, a request for one fixed file with a fixed application name. It has no cookies, referrer, account, app version, installation identifier, sites or history.
+- **What is sent.** The first request normally follows opt-in by one to six minutes. After that Dandy asks for the same file, `https://dannykim32.github.io/dandy-lists/hosts.txt`, about once a day with a fixed application name. It has no cookies, referrer, account, app version, installation identifier, sites or history.
 - **What the server sees.** Your IP address and the time. Regular requests can suggest when that address uses Dandy.
 - **What comes back.** The same signed list for everyone. Dandy checks the signature, then compares sites on your device.
-- **What is stored.** The list, the server you agreed to, and the last and next check times. Turning updates off stops requests. The downloaded list stays in use until it expires.
+- **What is stored.** The signed list, the highest accepted version, the server you agreed to, and the last and next check times. Turning updates off stops requests. The downloaded list stays in use until it expires.
 - **If the server changes** in a later release, Dandy asks again.
 
 ## Online protection and extensions
 
-The [offline phishing check](BETA_13.md#offline-phishing-warnings) compares main-frame destinations to an exact-host list locally, including in Incognito. The check sends no URL, hostname, hash or input to a list provider. In [Beta 15 development builds](BETA_15.md), **Settings → Privacy and resources** shows when the list was collected and whether it is still in use. Opening Settings makes no request. [Automatic list updates](#automatic-phishing-list-updates) are switched off in every build. The check does not inspect passwords or compare sign-ins. Opening the optional Welcome tour makes no remote requests. The browser neither stores tour completion preferences nor reports tour usage to Dandy.
+The [offline phishing check](BETA_13.md#offline-phishing-warnings) compares main-frame destinations to an exact-host list locally, including in Incognito. The check sends no URL, hostname, hash or input to a list provider. In [Beta 15 development builds](BETA_15.md), **Settings → Privacy and resources** shows when the list was collected and whether it is still in use. Opening Settings makes no request. [Automatic list updates](#automatic-phishing-list-updates) are off by default. The check does not inspect passwords or compare sign-ins. Opening the optional Welcome tour makes no remote requests. The browser neither stores tour completion preferences nor reports tour usage to Dandy.
 
 The beta has no production Safe Browsing key. Local development tested site warnings with an owner-supplied Safe Browsing key after its database initialized; a first visit before initialization loaded, and download-verdict requests returned HTTP 403. Do not treat this snapshot as having Chrome-equivalent online protection.
 

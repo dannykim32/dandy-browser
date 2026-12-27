@@ -744,8 +744,14 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         self.assertEqual((home / "connectors/claude/binding").read_text(), str(home / "profile"))
 
     def test_codex_app_can_be_installed_for_one_mac_user(self):
+        self.check_codex_app("Codex.app/Contents/Resources/codex")
+
+    def test_codex_cli_in_chatgpt_app_without_shell_path(self):
+        self.check_codex_app("ChatGPT.app/Contents/Resources/codex-cli/bin/codex")
+
+    def check_codex_app(self, binary):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        host = home / "Applications/Codex.app/Contents/Resources/codex"
+        host = home / "Applications" / binary
         host.parent.mkdir(parents=True)
         host.write_text("#!/bin/sh\nexit 0\n")
         host.chmod(0o755)

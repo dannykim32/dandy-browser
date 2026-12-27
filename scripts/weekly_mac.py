@@ -187,6 +187,10 @@ def enable():
         PLIST.unlink()
         probe.unlink(missing_ok=True)
         raise
+    # Some macOS sessions defer RunAtLoad. Start the check now, without
+    # restarting a job that launchd already started.
+    if probe.exists():
+        subprocess.run(["/bin/launchctl", "kickstart", DOMAIN + "/" + LABEL], check=True)
     for _ in range(120):
         if not probe.exists():
             print("Verified background signing, Git and Pages.")

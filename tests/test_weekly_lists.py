@@ -19,6 +19,21 @@ import weekly_mac as mac
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_enable_starts_deferred_job_without_killing_a_running_job(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(mac, "ROOT", Path(d)), \
+                patch.object(mac, "PLIST", Path(d) / "agent.plist"), \
+                patch.object(mac, "require_mac_tools"), patch.object(mac, "public_handoff") as handoff, \
+                patch.object(mac.subprocess, "run") as run, patch("builtins.print"):
+            def launch(command, **kwargs):
+                if command[1] == "kickstart":
+                    self.assertEqual(command, ["/bin/launchctl", "kickstart", mac.DOMAIN + "/" + mac.LABEL])
+                    (mac.ROOT / "check-job").unlink()
+            run.side_effect = launch
+            with patch.object(mac.time, "sleep", side_effect=AssertionError("job did not start")):
+                mac.enable()
+            self.assertEqual([c.args[0][1] for c in run.call_args_list], ["-I", "bootstrap", "kickstart"])
+            handoff.assert_called_once()
+
     def test_per_login_and_on_wake_without_personal_github_auth(self):
         job = mac.launch_agent(Path("/Users/A B/.publisher"), "/tools/python3", "/opt/bin/openssl")
         self.assertEqual(job, plistlib.loads(plistlib.dumps(job)))

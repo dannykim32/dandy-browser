@@ -131,14 +131,19 @@ class ListCoreTest(unittest.TestCase):
                     feed.parse_channel(address, keys)
 
 
-class DistributionOffTest(unittest.TestCase):
-    def test_no_channel_is_pinned(self):
-        """Change this only when the owner has approved a host and holds the keys."""
-        self.assertFalse(feed.channel())
+class DistributionChannelTest(unittest.TestCase):
+    def test_production_channel_has_only_the_reviewed_pins(self):
+        channel = feed.channel()
+        self.assertEqual(channel.url, "https://dannykim32.github.io/dandy-lists/hosts.txt")
+        self.assertEqual({role: key.hex() for role, key in channel.keys.items()}, {
+            "weekly": "7597589525b861bd533e3c93b81340a4557dee8d71aea38a82ebb3cd8aabd004",
+            "recovery": "f855226df1a013cf9773f367131f69ac13d52dbe31ae6e1c305e403c6d2d1e55",
+        })
         self.assertFalse(feed.parse_channel("", ""))
 
     def test_half_filled_channel_is_an_error_not_silently_off(self):
-        text = feed.CHANNEL.read_text()
+        text = ('constexpr std::string_view kChannelUrl = "";\n'
+                'constexpr std::string_view kChannelKeys = R"()";\n')
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "channel.inc"
             for old, new in (('kChannelUrl = ""', 'kChannelUrl = "https://a.example.org/b"'),
@@ -167,7 +172,8 @@ class PublishingTest(unittest.TestCase):
         self.assertGreater(len(steps), 30)
 
     def test_commands_do_nothing_without_a_channel(self):
-        with mock.patch("socket.socket", side_effect=AssertionError("network")), \
+        with mock.patch.object(feed, "channel", return_value=feed.Channel()), \
+                mock.patch("socket.socket", side_effect=AssertionError("network")), \
                 mock.patch("builtins.print"), tempfile.TemporaryDirectory() as directory:
             with mock.patch.object(sys, "argv", ["publish", "status"]):
                 publishing.main()
@@ -205,7 +211,7 @@ class PublishingTest(unittest.TestCase):
 
 
 class DevelopmentOnlyTest(unittest.TestCase):
-    def test_updates_stay_off_in_every_configuration(self):
+    def test_development_override_stays_off_in_every_configuration(self):
         self.assertIn("dandy_site_protection_dev_updates = false", (ROOT / "personal/BUILD.gn").read_text())
         for config in (ROOT / "config").iterdir():
             with self.subTest(config=config.name):

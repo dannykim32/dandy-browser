@@ -1,6 +1,6 @@
 # Publishing phishing lists
 
-For maintainers. **Nothing is published today, and no production key exists.** The address and keys in [`site_protection_channel.inc`](../personal/site_protection_channel.inc) are empty, which keeps updates off in every build. [How the browser uses a list](SITE_PROTECTION.md)
+For maintainers. [The Pages site](https://github.com/dannykim32/dandy-lists/tree/pages) serves the signed list at `https://dannykim32.github.io/dandy-lists/hosts.txt`. The Beta 17 candidate [pins the URL and two public keys](../personal/site_protection_channel.inc). Only users who opt in receive updates. [How the browser uses a list](SITE_PROTECTION.md)
 
 ## Rehearse
 
@@ -75,18 +75,16 @@ The scheduler runs a private copy of reviewed sources, never code pulled from th
 
 | # | Decision | Plan |
 | --- | --- | --- |
-| 1 | Publish updates at all? | Weekly after activation checks |
+| 1 | Publish updates at all? | Weekly after first publication |
 | 2 | Host | GitHub Pages in a separate repository |
 | 3 | Own domain | Only if one is already maintained |
 | 4 | Who holds the key and the spare | Weekly key on the personal signing Mac, spare on offline storage |
 | 5 | How often to publish | Weekly on the personal Mac. **Phishing sites are often short-lived, so weekly lists will miss many.** A shorter interval would require retesting the change and freshness rules |
 | 6 | Off by default, or ask on first run? | Off by default. Users opt in from Settings |
 
-## Turning it on
+## Checking the release channel
 
-After those decisions, in one reviewed change:
-
-1. Save only the two public lines as `weekly.pub` and `recovery.pub` in a temporary directory. Use `python3 scripts/prepare_list_channel.py configure https://dannykim32.github.io/dandy-lists/hosts.txt /path/to/weekly.pub /path/to/recovery.pub /path/to/new-empty-staging-site` to populate the browser pins. Discard the generated site template after review. The Mac already published the live site. A half-filled file stops the tests and release staging.
-2. Update `test_no_channel_is_pinned`, name the host in [Privacy and data](PRIVACY_AND_DATA.md), and update [SECURITY.md](../SECURITY.md).
-3. Run `python3 scripts/site_protection_publish.py status` to verify the live list with the returned keys.
-4. Build, run the native tests and the checks in [Beta 15 notes](BETA_15.md#automatic-list-updates), and test a release build against the real host before shipping it.
+1. Confirm the URL and public keys against the signing Mac handoff. The installer is for a new site. Never rerun setup or regenerate keys for a browser release.
+2. Keep `test_production_channel_has_only_the_reviewed_pins` in sync with reviewed changes. Disclose the host in [Privacy and data](PRIVACY_AND_DATA.md) and [Security](../SECURITY.md).
+3. Run `python3 scripts/site_protection_publish.py status` to verify the live list. This command only reads. Run the offline suite and the native `SiteProtection*:BrowserSecurityTest.*` tests.
+4. Use a disposable Sparkle-enabled copy with a unique bundle ID and profile. Check the [Beta 17 results](BETA_17.md) against the live URL before release. Confirm no requests before opt-in, successful verification, persistence after restart, pause and opt-out. The [Beta 15 notes](BETA_15.md#automatic-list-updates) describe the earlier unconfigured build and the separate loopback fixture.

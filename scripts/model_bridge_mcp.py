@@ -186,13 +186,13 @@ def install_host(host, pair_dir, install_root=None, executable=None, old_root=No
     search_path = os.pathsep.join(dict.fromkeys(bins))
     cli = executable or shutil.which(host, path=search_path)
     if not cli and host == "codex":
-        for apps in (Path.home() / "Applications", Path("/Applications")):
-            candidate = apps / "Codex.app/Contents/Resources/codex"
-            if candidate.is_file() and os.access(candidate, os.X_OK):
-                cli = str(candidate)
-                break
+        candidates = (apps / binary
+                      for apps in (Path.home() / "Applications", Path("/Applications"))
+                      for binary in ("ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+                                     "Codex.app/Contents/Resources/codex"))
+        cli = next((str(path) for path in candidates if path.is_file() and os.access(path, os.X_OK)), None)
     if not cli:
-        product = "the Codex app or Codex CLI" if host == "codex" else "Claude Code"
+        product = "the ChatGPT app, Codex app or Codex CLI" if host == "codex" else "Claude Code"
         raise BridgeError(f"Install {product} on this Mac, then connect again.")
 
     def run(args):

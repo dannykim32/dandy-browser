@@ -49,13 +49,23 @@ The [process sampler](../scripts/measure_process_tree.py) sums physical footprin
 
 We repeated the idle measurement over 36 seconds, with nine 4-second intervals per run and both run orders. The two means for Beta 16 were 0.83% and 0.84%, compared with 0.83% and 0.83% for the candidate. The higher CPU reading in the short sample did not persist in this workload. Two longer runs per build are too few to draw conclusions about battery life.
 
+## December 27 list and connector checks
+
+The Chromium 160 distribution build and GN checks passed with the [production channel](../personal/site_protection_channel.inc) pinned. All 226 offline Python tests, the Node work portal test, 15 native SiteProtection tests and three BrowserSecurity tests passed. These are focused results for the channel change. The full native run above predates it.
+
+A fresh profile left at the default made zero requests to the list host over 372 seconds. In a second disposable profile with Sparkle enabled, switching on list updates in Settings produced one request to `dannykim32.github.io` after 125 seconds. The weekly signature verified. Version 1 contained 5,577 hosts and matched [the published file](https://github.com/dannykim32/dandy-lists/blob/0661601d20b298b5173772a7bf8fb606ec6bea5c/hosts.txt) byte for byte. The browser reused it after restart without downloading it again.
+
+We disabled automatic app checks in the disposable copy’s Sparkle preferences and relaunched. Settings showed that list updates were paused. Re-enabling app checks restored the on state. Turning list updates off in Settings survived another restart and left the verified local list active. None of those launches requested the list.
+
+With no Codex executable on PATH, the connector found the CLI inside ChatGPT.app. Registration and renewal in a disposable home preserved a disabled tool. Tests also cover the original Codex.app path.
+
 ## P0
 
 | Check | Evidence and remaining work |
 | --- | --- |
 | Chromium maintenance | The [shipped build check](SHIPPED_RELEASE_CHECK.md) is live. [The first manual run](https://github.com/dannykim32/dandy-browser/actions/runs/51904823035) reported early rollout. The December 26 release check returned 2 because [160 was in early rollout](https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_0238121502.html). Recheck Apple Silicon Stable and the release notes before signing. |
 | Safe assistant retries | The candidate binds interrupted reads to the original registration and approval. [Tests](../tests/test_model_bridge_mcp.py) replace the grant under the same profile and switch to another profile. Both tests stopped the read. Page instructions remain untrusted. Test an installed upgrade before claiming compatibility. |
-| Local protection | The December 24 [bundled snapshot](SITE_PROTECTION.md) passed verification with 5,602 exact hosts. Refresh and review before signing. The watch checks both the source snapshot and the snapshot offered to users. The shipping app has no separate list feed and no production Google Safe Browsing configuration. |
+| Local protection | The December 24 [bundled snapshot](SITE_PROTECTION.md) passed verification with 5,602 exact hosts. Refresh and review before signing. The watch checks both the source snapshot and the snapshot offered to users. Beta 16 has no separate list feed. Beta 17 adds opt-in signed list updates. Neither has production Google Safe Browsing credentials. |
 | Recovery | Passed locally, including independent and mirrored windows, Space isolation, import persistence and recovery after a crash. |
 | Signed upgrade | Verify a quarantined installation, launch, app signatures and the signed Beta 16 → 17 upgrade. Check a queued older update and an opted-out profile. Neither a local compile nor a mock updater proves the signed upgrade path. |
 
@@ -65,6 +75,6 @@ We repeated the idle measurement over 36 seconds, with nine 4-second intervals p
 | --- | --- |
 | Useful reports | The candidate asks before opening GitHub, displays the build, and attaches no logs. The issue chooser has a private security link. Verify the chooser from the installed build. |
 | Extension compatibility | Popup focus and four window transfers with unsaved edits passed in disposable profiles. [Beta 16's LastPass result](RELEASE_STATUS.md#release-checks) concerns the login-field menu. The intermittent unrelated autofill report and broader vault coverage remain open. |
-| Independent list delivery | The [personal Mac job](WEEKLY_MAC.md) automates weekly refreshes and keeps the recovery key offline. Production keys, the separate Pages site, opt-in activation, cold-start and signed upgrade verification remain open. No production channel is pinned. |
+| Independent list delivery | The [personal Mac job](WEEKLY_MAC.md) published the first signed list. The first calendar-triggered run, cold-start verification and signed upgrade check remain open. The installer now requests an immediate launch if the initial check is pending. This change has mock coverage only. |
 | Assistant setup | Confirm reconnect after upgrade and with an intentionally disabled tool. The local Python runtime is still a prerequisite. [Setup and permission limits](MODEL_CLIENT_SETUP.md) |
 | Performance | Repeat the [matched trials](../experiments/compare-resources.py) on the signed build. Check sustained idle CPU, memory and time to a usable window on real workloads before making performance claims. |

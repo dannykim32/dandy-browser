@@ -1,6 +1,6 @@
 # Site protection design
 
-How Dandy decides which phishing list to use, and how it refreshes that list without a browser release. **Refreshing is built but switched off.** No server or key is pinned in [`site_protection_channel.inc`](../personal/site_protection_channel.inc), so Dandy uses the bundled list, contacts nobody for it and shows no setting. [Publishing lists](PUBLISHING_LISTS.md) covers the server, the keys and what must be decided first.
+The Beta 17 candidate can refresh its local phishing list between browser releases. [The channel](../personal/site_protection_channel.inc) pins `https://dannykim32.github.io/dandy-lists/hosts.txt` and two public verification keys. **Downloads are off by default.** Dandy uses the bundled snapshot without contacting the list host until someone opts in. [Publishing lists](PUBLISHING_LISTS.md) covers signing and recovery.
 
 ## Terms
 
@@ -81,7 +81,7 @@ notices: <byte length, at most 65536>
 <license notices><count sorted unique 32-digit SHA-256 prefixes, one per line>
 ```
 
-The Ed25519 signature covers every byte after the first line, including the format name and number. A signature for this format therefore cannot be replayed as another format. Chromium's `crypto::sign` verifies it in the browser and OpenSSL signs it in `scripts/site_protection_feed.py`. The key ID only selects among compiled-in keys. Nothing after the first line is read until the signature passes. It is data, never code or markup, and the notices are escaped before display.
+The Ed25519 signature covers every byte after the first line, including the format name and number. A signature for this format therefore cannot be replayed as another format. Chromium's `crypto::sign` verifies it in the browser. The weekly Mac job uses CryptoKit to sign. Manual recovery uses OpenSSL. The key ID only selects among compiled-in keys. Nothing after the first line is read until the signature passes. It is data, never code or markup, and the notices are escaped before display.
 
 ## Failure cases
 
@@ -171,10 +171,10 @@ Both providers publish under the MIT license, checked December 25, 2026: [PhishD
 
 | # | Requirement | State |
 | --- | --- | --- |
-| 1 | The owner approves publishing, the host and who holds the keys | **Open.** [Recommendation](PUBLISHING_LISTS.md#recommendation) |
-| 2 | Production keys exist outside the repository, with a tested spare | **Open** |
+| 1 | The owner approves publishing, the host and who holds the keys | Approved for the Beta 17 candidate. [Publishing guide](PUBLISHING_LISTS.md) |
+| 2 | Production keys exist outside the repository, with a tested spare | Owner verified the weekly key and tested the recovery key on an encrypted disk image |
 | 3 | Native tests pass, including cold start, offline and upgrade | Setting, schedule, offline fallback and startup passed. **Open** for a release upgrade |
 | 4 | The first-page wait is measured on a cold disk with an expired bundled list | Uncached file measured. **Open** after reboot |
 | 5 | A setting turns updates off, and app-update choices are respected | Passed with a staged Sparkle build |
-| 6 | Privacy documentation names the host and what it can see | Written. Add the host once chosen |
-| 7 | Publishing is rehearsed: refresh, review, sign, publish, correct a mistake | Done locally with throwaway keys |
+| 6 | Privacy documentation names the host and what it can see | [Published host disclosure](PRIVACY_AND_DATA.md#automatic-phishing-list-updates) |
+| 7 | Publishing is rehearsed: refresh, review, sign, publish, correct a mistake | Rehearsed locally. Version 1 published. First unattended refresh pending |
