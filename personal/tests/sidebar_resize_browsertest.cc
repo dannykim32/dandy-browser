@@ -201,11 +201,18 @@ IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,
     ASSERT_TRUE(downloads);
     ASSERT_TRUE(new_tab);
     EXPECT_EQ(gfx::ALIGN_CENTER, downloads->GetHorizontalAlignment());
-    EXPECT_GE(downloads->width(), downloads->GetPreferredSize().width());
-    EXPECT_GE(downloads->height(), 32);
-    EXPECT_EQ(downloads->bounds().CenterPoint().y(),
-              new_tab->bounds().CenterPoint().y());
-    EXPECT_LE(new_tab->bounds().right(), downloads->x());
+    EXPECT_TRUE(downloads->GetText().empty());
+    EXPECT_FALSE(downloads->GetImage(views::Button::STATE_NORMAL).isNull());
+    EXPECT_EQ(gfx::Size(34, 34), downloads->size());
+    const auto corner = downloads->GetBoundsInScreen();
+    const auto plus = add->GetBoundsInScreen();
+    const auto tab = new_tab->GetBoundsInScreen();
+    EXPECT_EQ(plus.CenterPoint().y(), corner.CenterPoint().y());
+    EXPECT_LE(plus.right() + 8, corner.x());
+    EXPECT_LT(tab.bottom(), corner.y());
+    EXPECT_NEAR(tab.CenterPoint().x(),
+                new_tab->parent()->GetBoundsInScreen().CenterPoint().x(), 1);
+    EXPECT_EQ(tab.right() - 2, corner.right());
     auto* folder = FindSidebarButton(Region(), u"New folder in Pinned");
     ASSERT_TRUE(folder);
     EXPECT_EQ(gfx::ALIGN_CENTER, folder->GetHorizontalAlignment());

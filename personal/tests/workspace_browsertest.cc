@@ -361,6 +361,28 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SpaceDeletionWithDockOverflow) {
       return next && next != old &&
              !next->GetTabStripModel()->GetActiveWebContents()->IsLoading();
     }));
+    // Five shortcuts, then four and the All button. Neither arrangement
+    // should crowd Downloads out of the narrowest sidebar.
+    if (i >= 3) {
+      auto* window = BrowserView::GetBrowserViewForBrowser(VisibleSpace());
+      base::RunLoop().RunUntilIdle();
+      window->DeprecatedLayoutImmediately();
+      auto* dock = NamedView(window, u"Spaces");
+      ASSERT_TRUE(dock);
+      auto* downloads = NamedView(dock->parent(), u"Downloads");
+      ASSERT_TRUE(downloads);
+      EXPECT_FALSE(dock->Contains(downloads));
+      int right = dock->GetBoundsInScreen().x();
+      for (const auto& child : dock->children()) {
+        if (!child->GetVisible())
+          continue;
+        const auto bounds = child->GetBoundsInScreen();
+        EXPECT_GE(bounds.x(), right);
+        EXPECT_GE(bounds.width(), 34);
+        right = bounds.right();
+      }
+      EXPECT_LE(right + 8, downloads->GetBoundsInScreen().x());
+    }
   }
   auto* current = VisibleSpace();
   auto* view = BrowserView::GetBrowserViewForBrowser(current);

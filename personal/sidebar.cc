@@ -418,24 +418,11 @@ class Sidebar final : public views::View,
     temporary_rows_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
     temporary_rows_->GetViewAccessibility().SetName(u"Temporary tabs");
     layout->SetFlexForView(scroll_, 1);
-    auto* actions = AddChildView(std::make_unique<views::View>());
-    auto* action_layout =
-        actions->SetLayoutManager(std::make_unique<views::BoxLayout>(
-            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 8));
-    new_tab_ = actions->AddChildView(MakeButton(
+    new_tab_ = AddChildView(MakeButton(
         u"＋ New tab",
         base::BindRepeating(&Sidebar::NewTab, base::Unretained(this))));
     new_tab_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
     new_tab_->SetTooltipText(u"New tab (⌘T)");
-    action_layout->SetFlexForView(new_tab_, 1);
-    downloads_ = actions->AddChildView(MakeButton(
-        u"Downloads", base::BindRepeating(&Sidebar::RunCommandBarAction,
-                                          weak_factory_.GetWeakPtr(),
-                                          CommandBarAction::kDownloads)));
-    downloads_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
-    downloads_->SetImageLabelSpacing(5);
-    downloads_->SetTooltipText(u"Show downloads (⇧⌘J)");
-    action_layout->SetFlexForView(downloads_, 1);
     status_ = AddChildView(std::make_unique<views::Label>());
     status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
     status_->SetMultiLine(true);
@@ -459,9 +446,17 @@ class Sidebar final : public views::View,
     update_changed_ = updates::Observe(base::BindRepeating(
         &Sidebar::RefreshUpdate, weak_factory_.GetWeakPtr()));
     RefreshUpdate();
-    dock_ = AddChildView(std::make_unique<views::View>());
-    dock_->SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 2), 5));
+    // Downloads belongs to the profile, outside the Spaces toolbar. Keep
+    // its trailing edge fixed even when the Space shortcuts are rebuilt.
+    auto* footer = AddChildView(std::make_unique<views::View>());
+    auto* footer_layout =
+        footer->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(4, 2),
+            8));
+    dock_ = footer->AddChildView(std::make_unique<views::View>());
+    footer_layout->SetFlexForView(dock_, 1);
+    dock_layout_ = dock_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal));
     dock_->GetViewAccessibility().SetRole(ax::mojom::Role::kToolbar);
     dock_->GetViewAccessibility().SetName(u"Spaces");
     // Keep New space live across tab refreshes. Replacing the button loses
@@ -470,16 +465,28 @@ class Sidebar final : public views::View,
         u"All",
         base::BindRepeating(&Sidebar::OpenAllSpaces, base::Unretained(this))));
     all_spaces_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(6, 4)));
+    all_spaces_->SetMinSize(gfx::Size(34, 34));
+    all_spaces_->SetMaxSize(gfx::Size(34, 34));
     all_spaces_->SetVisible(false);
     manage_spaces_ = dock_->AddChildView(
         MakeButton(u"＋", base::BindRepeating(&Sidebar::OpenSpaceEditor,
                                               base::Unretained(this), true)));
     manage_spaces_->SetLabelStyle(views::style::STYLE_BODY_1);
     manage_spaces_->SetMinSize(gfx::Size(34, 34));
+    manage_spaces_->SetMaxSize(gfx::Size(34, 34));
     manage_spaces_->SetTooltipText(
         u"New space · Right-click to manage and customize spaces");
     manage_spaces_->GetViewAccessibility().SetName(u"New space");
     manage_spaces_->set_context_menu_controller(this);
+    downloads_ = footer->AddChildView(MakeButton(
+        u"", base::BindRepeating(&Sidebar::RunCommandBarAction,
+                                 weak_factory_.GetWeakPtr(),
+                                 CommandBarAction::kDownloads)));
+    downloads_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
+    downloads_->SetMinSize(gfx::Size(34, 34));
+    downloads_->SetMaxSize(gfx::Size(34, 34));
+    downloads_->GetViewAccessibility().SetName(u"Downloads");
+    downloads_->SetTooltipText(u"Show downloads (⇧⌘J)");
     recent_tabs_ = std::make_unique<RecentTabNavigation>(
         browser_, this,
         base::BindRepeating(&Sidebar::RecentTitle, base::Unretained(this)));
@@ -2307,12 +2314,17 @@ class Sidebar final : public views::View,
     if (std::ranges::none_of(
             spaces, [&](const Space& s) { return s.id == current.id; }))
       spaces.push_back(current);
-    const bool overflow = spaces.size() > 5;
-    const size_t shown = overflow ? 4 : spaces.size();
+    constexpr size_t kSpaceSlots = 5;
+    const bool overflow = spaces.size() > kSpaceSlots;
+    const size_t shown = overflow ? kSpaceSlots - 1 : spaces.size();
+    // At minimum width the dock has 205 points. With six 34-point
+    // targets, use their internal padding for spacing and keep the count
+    // in the tooltip and accessible name.
+    dock_layout_->set_between_child_spacing(
+        spaces.size() >= kSpaceSlots ? 0 : 5);
     all_spaces_->SetVisible(overflow);
     if (overflow) {
       auto count = base::NumberToString16(spaces.size());
-      all_spaces_->SetText(u"All " + count);
       all_spaces_->SetTooltipText(u"Show all " + count + u" Spaces");
       all_spaces_->GetViewAccessibility().SetName(u"All " + count + u" Spaces");
       all_spaces_->SetEnabledTextColors(palette_.ink);
@@ -2408,10 +2420,9 @@ class Sidebar final : public views::View,
          {new_tab_.get(), new_folder_.get(), space_options_.get(),
           clear_temporary_.get(), undo_organization_.get()})
       button->SetEnabledTextColors(palette_.muted);
-    downloads_->SetEnabledTextColors(palette_.muted);
     downloads_->SetImageModel(
         views::Button::STATE_NORMAL,
-        ui::ImageModel::FromVectorIcon(kDownloadIcon, palette_.muted, 16));
+        ui::ImageModel::FromVectorIcon(kDownloadIcon, palette_.muted, 19));
     downloads_->SetEnabled(chrome::IsCommandEnabled(browser_, IDC_SHOW_DOWNLOADS));
     clear_temporary_->SetText(temporary_clear_->can_undo() ? u"Undo" : u"Clear");
     clear_temporary_->SetTooltipText(
@@ -3300,6 +3311,7 @@ class Sidebar final : public views::View,
   raw_ptr<views::LabelButton> manage_spaces_ = nullptr;
   raw_ptr<views::View> pins_ = nullptr;
   raw_ptr<views::View> dock_ = nullptr;
+  raw_ptr<views::BoxLayout> dock_layout_ = nullptr;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
   raw_ptr<views::View> welcome_ = nullptr;
   raw_ptr<views::Label> welcome_title_ = nullptr;

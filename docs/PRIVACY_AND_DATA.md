@@ -10,7 +10,7 @@ The installed assistant can search bundled help and Settings names offline. Read
 
 ## Downloads
 
-To find a downloaded file, choose **Downloads** beside **New tab** at the bottom of the sidebar, press **⇧⌘J**, or type `>downloads` in the command bar. You can search by filename and show the file in Finder. Download history belongs to the current profile. Spaces that use the same profile share that history. Removing an entry from the history leaves the file on disk.
+To find a downloaded file, click the **Downloads** arrow in the bottom-right corner of the sidebar, press **⇧⌘J**, or type `>downloads` in the command bar. You can search by filename and show the file in Finder. Download history belongs to the current profile. Spaces that use the same profile share that history. Removing an entry from the history leaves the file on disk.
 
 ## Privacy and resources
 
