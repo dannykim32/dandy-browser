@@ -426,7 +426,16 @@ class Sidebar final : public views::View,
         u"＋ New tab",
         base::BindRepeating(&Sidebar::NewTab, base::Unretained(this))));
     new_tab_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
+    new_tab_->SetTooltipText(u"New tab (⌘T)");
     action_layout->SetFlexForView(new_tab_, 1);
+    downloads_ = actions->AddChildView(MakeButton(
+        u"Downloads", base::BindRepeating(&Sidebar::RunCommandBarAction,
+                                          weak_factory_.GetWeakPtr(),
+                                          CommandBarAction::kDownloads)));
+    downloads_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
+    downloads_->SetImageLabelSpacing(5);
+    downloads_->SetTooltipText(u"Show downloads (⇧⌘J)");
+    action_layout->SetFlexForView(downloads_, 1);
     status_ = AddChildView(std::make_unique<views::Label>());
     status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
     status_->SetMultiLine(true);
@@ -2399,6 +2408,11 @@ class Sidebar final : public views::View,
          {new_tab_.get(), new_folder_.get(), space_options_.get(),
           clear_temporary_.get(), undo_organization_.get()})
       button->SetEnabledTextColors(palette_.muted);
+    downloads_->SetEnabledTextColors(palette_.muted);
+    downloads_->SetImageModel(
+        views::Button::STATE_NORMAL,
+        ui::ImageModel::FromVectorIcon(kDownloadIcon, palette_.muted, 16));
+    downloads_->SetEnabled(chrome::IsCommandEnabled(browser_, IDC_SHOW_DOWNLOADS));
     clear_temporary_->SetText(temporary_clear_->can_undo() ? u"Undo" : u"Clear");
     clear_temporary_->SetTooltipText(
         temporary_clear_->can_undo()
@@ -2711,6 +2725,9 @@ class Sidebar final : public views::View,
         return;
       case CommandBarAction::kNewSpace:
         OpenSpaceEditor(true);
+        return;
+      case CommandBarAction::kDownloads:
+        chrome::ExecuteCommand(browser_, IDC_SHOW_DOWNLOADS);
         return;
       case CommandBarAction::kSettings:
         chrome::ShowSettings(browser_);
@@ -3272,6 +3289,7 @@ class Sidebar final : public views::View,
   base::CallbackListSubscription notice_subscription_;
   raw_ptr<views::LabelButton> restart_ = nullptr;
   raw_ptr<views::LabelButton> new_tab_ = nullptr;
+  raw_ptr<views::LabelButton> downloads_ = nullptr;
   raw_ptr<views::LabelButton> new_folder_ = nullptr;
   base::OneShotTimer tab_update_;
   base::OneShotTimer folder_notice_timeout_;

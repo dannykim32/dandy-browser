@@ -35,6 +35,7 @@ class CheckoutTests(unittest.TestCase):
             self.assertIn("BETA_13.md", scope["HELP_DOCUMENTS"])
             self.assertNotIn("STATUS.md", scope["HELP_DOCUMENTS"])
             for query, hint in (("How do I find a tab in Dandy?", "⇧⌘A"),
+                                ("Where are my downloads?", "⇧⌘J"),
                                 ("How do I open a new window?", "⌘N"),
                                 ("Change my space color", "Space color")):
                 matches = scope["guide_result"]("search_help", {"query": query})["matches"]

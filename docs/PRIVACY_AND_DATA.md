@@ -8,6 +8,10 @@ Regular address suggestions use the current profile’s history and bookmarks, i
 
 The installed assistant can search bundled help and Settings names offline. Reading actual values and editing the paired Space require a separate per-assistant choice in Model access. The assistant’s provider receives tool results through your chat. A local grant keeps up to ten outstanding edits with a timestamp, setting, old value, new value and undo identifier. Revoke the connection to clear its history. See [settings access levels](MODEL_CLIENT_SETUP.md#dandy-help-and-settings-in-beta-13).
 
+## Downloads
+
+To find a downloaded file, choose **Downloads** beside **New tab** at the bottom of the sidebar, press **⇧⌘J**, or type `>downloads` in the command bar. You can search by filename and show the file in Finder. Download history belongs to the current profile. Spaces that use the same profile share that history. Removing an entry from the history leaves the file on disk.
+
 ## Privacy and resources
 
 Open **Settings → Privacy and resources**. The panel reads Chromium preferences. Opening it leaves them alone. Third-party cookie blocking, search suggestions and preloading apply to this profile, including other Spaces sharing it. Memory Saver applies across profiles in this installation. Managed settings still follow browser policy.

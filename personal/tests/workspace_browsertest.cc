@@ -53,6 +53,7 @@
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/interactive_test_utils.h"
+#include "chrome/test/base/ui_test_utils.h"
 #include "components/bookmarks/browser/bookmark_model.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
 #include "components/content_settings/core/common/content_settings_types.h"
@@ -906,6 +907,10 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, LongSidebarReachesTemporaryTabs) {
   auto* new_tab = NamedView(view, u"＋ New tab");
   ASSERT_TRUE(new_tab);
   EXPECT_FALSE(new_tab->GetVisibleBounds().IsEmpty());
+  auto* downloads = NamedView(new_tab->parent(), u"Downloads");
+  ASSERT_TRUE(downloads);
+  EXPECT_FALSE(downloads->GetVisibleBounds().IsEmpty());
+  const auto download_bounds = downloads->GetBoundsInScreen();
   EXPECT_GT(scroll->contents()->height(), scroll->height());
   scroll->ScrollToPosition(scroll->vertical_scroll_bar(), 0);
   EXPECT_TRUE(temporary->GetVisibleBounds().IsEmpty());
@@ -918,6 +923,7 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, LongSidebarReachesTemporaryTabs) {
   EXPECT_GT(scroll->GetVisibleRect().y(), 0);
   EXPECT_FALSE(temporary->GetVisibleBounds().IsEmpty());
   EXPECT_FALSE(new_tab->GetVisibleBounds().IsEmpty());
+  EXPECT_EQ(download_bounds, downloads->GetBoundsInScreen());
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
@@ -1010,6 +1016,31 @@ IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest,
   EXPECT_TRUE(commands->ExecuteCommand(IDC_CYCLE_TO_NEXT_TAB));
   EXPECT_EQ(VisibleSpace(), research);
   EXPECT_EQ(research->GetTabStripModel()->active_index(), 0);
+}
+
+IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SidebarDownloadsReusesManager) {
+  auto* tabs = browser()->GetTabStripModel();
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  auto* new_tab = NamedView(view, u"＋ New tab");
+  ASSERT_TRUE(new_tab);
+  auto* downloads = NamedView(new_tab->parent(), u"Downloads");
+  ASSERT_TRUE(downloads);
+  auto* original = tabs->GetActiveWebContents();
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), GURL("chrome://version/")));
+  const int count = tabs->count();
+  ui::AXActionData activate;
+  activate.action = ax::mojom::Action::kDoDefault;
+  ASSERT_TRUE(downloads->HandleAccessibleAction(activate));
+  ASSERT_TRUE(base::test::RunUntil([&] { return tabs->count() == count + 1; }));
+  auto* manager = tabs->GetActiveWebContents();
+  ASSERT_TRUE(content::WaitForLoadStop(manager));
+  EXPECT_EQ(GURL("chrome://downloads/"), manager->GetLastCommittedURL());
+  EXPECT_EQ(browser()->GetProfile(), manager->GetBrowserContext());
+  tabs->ActivateTabAt(tabs->GetIndexOfWebContents(original));
+  ASSERT_TRUE(downloads->HandleAccessibleAction(activate));
+  EXPECT_EQ(manager, tabs->GetActiveWebContents());
+  EXPECT_EQ(count + 1, tabs->count());
+  EXPECT_EQ(GURL("chrome://version/"), original->GetLastCommittedURL());
 }
 
 IN_PROC_BROWSER_TEST_F(WorkspaceBrowserTest, SidebarNewTabFocusesAddress) {

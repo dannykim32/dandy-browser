@@ -1564,6 +1564,16 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, OnlyExplicitCommandsRunActions) {
   selected.reset();
   bar = show();
   ASSERT_TRUE(bar);
+  bar->SetQueryForTesting(u"downloads");
+  EXPECT_TRUE(Named(bar.get(), u"Search or open downloads"));
+  bar->SetQueryForTesting(u">downloads");
+  ASSERT_TRUE(Named(bar.get(), u"Downloads"));
+  bar->SubmitForTesting();
+  EXPECT_EQ(selected, CommandBarAction::kDownloads);
+  ASSERT_TRUE(base::test::RunUntil([&] { return !bar; }));
+  selected.reset();
+  bar = show();
+  ASSERT_TRUE(bar);
   bar->SetQueryForTesting(u">create folder");
   ASSERT_TRUE(Named(bar.get(), u"New folder"));
   bar->SubmitForTesting();

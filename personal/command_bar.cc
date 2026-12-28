@@ -130,6 +130,7 @@ struct ActionContext {
   bool can_reset = false;
   bool can_duplicate = false;
   bool can_restore = false;
+  bool can_show_downloads = false;
   bool can_switch = false;
   bool can_copy = false;
   bool can_move = false;
@@ -211,6 +212,9 @@ const std::array kActions = {
     ActionDefinition{CommandBarAction::kIncognito, u"New incognito window",
                      u"private browsing", raw_ref(kIncognitoIcon),
                      [](const ActionContext& c) { return c.can_open_private; }},
+    ActionDefinition{CommandBarAction::kDownloads, u"Downloads",
+                     u"download history recent files", raw_ref(kDownloadIcon),
+                     [](const ActionContext& c) { return c.can_show_downloads; }},
     ActionDefinition{
         CommandBarAction::kSettings, u"Settings",
         u"preferences privacy performance efficiency cookies memory",
@@ -246,6 +250,8 @@ std::vector<CommandBarAction> ActionsFor(BrowserWindowInterface* browser,
   context.can_duplicate =
       active && chrome::CanDuplicateTabAt(browser, tabs->active_index());
   context.can_restore = chrome::IsCommandEnabled(browser, IDC_RESTORE_TAB);
+  context.can_show_downloads =
+      chrome::IsCommandEnabled(browser, IDC_SHOW_DOWNLOADS);
   context.can_switch = WorkspaceController::Get().Spaces().size() > 1;
   context.can_copy = active && active->GetVisibleURL().SchemeIsHTTPOrHTTPS() &&
                      !active->GetVisibleURL().has_username() &&

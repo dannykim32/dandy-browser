@@ -116,6 +116,7 @@ We ran the [Firefox comparison](docs/BETA_13.md#what-reached-the-other-site) sep
 | Shortcut | Action |
 | --- | --- |
 | ⌘T | Search or enter an address with history and bookmark suggestions. Type `>` for commands. |
+| ⇧⌘J | Open Downloads and search for a file, even when the sidebar is hidden. |
 | ⇧⌘A | Search open tabs and pins in this Space. |
 | ⌘N | Open a second window in the current Space. |
 | ⌘L | Select the current URL on one line to copy or edit it. |

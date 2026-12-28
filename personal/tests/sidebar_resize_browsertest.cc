@@ -196,6 +196,16 @@ IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest,
       EXPECT_NEAR(label->bounds().CenterPoint().y(), button->height() / 2, 1);
       EXPECT_GE(label->width(), label->GetPreferredSize().width());
     }
+    auto* downloads = FindSidebarButton(Region(), u"Downloads");
+    auto* new_tab = FindSidebarButton(Region(), u"＋ New tab");
+    ASSERT_TRUE(downloads);
+    ASSERT_TRUE(new_tab);
+    EXPECT_EQ(gfx::ALIGN_CENTER, downloads->GetHorizontalAlignment());
+    EXPECT_GE(downloads->width(), downloads->GetPreferredSize().width());
+    EXPECT_GE(downloads->height(), 32);
+    EXPECT_EQ(downloads->bounds().CenterPoint().y(),
+              new_tab->bounds().CenterPoint().y());
+    EXPECT_LE(new_tab->bounds().right(), downloads->x());
     auto* folder = FindSidebarButton(Region(), u"New folder in Pinned");
     ASSERT_TRUE(folder);
     EXPECT_EQ(gfx::ALIGN_CENTER, folder->GetHorizontalAlignment());

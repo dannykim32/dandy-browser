@@ -48,6 +48,7 @@ enum class CommandBarAction {
   kBlankWindow,
   kMirrorWindow,
   kIncognito,
+  kDownloads,
   kSettings,
   kModelAccess,
 };
