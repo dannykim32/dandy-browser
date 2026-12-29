@@ -10,7 +10,9 @@ When a teammate asks **“Can we ship this?”**, open the pull request from the
 
 Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
-[**New in Beta 17**](docs/RELEASE_STATUS.md#beta-17) · Find Downloads at the bottom right of the sidebar or press **⇧⌘J**. You can now opt into signed updates for the local phishing list.
+[**Coming from Chrome or Arc?** Keep using **⌘T** to search and **⌘L** to edit the address. [Bring over your Chrome bookmarks or your Arc sidebar](#bring-your-setup-over), or try Dandy alongside your usual browser.
+
+**New in Beta 17**](docs/RELEASE_STATUS.md#beta-17) · Find Downloads at the bottom right of the sidebar or press **⇧⌘J**. You can now opt into signed updates for the local phishing list.
 
 > **Use this beta for non-sensitive browsing.** Check the age of Dandy’s offline phishing list in **Settings → Privacy and resources**. Production Google Safe Browsing and live download checks are unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
 
