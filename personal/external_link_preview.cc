@@ -4,7 +4,6 @@
 
 #include <memory>
 #include <optional>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -118,12 +117,6 @@ class SpaceOptionButton final : public views::Button {
 BEGIN_METADATA(SpaceOptionButton)
 END_METADATA
 
-std::string_view PreviewLabel(const GURL& url) {
-  if (url.IsAboutBlank())
-    return "Quick lookup";
-  return url.SchemeIsHTTPOrHTTPS() ? url.host() : "Page";
-}
-
 class ExternalLinkPicker final : public views::View,
                                  public content::WebContentsObserver,
                                  public views::TextfieldController {
@@ -141,7 +134,7 @@ class ExternalLinkPicker final : public views::View,
     auto* picker = new ExternalLinkPicker(preview, url, std::move(spaces),
                                           selected, palette);
     StyleExternalLinkPreviewWindow(
-        preview, picker->spaces_[selected], palette, PreviewLabel(url),
+        preview, picker->spaces_[selected], palette, url,
         base::BindRepeating(&ExternalLinkPicker::EditAddress,
                             picker->weak_factory_.GetWeakPtr()),
         base::BindRepeating(&ExternalLinkPicker::OpenSelected,
@@ -257,7 +250,7 @@ class ExternalLinkPicker final : public views::View,
     if (preview_ && navigation->IsInPrimaryMainFrame() &&
         navigation->HasCommitted()) {
       url_ = navigation->GetURL();
-      UpdateExternalLinkPreviewHost(preview_.get(), PreviewLabel(url_));
+      UpdateExternalLinkPreviewURL(preview_.get(), url_);
       if (!opening_)
         SetExternalLinkPreviewActionEnabled(preview_.get(),
                                             url_.SchemeIsHTTPOrHTTPS());

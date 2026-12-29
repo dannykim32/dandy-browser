@@ -506,6 +506,7 @@ source_set("external_link_preview") {
     "//components/prefs",
     "//content/public/browser",
     "//ui/base",
+    "//ui/base/clipboard",
     "//ui/gfx",
     "//ui/native_theme",
     "//url",

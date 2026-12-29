@@ -3,13 +3,11 @@
 #ifndef PERSONAL_EXTERNAL_LINK_PREVIEW_H_
 #define PERSONAL_EXTERNAL_LINK_PREVIEW_H_
 
-#include <string>
-#include <string_view>
-
 #include "base/functional/callback.h"
 #include "chrome/browser/ui/startup/startup_tab.h"
 #include "ui/gfx/geometry/rect.h"
 
+class GURL;
 class Profile;
 class BrowserWindowInterface;
 namespace views {
@@ -33,12 +31,12 @@ bool MaybeOpenExternalLinkPreview(const StartupTabs& tabs, Profile* profile);
 void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
                                     const Space& space,
                                     const ShellPalette& palette,
-                                    std::string_view host,
+                                    const GURL& url,
                                     base::RepeatingClosure edit_callback,
                                     base::RepeatingClosure open_callback,
                                     base::RepeatingClosure menu_callback);
-void UpdateExternalLinkPreviewHost(BrowserWindowInterface* preview,
-                                   std::string_view host);
+void UpdateExternalLinkPreviewURL(BrowserWindowInterface* preview,
+                                   const GURL& url);
 void SetExternalLinkPreviewEditor(BrowserWindowInterface* preview,
                                   views::Widget* editor);
 void SetExternalLinkPreviewActionEnabled(BrowserWindowInterface* preview,

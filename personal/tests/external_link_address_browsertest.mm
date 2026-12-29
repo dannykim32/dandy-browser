@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #import <AppKit/AppKit.h>
 
+#include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/test/run_until.h"
 #include "base/test/test_future.h"
@@ -239,13 +240,45 @@ IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
   NSView* frame = window.contentView.superview;
   [frame layoutSubtreeIfNeeded];
   NSButton* address = nil;
+  NSButton* link = nil;
   for (NSView* child in frame.subviews) {
     if ([child isKindOfClass:[NSButton class]] &&
         [child.accessibilityLabel isEqualToString:@"Edit address"]) {
       address = static_cast<NSButton*>(child);
+    } else if ([child isKindOfClass:[NSButton class]] &&
+               [child.accessibilityLabel isEqualToString:@"Copy link"]) {
+      link = static_cast<NSButton*>(child);
     }
   }
   ASSERT_TRUE(address);
+  ASSERT_TRUE(link);
+  ASSERT_FALSE(link.hidden);
+  EXPECT_EQ(address.alignment, NSTextAlignmentLeft);
+  EXPECT_EQ(NSMidY(address.frame), NSMidY(link.frame));
+  EXPECT_LE(NSMaxX(address.frame), NSMinX(link.frame));
+  EXPECT_GT(NSWidth(address.frame), 270);
+  NSPoint center = NSMakePoint(NSMidX(link.frame), NSMidY(link.frame));
+  EXPECT_EQ([frame hitTest:[frame convertPoint:center toView:frame.superview]],
+            link);
+  // Drive the native toolbar with a synthetic address, without navigating
+  // or sending any login data. The clipboard is isolated by TestClipboard.
+  UpdateExternalLinkPreviewURL(preview, GURL("https://a:b@example.com/p#q"));
+  [link performClick:nil];
+  base::test::TestFuture<std::u16string> direct;
+  clipboard->ReadText(ui::ClipboardBuffer::kCopyPaste, std::nullopt,
+                      direct.GetCallback());
+  EXPECT_EQ(direct.Get(), u"https://example.com/p#q");
+  EXPECT_TRUE([address.title isEqualToString:@"https://example.com/p#q"]);
+  EXPECT_FALSE(Editor(preview));
+  UpdateExternalLinkPreviewURL(preview, GURL("about:blank"));
+  EXPECT_FALSE(link.enabled);
+  UpdateExternalLinkPreviewURL(preview, current);
+  EXPECT_TRUE(link.enabled);
+  [link performClick:nil];
+  base::test::TestFuture<std::u16string> exact;
+  clipboard->ReadText(ui::ClipboardBuffer::kCopyPaste, std::nullopt,
+                      exact.GetCallback());
+  EXPECT_EQ(exact.Get(), base::UTF8ToUTF16(current.spec()));
   ASSERT_FALSE(address.hidden);
   EXPECT_GT(NSWidth(address.frame), 40);
   NSPoint point = NSMakePoint(NSMidX(address.frame), NSMidY(address.frame));
@@ -277,6 +310,8 @@ IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
       ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_RETURN, ui::EF_NONE));
   ASSERT_TRUE(base::test::RunUntil(
       [&] { return contents->GetLastCommittedURL() == next; }));
+  EXPECT_EQ(base::SysNSStringToUTF8(address.title),
+            next.spec());
   EXPECT_EQ(contents, preview->GetTabStripModel()->GetActiveWebContents());
   EXPECT_EQ(1, preview->GetTabStripModel()->count());
   EXPECT_EQ(before, browser()->GetTabStripModel()->count());
