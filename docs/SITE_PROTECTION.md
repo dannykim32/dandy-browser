@@ -116,7 +116,7 @@ Three values are kept in local browser state: the agreed server, the last succes
 - **Planned rotation.** Ship an app with the old and new public keys. Sign with the new key once enough people have that app. Remove the old key in a later release.
 - **Stolen key.** Ship an app without that key. The spare key cannot help until then. Its saved lists stop verifying and its floor is ignored, so a thief cannot block the replacement by signing a huge version number. Until people update the app, the thief can add blocks for hosts or hide new ones. Public suffixes and shared hosting roots stay exempt.
 - **Lost key.** Sign with the spare key, which installed apps already accept. Without a spare, they fall back to the bundled list as updates expire, and a new app is needed.
-- **Bad list.** Publish a higher version with a corrected table and the same or a later collection time. Running browsers that are online ask within about a day. The [publishing steps](PUBLISHING_LISTS.md#correct-a-mistake) cover this.
+- **Bad list.** Publish a higher version with a corrected table and the same or a later collection time. Running browsers that are online ask within about a day. The [publishing steps](PUBLISHING_LISTS.md#correct-a-mistake-or-recover-from-key-loss) cover this.
 
 ## Development use
 

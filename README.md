@@ -33,7 +33,7 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 **Organize work separately from sign-ins.** A Space is a set of tabs, pins and folders. A profile holds cookies, sign-ins and extensions. Give Engineering and Design separate Spaces that share a Work profile, then give Personal its own profile. [How account separation works](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
 
-**Read two parts of the same document.** Press **⌘N** to open a second window in the same Space. Select the same web page in both windows and scroll each one independently. [Form edits don’t sync between views](docs/BETA_13.md#two-windows-in-one-space).
+**Read two parts of the same document.** Press **⌘N** to open a second window in the same Space. Select the same web page in both windows and scroll each one independently. **Writing in both windows?** In Beta 17, switching away from either view can erase unsaved text in the view you leave. Before editing, Option-click the page in the other window’s sidebar to [keep a separate tab](docs/BETA_13.md#two-windows-in-one-space).
 
 **Tell similar tabs apart.** Turn on [smart tab names](docs/SMART_TAB_NAMES.md) to see **SELECT · PostgreSQL** and **UPDATE · PostgreSQL** instead of two titles that start with “PostgreSQL: Documentation”. Dandy generates the names on your Mac. You can always switch back to the original title.
 
@@ -156,13 +156,13 @@ Beta 3 and later support automatic updates. For a manual check, choose **Space o
 
 Dandy is an independent project by [Danny Kim](https://github.com/dannykim32), built on a [pinned Chromium revision](chromium.lock.json). Chromium handles page rendering, extensions, profiles and credentials. Dandy’s source lives in [personal/](personal/), with [patches](patches/) connecting it to Chromium.
 
-Three design decisions are easy to check in the code.
+[Beta 17 checks](docs/BETA_17.md#signed-build) covered 495 native cases before signing. A separate upgrade test kept 50 tabs, a bookmark, a cookie and local storage across two launches. [What remains unverified](docs/BETA_17.md#public-update-verification)
 
 | Design question | Implementation | Browser test |
 | --- | --- | --- |
 | How can two windows share tabs and keep different pages selected? | [Space and window management](personal/workspace.cc) | [A second view exists only while both windows display it](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/command_bar_browsertest.cc#L439) |
 | Can finding a tab send your query to a search engine? | [Command bar](personal/command_bar.cc) | [The local finder never searches the web](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/command_bar_browsertest.cc#L1112) |
-| What happens when you switch Spaces during an assistant task? | [Model bridge](personal/model_bridge.cc) | [The assistant stays in its authorized Space](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/model_bridge_browsertest.cc#L1215) |
+| What happens when you switch Spaces during an assistant task? | [Space and profile checks](personal/model_pairing.cc#L632-L671) | [The assistant stays in its authorized Space](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/model_bridge_browsertest.cc#L1215) |
 
 [Architecture](docs/ARCHITECTURE.md) · [macOS build guide](docs/BUILD.md) · [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
 

@@ -20,7 +20,7 @@ From the [Beta 12 development build](BETA_12.md), profiles block third-party coo
 
 If an embedded sign-in breaks, first try a site exception under **Third-party cookies**. Re-enable **Suggest searches as you type** for remote suggestions or **Preload pages** for speculative loading. Local history and bookmarks remain available without remote suggestions. There is no Dandy toggle for hyperlink audit pings. A page can still use JavaScript, tracking pixels or other requests. Dandy does not send a Global Privacy Control signal by default. IP addresses, accounts and fingerprinting can still identify visitors.
 
-**Memory Saver** can unload inactive tabs that must reload when revisited. In assistant tabs, one-off text lookups can also release a new, untouched tab when the connector requests it. Normal browsing and other agent tabs stay open. A closed lookup can still appear in browsing history. See [one-off lookups](MODEL_CLIENT_SETUP.md#one-off-lookups-in-beta-10-development-builds).
+**Memory Saver** can unload inactive tabs that must reload when revisited. In assistant tabs, one-off text lookups can also release a new, untouched tab when the connector requests it. Normal browsing and other agent tabs stay open. A closed lookup can still appear in browsing history. See [one-off lookups](MODEL_CLIENT_SETUP.md#one-off-lookups).
 
 ## More controls in Settings
 

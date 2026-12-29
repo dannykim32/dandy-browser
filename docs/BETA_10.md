@@ -23,7 +23,7 @@ These are three runs per mode with 50 calls each. One additional JSON run and on
 
 An upgrade check also paired the archived Beta 8 adapter with the new browser in a disposable profile. A local response delayed by 21.2 seconds exceeded the navigation deadline. A plain follow-up read recovered the expected result, then 50 additional opens reused one tab.
 
-The diagnostics fixture also exercises navigation past a short deadline, a queued read, empty previews, bounded long responses, superseded documents, downloads, delayed and immediate HTTP 204 responses, and redirect privacy. [Slow page recovery](MODEL_CLIENT_SETUP.md#slow-pages-in-beta-10-development-builds)
+The diagnostics fixture also exercises navigation past a short deadline, a queued read, empty previews, bounded long responses, superseded documents, downloads, delayed and immediate HTTP 204 responses, and redirect privacy. [Slow page recovery](MODEL_CLIENT_SETUP.md#slow-pages)
 
 ## What an assistant can finish in one call
 
@@ -39,7 +39,7 @@ Combining the open and read halved tool calls. It had little effect on browser m
 
 Each row covers three fresh runs. Calls count host-facing MCP tool requests, excluding initialization. A combined call still makes separate requests to Chromium. Times are medians of the three within-run medians, including local adapter and page work. They exclude model reasoning, remote network latency and startup. The harness speaks MCP directly, with a disposable Codex configuration. No model inferred an answer or picked a tool. The memory column covers the browser process tree, including the original Settings tab, after the workload. It excludes the external host.
 
-When the phrase is missing or only appears outside a returned excerpt, the connector leaves the page open. Dandy checks the exact new tab before closing. Selecting it, moving it to another window or marking it as saved protects it from cleanup. A successful lookup can still leave a history entry. [Permissions and options](MODEL_CLIENT_SETUP.md#one-off-lookups-in-beta-10-development-builds)
+When the phrase is missing or only appears outside a returned excerpt, the connector leaves the page open. Dandy checks the exact new tab before closing. Selecting it, moving it to another window or marking it as saved protects it from cleanup. A successful lookup can still leave a history entry. [Permissions and options](MODEL_CLIENT_SETUP.md#one-off-lookups)
 
 ## Does the browser take focus?
 
