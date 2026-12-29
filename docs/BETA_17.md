@@ -10,6 +10,13 @@ Gatekeeper accepted the notarized DMG and app. Finder showed the drag-to-Applica
 
 The signed connector checks exercised two temporary grants, denied cross-client edits, rejected a stale setting change and verified undo. A fixture with 50 queries left one tab open. These tests used disposable data.
 
+## Public update verification
+
+All four downloads from the [public release](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.17) matched the staged files byte for byte. The live feed matched the signed appcast. The shipped release check returned 0.
+
+- **In-app upgrade.** With automatic updates enabled, a disposable signed Beta 16 copy offered 160.0.8195.44 through **Space options → Check for updates…**. **Install and Relaunch** replaced it with the exact notarized Beta 17 app. A second Dandy instance was already running. The disposable window did not reopen on its own, so we launched the upgraded copy again with the same isolated home. Both tabs, the bookmark, the Space catalog and the automatic update setting were intact. Automatic window reopening with a single installed copy remains unverified.
+- **Install on quit.** A separate Sparkle test using Beta 16’s updater framework and public feed downloaded and installed the same notarized app on quit. A signed Beta 16 profile preserved a bookmark, cookie, local storage and the Space catalog through the installed build’s first and second launches. This test triggered a background check directly.
+
 ## Chromium 160 regression pass
 
 On December 26, 2026, the Apple Silicon distribution build compiled against [Chromium 160.0.8195.44](https://chromium.googlesource.com/chromium/src/+/5889dad322d30e3302e2bdaed2c4ad7cdb46a4a6). The 64 patches replayed and reversed exactly. The patched checkout matched the exported series. GN checked the Dandy targets and the app reported the pinned engine version.
@@ -75,7 +82,7 @@ With no Codex executable on PATH, the connector found the CLI inside ChatGPT.app
 | Safe assistant retries | The candidate binds interrupted reads to the original registration and approval. [Tests](../tests/test_model_bridge_mcp.py) replace the grant under the same profile and switch to another profile. Both tests stopped the read. Page instructions remain untrusted. Test an installed upgrade before claiming compatibility. |
 | Local protection | The December 27 [bundled snapshot](SITE_PROTECTION.md) passed verification with 5,579 exact hosts. It is newer than the first signed download, so the browser keeps the bundled data until a fresher list arrives. The watch checks both the source snapshot and the snapshot offered to users. Beta 16 has no separate list feed. Beta 17 adds opt-in signed list updates. Neither has production Google Safe Browsing credentials. |
 | Recovery | Passed locally, including independent and mirrored windows, Space isolation, import persistence and recovery after a crash. |
-| Signed upgrade | The signed package, Finder launch and local upgrade checks passed. Verify the live feed after publication. A queued older update and an opted-out profile are separate cases. |
+| Signed upgrade | The signed package, Finder launch and [public update checks](#public-update-verification) passed with the relaunch limitation above. A queued older update and an opted-out profile are separate cases. |
 
 ## P1
 
