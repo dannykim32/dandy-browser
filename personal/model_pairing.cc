@@ -891,7 +891,8 @@ class Lease {
     const bool fresh_read =
         !args->contains("ref") &&
         (*method == "read_section" || *method == "page_preview" ||
-         *method == "outline_page" || *method == "find_controls");
+         *method == "outline_page" || *method == "find_controls" ||
+         *method == "get_links" || *method == "get_page_address");
     if (task_mode && peer.task && fresh_read && !peer.task->failure().empty()) {
       std::move(reply).Run(Fail(peer.task->failure()));
       return;

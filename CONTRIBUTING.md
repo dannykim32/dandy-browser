@@ -33,6 +33,12 @@ In a visible test session, press **⌘,** and choose **Import from Chrome or Arc
 
 When checking a password manager, record duplicate icons, popup dismissal and fill failures separately. Compare the same site and extension version in a clean second browser. Keep real credentials, filled fields and vault screenshots out of logs and bug reports.
 
+To verify citations, run the `ModelBridgeBrowserTest.*Citation*` filter offline. For a separate live check, use a local app bundle with the current connector installed. The following command opens a visible disposable profile, registers a temporary Codex connection, and visits public GitHub, Wikipedia, MDN, Python and X pages. It requires the Codex CLI. Run it only during a foreground testing window. A blocked site or missing public feed is inconclusive.
+
+```sh
+node experiments/assistant-lookup.mjs "$source_dir" "$app_bundle" public-citations
+```
+
 ## Changing Chromium integration
 
 Edit canonical owned source under `personal/`. For an upstream hook, edit the numbered patch under `patches/` and replay the complete series against the lockfile revision. The build tool refuses conflicting patches and unmanaged edits. Use a separate checkout for a new upstream revision. [Build instructions](docs/BUILD.md)

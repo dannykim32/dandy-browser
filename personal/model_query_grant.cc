@@ -16,6 +16,7 @@
 #include "content/public/browser/weak_document_ptr.h"
 #include "content/public/browser/web_contents.h"
 #include "personal/identity.h"
+#include "personal/model_citation.h"
 #include "personal/model_frame_snapshot.h"
 #include "personal/page_read_scope.h"
 #include "personal/workspace.h"
@@ -189,6 +190,23 @@ void ModelQueryGrant::RunPageTool(BrowserWindowInterface* browser,
     std::move(callback).Run(
         std::nullopt,
         "Page access expired or the requested capability was not approved.");
+    return;
+  }
+  // The browser already owns the committed URL. No renderer snapshot or
+  // extra network request is needed after the live page grant check.
+  if (method == "get_page_address") {
+    if (!args.empty()) {
+      std::move(callback).Run(std::nullopt, "Page address takes no arguments.");
+      return;
+    }
+    const auto address =
+        CitationAddress(PageTarget(browser)->GetLastCommittedURL());
+    base::DictValue result;
+    if (address)
+      result.Set("url", *address);
+    else
+      result.Set("withheld", true);
+    std::move(callback).Run(std::move(result), std::string());
     return;
   }
   auto* frame = PageTarget(browser)->GetPrimaryMainFrame();

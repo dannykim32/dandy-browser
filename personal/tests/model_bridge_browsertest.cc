@@ -41,6 +41,7 @@
 #include "personal/identity.h"
 #include "personal/model_bridge.h"
 #include "personal/model_bridge_transport.h"
+#include "personal/model_citation.h"
 #include "personal/model_frame_snapshot.h"
 #include "personal/model_pairing.h"
 #include "personal/organization_prefs.h"
@@ -874,6 +875,173 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   ASSERT_TRUE(Items(last));
   EXPECT_NE(base::WriteJson(last)->find("End of manual"), std::string::npos);
   EXPECT_EQ(base::WriteJson(last)->find("Other section"), std::string::npos);
+  panel->GetWidget()->CloseNow();
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, CitationAddressPolicy) {
+  for (const char* url : {
+           "https://x.com/example/status/123456789",
+           "https://twitter.com/i/web/status/23",
+           "https://github.com/sample/repo/pull/37",
+           "https://github.com/sample/repo/issues/91",
+           "https://www.reddit.com/r/example/comments/abc123/an_example/",
+           "https://www.linkedin.com/feed/update/urn:li:activity:1234567890123456789/",
+           "https://www.linkedin.com/posts/example_news-activity-1234567890123456789-Abcd",
+           "https://stackoverflow.com/questions/123/example",
+           "https://en.wikipedia.org/wiki/Main_Page",
+           "https://docs.python.org/3/library/json.html",
+           "https://developer.mozilla.org/en-US/docs/Web/HTML",
+           "https://www.bbc.com/news/articles/abc123def456",
+       }) {
+    const GURL source(std::string(url) + "?signature=private-marker#secret");
+    EXPECT_EQ(CitationAddress(source), url) << url;
+  }
+  for (const char* url : {
+           "http://x.com/example/status/20",
+           "https://user:password@x.com/example/status/20",
+           "https://x.com:8443/example/status/20",
+           "https://x.com.evil.example/example/status/20",
+           "https://x.com@example.invalid/example/status/20",
+           "https://x.com/messages/123",
+           "https://x.com/example/status/20/private",
+           "https://x.com/example/status/not-a-number",
+           "https://x.com/example/status/3%2Fprivate",
+           "https://github.com/sample/repo/settings/tokens",
+           "https://github.com/sample/ghp_example/pull/34",
+           "https://github.com/sample/repo/issues/3/files/private",
+           "https://en.wikipedia.org/wiki/user%40example.com",
+           "https://docs.python.org/3/token/private",
+           "https://docs.python.org/3/11111111-2222-3333-4444-555555555555",
+           "https://developer.mozilla.org/en-US/docs/secret/private",
+           "https://docs.python.org/3/library/abcdefghijklmnopqrstuvwxyzabcdefghijkl",
+           "https://example.test/share/sensitive",
+           "https://accounts.example.test/reset?key=secret",
+           "https://127.0.0.1/private",
+           "https://localhost/",
+           "file:///private",
+           "javascript:void(0)",
+           "data:text/plain,private",
+       }) {
+    EXPECT_FALSE(CitationAddress(GURL(url))) << url;
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, ReadOnlyCitationsAreScoped) {
+  auto* tab = browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::ExecJs(tab, R"JS(
+    document.body.innerHTML = `
+      <article>
+        <a href="https://x.com/demo/status/20?private-marker#private-marker">1h</a>
+        <p>Satellite launch</p>
+        <a href="https://x.com/demo/status/20">Duplicate</a>
+      </article>
+      <article>
+        <a href="https://x.com/demo/status/30">1h</a>
+        <p>Booster recovery</p>
+      </article>
+      <a href="https://user:private-marker@x.com/demo/status/66">Credentials</a>
+      <a href="https://x.com/messages/99">Private</a>
+      <a href="https://internal.example/private-marker">Internal</a>
+      <a hidden href="https://x.com/demo/status/40">Hidden</a>
+      <div contenteditable><a href="https://x.com/demo/status/50">Editor</a></div>
+      <iframe srcdoc='<a href="https://x.com/demo/status/60">Child</a>'></iframe>`;
+  )JS"));
+  auto panel = ShowOneTimeModelBridge(browser());
+  base::SequenceBound<LocalPeer> peer(runner(), Endpoint(panel.get()));
+  EXPECT_EQ(Call(peer, Tool("get_links")).FindBool("ok"), false);
+  ASSERT_TRUE(Press(panel.get(), u"Read the selected web page"));
+  Approve(panel.get(), peer);
+  EXPECT_EQ(Call(peer, Tool("get_page_address")).FindBoolByDottedPath(
+                "data.withheld"), true);
+  EXPECT_EQ(Call(peer, Tool("get_page_address",
+                           base::DictValue().Set("raw", true))).FindBool("ok"),
+            false);
+  base::DictValue links;
+  ASSERT_TRUE(WaitForQuery([&] {
+    links = Call(peer, Tool("get_links"));
+    return Items(links) && Items(links)->size() == 2;
+  })) << links;
+  EXPECT_EQ(links.DebugString().find("private-marker"), std::string::npos);
+  auto phrase = Call(peer, Tool("get_links",
+                               base::DictValue().Set("query", "launch")));
+  ASSERT_TRUE(Items(phrase));
+  ASSERT_EQ(1u, Items(phrase)->size());
+  EXPECT_EQ(*Items(phrase)->front().GetDict().FindString("url"),
+            "https://x.com/demo/status/20");
+  EXPECT_EQ(Items(phrase)->front().GetDict().FindInt("article"), 1);
+  auto hidden = Call(peer, Tool("get_links",
+                               base::DictValue().Set("query", "private-marker")));
+  ASSERT_TRUE(Items(hidden));
+  EXPECT_TRUE(Items(hidden)->empty());
+  ASSERT_TRUE(content::ExecJs(tab, R"JS(
+    document.body.replaceChildren();
+    for (let i = 1; i <= 25; ++i) {
+      const link = document.createElement("a");
+      link.href = "https://x.com/demo/status/" + i;
+      link.textContent = "post " + i;
+      document.body.append(link);
+    }
+  )JS"));
+  links = Call(peer, Tool("get_links"));
+  ASSERT_TRUE(Items(links));
+  ASSERT_EQ(24u, Items(links)->size());
+  ASSERT_EQ(links.FindIntByDottedPath("data.next_offset"), 24);
+  auto last = Call(peer, Tool("get_links", base::DictValue().Set("offset", 24)));
+  ASSERT_TRUE(Items(last));
+  ASSERT_EQ(1u, Items(last)->size());
+  EXPECT_EQ(*Items(last)->front().GetDict().FindString("url"),
+            "https://x.com/demo/status/25");
+  EXPECT_FALSE(last.FindIntByDottedPath("data.next_offset"));
+  ASSERT_TRUE(content::NavigateToURL(
+      tab, embedded_test_server()->GetURL("/agent_navigation.html")));
+  EXPECT_EQ(Call(peer, Tool("get_links")).FindBool("ok"), false);
+  EXPECT_EQ(Call(peer, Tool("get_page_address")).FindBool("ok"), false);
+  panel->GetWidget()->CloseNow();
+}
+
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, CitationRefIsFreshAndDoesNotAct) {
+  auto* tab = browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::ExecJs(tab, R"JS(
+    document.body.innerHTML = `
+      <a onclick="window.clicked=true" href="https://x.com/demo/status/21?secret">Post</a>
+      <a href="https://internal.example/private-marker">Blocked</a>
+      <button>Not a link</button>`;
+  )JS"));
+  auto panel = ShowOneTimeModelBridge(browser());
+  base::SequenceBound<LocalPeer> peer(runner(), Endpoint(panel.get()));
+  ASSERT_TRUE(Press(panel.get(), kSiteInteraction));
+  Approve(panel.get(), peer);
+  base::DictValue controls;
+  ASSERT_TRUE(WaitForQuery([&] {
+    controls = Call(peer, Tool("find_controls"));
+    return !Ref(controls, "Post").empty();
+  }));
+  const auto blocked = Call(
+      peer, Tool("get_links", base::DictValue().Set("ref", Ref(controls, "Blocked"))));
+  EXPECT_EQ(blocked.FindBoolByDottedPath("data.withheld"), true);
+  EXPECT_EQ(blocked.DebugString().find("private-marker"), std::string::npos);
+  auto ref = Ref(controls, "Post");
+  auto resolve = [&] {
+    return Call(peer, Tool("get_links", base::DictValue().Set("ref", ref)));
+  };
+  auto links = resolve();
+  ASSERT_TRUE(Items(links));
+  ASSERT_EQ(Items(links)->size(), 1u);
+  EXPECT_EQ(*Items(links)->front().GetDict().FindString("url"),
+            "https://x.com/demo/status/21");
+  EXPECT_EQ(links.DebugString().find("secret"), std::string::npos);
+  EXPECT_EQ(false, content::EvalJs(tab, "!!window.clicked"));
+  EXPECT_EQ(Call(peer, Tool("get_links", base::DictValue()
+                                            .Set("ref", ref)
+                                            .Set("offset", 0))).FindBool("ok"),
+            false);
+  EXPECT_EQ(Call(peer, Tool("get_links", base::DictValue().Set(
+                               "ref", Ref(controls, "Not a link")))).FindBool("ok"),
+            false);
+  ASSERT_TRUE(content::ExecJs(tab, R"JS(
+    document.querySelector('a').href = "https://x.com/demo/status/22";
+  )JS"));
+  EXPECT_EQ(resolve().FindBool("ok"), false);
   panel->GetWidget()->CloseNow();
 }
 

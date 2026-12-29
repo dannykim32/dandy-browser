@@ -12,11 +12,12 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {launch} from './browser-probes.mjs';
-import {checkDiagnostics, respond} from './assistant-diagnostics.mjs';
+import {checkPublicCitations} from './assistant-citations.mjs';
+import {checkDiagnosticCitations, checkDiagnostics, respond} from './assistant-diagnostics.mjs';
 
 const [src, binary, mode] = process.argv.slice(2);
-if (!src || !binary || !['separate', 'combined', 'release', 'focus', 'queries', 'queries-kept', 'queries-delayed', 'queries-json', 'diagnostics', 'long-wait'].includes(mode)) {
-  throw new Error('Usage: node experiments/assistant-lookup.mjs CHROMIUM_SRC Dandy.app separate|combined|release|focus|queries|queries-kept|queries-delayed|queries-json|diagnostics|long-wait');
+if (!src || !binary || !['separate', 'combined', 'release', 'focus', 'queries', 'queries-kept', 'queries-delayed', 'queries-json', 'diagnostics', 'long-wait', 'public-citations'].includes(mode)) {
+  throw new Error('Usage: node experiments/assistant-lookup.mjs CHROMIUM_SRC Dandy.app separate|combined|release|focus|queries|queries-kept|queries-delayed|queries-json|diagnostics|long-wait|public-citations');
 }
 const queries = mode.startsWith('queries');
 const visible = mode === 'focus';
@@ -69,7 +70,10 @@ try {
     await promisify(execFile)('xcrun', ['clang', '-fobjc-arc', '-framework', 'AppKit', source, '-o', monitor]);
     original = (await promisify(execFile)(monitor)).stdout.trim();
   }
-  browser = await launch(src, binary, home, env, {headless: !visible});
+  const live = mode === 'public-citations';
+  browser = await launch(src, binary, home, env, {
+    headless: !visible && !live, prepareComponents: live,
+  });
   const [page] = await browser.pages();
   await page.goto('chrome://settings/modelAccess');
   await (await page.waitForSelector('pierce/#site')).select('assistant-tabs');
@@ -127,8 +131,14 @@ try {
     assert.equal((await browser.pages()).length, 2);
     assert.equal(await page.evaluate(() => document.visibilityState), 'visible');
     console.log('PASS 100-second automatic wait, progress, one navigation and same-tab read');
+  } else if (live) {
+    await checkPublicCitations(browser, call);
   } else if (mode === 'diagnostics') {
-    await checkDiagnostics(call, `http://127.0.0.1:${server.address().port}`, browser, page);
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    if (tools.some(tool => tool.name === 'get_links')) {
+      await checkDiagnosticCitations(call, rpc, origin);
+    }
+    await checkDiagnostics(call, origin, browser, page);
   } else {
     const elapsed = [];
     const query = 'Last dispatch';

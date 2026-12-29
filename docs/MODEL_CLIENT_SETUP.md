@@ -52,7 +52,7 @@ With **Manage this Space**, try “Make this Space mint.” A later manual chang
 
 **Which Space?** With **Browse in assistant tabs**, you can work in Personal while the assistant uses Engineering’s sign-ins. The paired Space must already be open in a regular window. It can be in the background. The assistant cannot read your Personal tab or switch Spaces through this permission. Current-page access and settings still require the paired Space to be selected. If the Space is closed, open it once and retry. Dandy won’t restore a closed Space or use an Incognito window for a task.
 
-**What stays open?** Connector 0.8.0 asks the assistant to call `finish_task` after research succeeds or fails. It clears this connection’s plan and references and reports tabs already closed (`closed`) separately from pending close requests (`closing`). Chromium still runs the site’s normal close handlers. Dandy also checks for cleanup when that connection exits. A chat reply alone does not tell the browser that research is over. Some hosts keep their connections open between replies.
+**What stays open?** Connector 0.8.0 and later ask the assistant to call `finish_task` after research succeeds or fails. It clears this connection’s plan and references and reports tabs already closed (`closed`) separately from pending close requests (`closing`). Chromium still runs the site’s normal close handlers. Dandy also checks for cleanup when that connection exits. A chat reply alone does not tell the browser that research is over. Some hosts keep their connections open between replies.
 
 Only untouched background tabs owned by that connection are eligible. Dandy leaves explicit comparison tabs, tabs you selected or organized, pages with edits, and pages the assistant interacted with alone. It skips cleanup if it cannot confirm ownership or the paired window is unavailable. It never searches by site or closes tabs left by a previous session. To keep a page, select it or ask the assistant to open it with `new_tab: true`.
 
@@ -104,6 +104,17 @@ By default, the installed connector attaches a short excerpt and up to six actio
 The assistant can find accessible controls by name, fill ordinary single-line text and search inputs, click a search button, and read the results. For example, give it a travel site, dates and two airports and ask it to report options. A button click can submit information or make changes with your account. Supply nonsecret search terms. Date widgets, autocomplete menus, CAPTCHAs, third-party sign-in and airline-specific flows can require manual interaction. If a tab leaves the origin originally opened, the assistant must explicitly open the intended new destination to continue. Closing the task tab or moving it to another space ends its use by that connection.
 
 Existing pairings keep their original access. To enable browsing on an existing pairing, choose **Browse in assistant tabs** and click **Update access** beside that assistant. Older builds without this button require **Revoke** and **Connect**.
+
+### Cite a page or post in the Beta 18 development build
+
+Try “Find the NASA post about the launch on X. Give me a direct link to the post and verify it before you finish.” Dandy can inspect multiple links on the loaded page in one request. It doesn't need an X embed service.
+
+- `get_links` searches links by label, sanitized URL or a short phrase in the same article. Use `{"query":"/status/"}` for post links or `{"query":"satellite launch"}` to match post text. A post can quote another post or include several links. Verify which one belongs to the requested post.
+- `get_links` with just `ref` checks one link from the current preview or `find_controls`. Dandy rejects stale references. Links can be read without clicking. A button with no direct destination has no citation.
+- `get_links` with no arguments lists up to 24 distinct recognized links. Repeat the same search with `offset` set to `next_offset` if present. The optional article number groups links in that snapshot only. Dynamic feeds may change between calls. An empty list means no matching eligible links were found in the available snapshot.
+- `get_page_address` returns the current approved page's citation URL or `withheld: true`. In assistant-tab mode this is the last task page. Request citations before closing the task. Use ordinary navigation references to follow links with their original parameters.
+
+These tools use the existing page permission. They never grant access to another tab. [Address filtering and limitations](PRIVACY_AND_DATA.md#citation-addresses) apply. If a link is withheld, say so instead of guessing it. After updating, start a new chat so the host can discover the 0.9.0 connector.
 
 ### Shorter assistant-tab workflows
 

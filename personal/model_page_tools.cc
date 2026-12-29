@@ -21,6 +21,7 @@
 #include "content/public/browser/scoped_accessibility_mode.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/page_type.h"
+#include "personal/model_citation.h"
 #include "personal/model_frame_snapshot.h"
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/accessibility/ax_enum_util.h"
@@ -84,6 +85,7 @@ struct Entry {
   raw_ptr<Node> node;
   int depth;
   raw_ptr<Node> region;
+  int article;
 };
 struct Walk {
   std::vector<Entry> entries;
@@ -230,7 +232,8 @@ struct Walk {
     return has_text && has_field ? context : std::string();
   }
   bool limited = false;
-  void Visit(Node& n, int depth, Node* region, int& remaining) {
+  int articles = 0;
+  void Visit(Node& n, int depth, Node* region, int& remaining, int article = 0) {
     if (--remaining < 0 || depth > 100) {
       limited = true;
       return;
@@ -240,7 +243,9 @@ struct Walk {
     }
     const bool exposed = !n.IsIgnored();
     if (exposed) {
-      entries.push_back({&n, depth, region});
+      if (n.GetRole() == Role::kArticle)
+        article = ++articles;
+      entries.push_back({&n, depth, region, article});
     }
     if (PrivateSubtree(n)) {
       for (const Node* parent = &n;
@@ -261,10 +266,60 @@ struct Walk {
         limited = true;
         break;
       }
-      Visit(*child, depth + 1, next, remaining);
+      Visit(*child, depth + 1, next, remaining, article);
     }
   }
 };
+// A social post's link often has only a timestamp as its accessible
+// name. Use visible text from the same article for matching, never as
+// output. Neither raw labels nor arbitrary hrefs are citation metadata.
+base::DictValue CollectLinks(const Walk& walk,
+                             const std::string& query,
+                             int offset,
+                             size_t begin,
+                             size_t end) {
+  std::set<int> matching_articles;
+  if (!query.empty()) {
+    for (const auto& e : walk.entries) {
+      if (e.article && e.node->GetRole() == Role::kStaticText &&
+          Match(walk.Label(*e.node), query)) {
+        matching_articles.insert(e.article);
+      }
+    }
+  }
+  base::DictValue result;
+  base::ListValue items;
+  std::set<std::string> seen;
+  for (size_t i = begin; i < end; ++i) {
+    const auto& entry = walk.entries[i];
+    const auto& node = *entry.node;
+    if (!ui::IsLink(node.GetRole()) || PrivateSubtree(node))
+      continue;
+    auto url = CitationAddress(
+        GURL(node.GetStringAttribute(ax::mojom::StringAttribute::kUrl)));
+    if (!url || (!Match(*url, query) && !Match(walk.Label(node), query) &&
+                 !matching_articles.contains(entry.article)) ||
+        !seen.insert(*url).second) {
+      continue;
+    }
+    if (offset > 0) {
+      --offset;
+      continue;
+    }
+    if (items.size() == kPageSize) {
+      result.Set("next_offset", static_cast<int>(seen.size()) - 1);
+      break;
+    }
+    auto item = base::DictValue().Set("url", *url);
+    if (entry.article)
+      item.Set("article", entry.article);
+    items.Append(std::move(item));
+  }
+  result.Set("items", std::move(items));
+  result.Set("scan_limited", walk.limited);
+  return result;
+}
+
 int Level(const Node& n) {
   return n.GetIntAttribute(ax::mojom::IntAttribute::kHierarchicalLevel);
 }
@@ -285,7 +340,8 @@ ModelPageTools::ModelPageTools(content::WebContents* contents,
 
 ModelPageTools::~ModelPageTools() = default;
 bool ModelPageTools::Supports(std::string_view m) {
-  return m == "page_preview" || m == "outline_page" || m == "find_controls" ||
+  return m == "get_links" || m == "get_page_address" ||
+         m == "page_preview" || m == "outline_page" || m == "find_controls" ||
          m == "read_section" || m == "activate_control" || m == "fill_field";
 }
 void ModelPageTools::Reset() {
@@ -342,6 +398,9 @@ std::optional<base::DictValue> ModelPageTools::Run(
   // Only the installed assistant-tab lease can request this internal
   // operation. Its result stays inside the browser, never in the MCP reply.
   const bool resolve_link = method == "open_page" && allow_fill_ && interact_;
+  const bool links = method == "get_links";
+  if (links && args.contains("ref") && args.size() != 1u)
+    return fail("Use a link reference alone or search by query and offset.");
   const bool preview = method == "page_preview";
   if (preview && (!allow_fill_ || !interact_ || !args.empty())) {
     return fail("Preview requires an approved assistant tab and no arguments.");
@@ -350,7 +409,7 @@ std::optional<base::DictValue> ModelPageTools::Run(
              outline = method == "outline_page",
              read = method == "read_section", fill = method == "fill_field",
              act = method == "activate_control" || fill || resolve_link;
-  if (!resolve_link && !Supports(method)) {
+  if (!resolve_link && (!Supports(method) || method == "get_page_address")) {
     return fail("Unknown page tool.");
   }
   if ((act && !interact_) || (fill && !allow_fill_)) {
@@ -376,8 +435,8 @@ std::optional<base::DictValue> ModelPageTools::Run(
         item.second.GetString().size() <= 512) {
       continue;
     }
-    if (item.first == "ref" && (act || read) && item.second.is_string() &&
-        item.second.GetString().size() == 36) {
+    if (item.first == "ref" && (act || read || links) &&
+        item.second.is_string() && item.second.GetString().size() == 36) {
       continue;
     }
     return fail("Invalid page tool arguments.");
@@ -414,7 +473,7 @@ std::optional<base::DictValue> ModelPageTools::Run(
                   e.node->GetStringAttribute(ax::mojom::StringAttribute::kUrl),
                   allow_fill_ ? walk.FieldContext(index) : std::string()};
   };
-  auto& targets = (find || act) ? controls_ : sections_;
+  auto& targets = (find || act || links) ? controls_ : sections_;
   size_t begin = 0, end = walk.entries.size();
   if (ref) {
     const auto saved = targets.find(*ref);
@@ -429,6 +488,14 @@ std::optional<base::DictValue> ModelPageTools::Run(
       return fail("Stale reference. Inspect the page again.");
     }
     const auto& e = walk.entries[begin];
+    if (links) {
+      if (!ui::IsLink(e.node->GetRole()))
+        return fail("Use a reference to a link.");
+      auto result = CollectLinks(walk, query, offset, begin, begin + 1);
+      if (result.FindList("items")->empty())
+        result.Set("withheld", true);
+      return result;
+    }
     if (act) {
       if (fill ? !CanFill(*e.node) : !CanActivate(*e.node)) {
         return fail("This control does not support the requested action.");
@@ -479,6 +546,8 @@ std::optional<base::DictValue> ModelPageTools::Run(
       }
       ++end;
     }
+  } else if (links) {
+    return CollectLinks(walk, query, offset, begin, end);
   } else if (!read) {
     // Assistant tasks often find fields and their submit button separately.
     // Keep a bounded set in this document only. Each use is revalidated above.

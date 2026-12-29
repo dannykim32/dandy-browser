@@ -928,7 +928,7 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         tools = replies[1]["result"]["tools"]
         self.assertEqual({t["name"] for t in tools}, set(bridge.METHODS))
         self.assertEqual([t["name"] for t in tools if not t["annotations"]["readOnlyHint"]], ["activate_tab", "activate_control"])
-        self.assertEqual(len(tools), 10)
+        self.assertEqual(len(tools), 12)
 
     def test_offline_guide_never_calls_the_browser(self):
         adapter = bridge.Adapter(None, client_label_explicit=True, installed=True)
@@ -1046,6 +1046,25 @@ class ModelBridgeAdapterTest(unittest.TestCase):
             self.assertEqual(reply["error"]["code"], -32602)
             self.assertIn("query", reply["error"]["message"])
             self.assertIn("ref from outline_page", reply["error"]["message"])
+
+    def test_citations_are_read_only_requests_in_both_clients(self):
+        for installed in (False, True):
+            adapter = bridge.Adapter(None, client_label_explicit=True, installed=installed)
+            for message in setup_messages():
+                adapter.handle(message)
+            response = adapter.handle(request(2, "tools/list", {}))
+            tools = {entry["name"]: entry["inputSchema"] for entry in response["result"]["tools"]}
+            self.assertFalse(tools["get_page_address"]["properties"])
+            self.assertEqual(set(tools["get_links"]["properties"]), {"ref", "offset", "query"})
+            for args in ({}, {"query": "a post", "offset": 24}, {"ref": "a"*36}):
+                bridge.validate_arguments("get_links", args, installed)
+            for args in ({"ref": "a"*36, "offset": 0}, {"ref": "a"*36, "query": "post"},
+                         {"ref": "bad"}, {"url": "https://example.org"}, {"offset": -1},
+                         {"query": ""}, {"raw": True}):
+                with self.assertRaises(ValueError):
+                    bridge.validate_arguments("get_links", args, installed)
+            with self.assertRaises(ValueError):
+                bridge.validate_arguments("get_page_address", {"url": "https://example.org"}, installed)
 
     def test_website_and_tab_arguments(self):
         for method, args in [

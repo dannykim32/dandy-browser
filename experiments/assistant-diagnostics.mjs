@@ -5,6 +5,17 @@ import assert from 'node:assert/strict';
 export function respond(req, res) {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   switch (req.url) {
+    case '/citations/private-marker':
+      return res.end(`<main>
+        <article><a href="https://x.com/demo/status/21?token=private-marker#private-marker">Posted</a><p>Rocketship</p></article>
+        <a href="https://user:private-marker@x.com/demo/status/25">Credentials</a>
+        <a href="https://x.com/messages/private-marker">Private</a>
+        <a href="https://github.com/user/repo/issues/452?ref=private-marker">Issue</a>
+        <a href="https://x.com.invalid/user/status/3">Spoof</a>
+        <a hidden href="https://x.com/demo/status/26">Hidden</a>
+        <a href="https://internal.invalid/secret/private-marker">Invite</a>
+        <input value="private-marker"><input type="password" value="private-marker">
+      </main>`);
     case '/late-control':
       return res.end(`<main>Loading</main><script>
         setTimeout(() => {
@@ -82,6 +93,32 @@ export function respond(req, res) {
     default:
       return res.end('<main>Replacement document</main>');
   }
+}
+
+export async function checkDiagnosticCitations(call, rpc, origin) {
+  await call('open_page', {url: origin + '/citations/private-marker', preview: false});
+  const post = (await call('find_controls', {query: 'Posted'})).items[0];
+  assert(post.ref);
+  for (const [name, args, count] of [
+    ['get_links', {}, 2],
+    ['get_links', {ref: post.ref}, 1],
+    ['get_links', {query: 'Rocketship'}, 1],
+    ['get_page_address', {}, 0],
+  ]) {
+    const reply = await rpc('tools/call', {name, arguments: args});
+    // Inspect both the text and structured MCP representations.
+    assert(!/private-marker|internal\.invalid|127\.0\.0\.1/.test(JSON.stringify(reply)));
+    const result = reply.structuredContent.result;
+    if (count) {
+      assert.equal(result.items.length, count);
+      assert.equal(result.items[0].url, 'https://x.com/demo/status/21');
+      if (count === 2) assert.equal(result.items[1].url, 'https://github.com/user/repo/issues/452');
+    } else {
+      assert.equal(result.withheld, true);
+    }
+  }
+  await call('finish_task', {});
+  console.log('PASS citation filtering in text and structured MCP responses');
 }
 
 export async function checkDiagnostics(call, origin, browser, page) {

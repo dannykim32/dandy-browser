@@ -78,6 +78,14 @@ The installed adapter and its profile binding live under the macOS user’s Appl
 
 One-time connections use a fresh panel and require approval of the connecting client. Their separate permissions cover page reads, actions on the selected site, switching live tabs, space and folder metadata, and bookmark searches. Closing the panel ends that connection. Both modes omit editable values and embedded frames. Chromium retains ownership of credentials and cookies. [Client setup and permissions](MODEL_CLIENT_SETUP.md).
 
+### Citation addresses
+
+In the Beta 18 development build, an assistant with page access can request citation addresses from the approved document. The two citation tools run inside Dandy without contacting the destination. Only requests for citations return these addresses. Normal link navigation still uses a temporary reference. The assistant can separately choose to open a link, which contacts the site.
+
+Dandy recognizes selected HTTPS paths for X and Twitter posts, GitHub issues, pull requests and discussions, Reddit comments, LinkedIn posts, Stack Overflow questions, Wikipedia articles, MDN and Python documentation, and BBC News articles. It drops query strings and fragments. It withholds other formats, embedded credentials, nonstandard ports, escaped path characters and paths that resemble tokens or account actions. Some genuine sources will be omitted.
+
+**A recognized link can still be private.** For example, the owner and repository name of a private GitHub issue can reach the assistant. Dandy cannot determine who else has access or detect every secret embedded in a path. Only grant page access to content you are comfortable sharing with the assistant and its provider. This filter applies to citation fields. It does not redact text already visible on a page, links supplied in chat, or separately authorized tab and bookmark metadata.
+
 ## Automatic phishing list updates
 
 Beta 17 offers optional updates from **dannykim32.github.io** on GitHub Pages. Dandy makes no list request until you opt in. Beta 16 uses only the snapshot included with the app.

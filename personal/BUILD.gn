@@ -170,6 +170,8 @@ source_set("command_bar") {
 
 source_set("model_query_grant") {
   sources = [
+    "model_citation.cc",
+    "model_citation.h",
     "model_page_tools.cc",
     "model_page_tools.h",
     "model_query_grant.cc",
@@ -177,6 +179,7 @@ source_set("model_query_grant") {
   ]
   public_deps = [ ":browser_snapshot" ]
   deps = [
+    "//third_party/re2",
     ":identity",
     ":workspace",
     "//base",
