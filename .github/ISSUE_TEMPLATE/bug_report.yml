@@ -1,5 +1,5 @@
 name: Browser bug
-description: Report a reproducible problem in an Dandy beta.
+description: Report a problem you can repeat in a Dandy beta.
 body:
   - type: markdown
     attributes:
@@ -9,9 +9,9 @@ body:
   - type: input
     id: browser_version
     attributes:
-      label: Browser version or preview cut
+      label: Dandy version or build number
       description: Find the build number in Space options → Report a problem, or enter your beta number.
-      placeholder: e.g. Beta 16 or 8154.113.16
+      placeholder: e.g. Beta 17 or 8195.44.17
     validations:
       required: true
   - type: input
