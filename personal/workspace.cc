@@ -51,6 +51,8 @@
 #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
 #include "chrome/grit/branded_strings.h"
+#include "components/performance_manager/public/graph/page_node.h"
+#include "components/performance_manager/public/performance_manager.h"
 #include "components/prefs/pref_service.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/tabs/public/tab_interface.h"
@@ -810,6 +812,17 @@ void WorkspaceController::CheckSharedPage() {
   ReconcileSharedPage();
 }
 
+namespace {
+// Many editors never install beforeunload. Check only Chromium's edit state,
+// never field contents. Keep a focused editor too, since a tab switch can
+// race the renderer's first notification. Missing state keeps both views.
+bool CanReleaseView(content::WebContents* contents) {
+  auto page = performance_manager::PerformanceManager::
+      GetPrimaryPageNodeForWebContents(contents);
+  return page && !page->HadUserEdits() && !contents->IsFocusedElementEditable();
+}
+}  // namespace
+
 void WorkspaceController::ReconcileSharedPage(BrowserWindowInterface* closing) {
   if (!shared_page_ || shutting_down_ || closing_all_) {
     return;
@@ -848,7 +861,7 @@ void WorkspaceController::ReconcileSharedPage(BrowserWindowInterface* closing) {
   // A divergent navigation or protected page becomes an independent tab.
   // Never close a dialog, discard a call or suppress an unload warning.
   const bool release =
-      together && (!first || !second || closing) &&
+      together && (!first || !second || closing) && CanReleaseView(retire) &&
       !retire->NeedToFireBeforeUnload() && !retire->IsCurrentlyAudible() &&
       !retire->IsBeingCaptured() && !retire->HasPictureInPictureVideo();
   TabIdentity::Unshare(a, b, !a || (release && keep_copy));

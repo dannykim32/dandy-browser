@@ -96,6 +96,55 @@ class CommandBarBrowserTest : public InProcessBrowserTest {
     return nullptr;
   }
 
+  // Exercise renderer input, since assigning .value in script does not
+  // represent a user edit. The fixture has no beforeunload handler.
+  void CheckMirrorDraft(bool edit_original, bool join) {
+    auto& ws = WorkspaceController::Get();
+    auto* left = browser();
+    auto* original = left->GetTabStripModel()->GetActiveWebContents();
+    ASSERT_TRUE(content::NavigateToURL(
+        original, embedded_test_server()->GetURL("/title1.html")));
+    const auto id = TabIdentity::GetId(original);
+    ASSERT_TRUE(ws.OpenMirror(left));
+    auto* right = ws.MirrorPeer(left);
+    ASSERT_TRUE(right);
+    ASSERT_TRUE(ws.SelectMirrorTab(right, id));
+    auto* copy = right->GetTabStripModel()->GetActiveWebContents();
+    ASSERT_TRUE(content::WaitForLoadStop(copy));
+    auto* source = edit_original ? left : right;
+    auto* other = edit_original ? right : left;
+    auto draft = (edit_original ? original : copy)->GetWeakPtr();
+    auto sibling = (edit_original ? copy : original)->GetWeakPtr();
+    draft->Focus();
+    content::SimulateEndOfPaintHoldingOnPrimaryMainFrame(draft.get());
+    ASSERT_TRUE(content::ExecJs(draft.get(), R"(
+      document.body.innerHTML = '<textarea></textarea>';
+      const field = document.querySelector('textarea');
+      window.edited = new Promise(resolve => {
+        field.oninput = () => resolve(field.value);
+      });
+      field.focus();
+    )"));
+    content::SimulateCharTyped(draft.get(), 'x');
+    ASSERT_EQ("x", content::EvalJs(draft.get(), "window.edited"));
+    ASSERT_FALSE(draft->NeedToFireBeforeUnload());
+    if (join) {
+      auto closing = source->GetWeakPtr();
+      ASSERT_TRUE(ws.HandleMirrorClose(source));
+      ASSERT_TRUE(base::test::RunUntil([&] { return !closing; }));
+    } else {
+      chrome::NewTab(source, NewTabTypes::kNewTabCommand);
+      ASSERT_TRUE(base::test::RunUntil(
+          [&] { return !ws.SharesPage(sibling.get()); }));
+    }
+    ASSERT_TRUE(draft);
+    ASSERT_TRUE(sibling);
+    EXPECT_EQ(sibling.get(), other->GetTabStripModel()->GetActiveWebContents());
+    EXPECT_NE(TabIdentity::GetId(draft.get()), TabIdentity::GetId(sibling.get()));
+    EXPECT_EQ("x", content::EvalJs(
+                       draft.get(), "document.querySelector('textarea').value"));
+  }
+
   std::string MakeDormantPin(BrowserWindowInterface* owner) {
     auto* tabs = owner->GetTabStripModel();
     auto* contents = tabs->GetActiveWebContents();
@@ -525,6 +574,18 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest,
   EXPECT_EQ(2, other->count());
   EXPECT_EQ(permanent_id, TabIdentity::GetId(copy));
   EXPECT_NE(id, permanent_id);
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, MirrorRetainsDraftOnJoin) {
+  CheckMirrorDraft(/*edit_original=*/false, /*join=*/true);
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, MirrorRetainsDraftCopy) {
+  CheckMirrorDraft(/*edit_original=*/false, /*join=*/false);
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, MirrorRetainsDraftOriginal) {
+  CheckMirrorDraft(/*edit_original=*/true, /*join=*/false);
 }
 
 IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, MirrorOriginalLeavesFirst) {
