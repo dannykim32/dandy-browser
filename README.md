@@ -1,10 +1,10 @@
 # <img src="personal/branding/dandy-128.png" width="40" align="center" alt=""> Dandy Browser
 
-**I missed Arc enough to build my own browser.**
+**Share tabs across windows. Give your assistant its own.**
 
-**Dandy** is an open-source browser for Mac. I wanted Arc’s sidebar, the Chrome extensions I use every day and a way to let Claude check a dashboard without taking over my screen.
+Dandy is an open-source browser for Mac. Put a spec on one screen and a live preview on the other. Open, close or reorder a tab in either window and both sidebars update. Each window keeps its own selection.
 
-Put a release checklist beside a preview in your **Work Space**. Switch to **Personal** for a break. When you come back, the two pages are still side by side. You decide which Spaces share sign-ins and whether an assistant gets access at all.
+When a teammate asks **“Can we ship this?”**, open the pull request from the live GitHub folder in your sidebar. You can ask Codex or Claude Code to check the build in a background tab while you review the changes. Connecting an assistant is optional, and you choose which Space it can use.
 
 [**Download Beta 17 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.17/Dandy-Browser-160.0.8195.44-601a7c8bb445-mac-arm64.dmg) · [Watch the demo](#dandy-in-49-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
 
@@ -22,27 +22,37 @@ https://github.com/user-attachments/assets/ff41939c-4b0b-43c4-95f1-0253e5924bb3
 
 ## What you can do differently
 
-**Take your Arc setup with you.** [Preview your local sidebar](docs/BROWSER_IMPORT.md) before you import anything. Bring over Spaces, nested folders, pins, aliases and Favorites. Unpinned tabs become saved links. You’ll sign in again.
+**See who’s waiting for a review.** Add **Pull Requests** from the Space menu. Dandy separates your own GitHub pull requests from requests for your review. Group by repository or sort by **Longest review wait**. The clock starts when Dandy first sees a request. Merged and closed pull requests drop out on refresh.
 
-**Choose where accounts overlap.** Give Engineering and Design separate sidebars but share a Work profile so both stay signed in. Give Personal its own profile to keep cookies, sign-ins and extensions separate. [Spaces and profiles](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
+**Organize work separately from sign-ins.** A Space is a set of tabs, pins and folders. A profile holds cookies, sign-ins and extensions. Give Engineering and Design separate Spaces that share a Work profile, then give Personal its own profile. [How account separation works](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
 
-**Use two screens without managing two sets of tabs.** Press **⌘N**. Both windows share one sidebar. Reorder a tab in either window and both update. Each window keeps its own selection. You can even read two parts of the same page, though [edits to a draft won’t mirror](docs/BETA_13.md#two-windows-in-one-space).
+**Read two parts of the same document.** Press **⌘N** to open a second window in the same Space. Select the same web page in both windows and scroll each one independently. [Form edits don’t sync between views](docs/BETA_13.md#two-windows-in-one-space).
 
-**Keep the links you need without leaving every page open.** Press **⌘D** to pin a page, then close it. The pin stays. Enter an [exact address that’s already open](docs/BETA_10.md#keeping-one-copy-of-a-page) and Dandy takes you back without a reload. Optional [smart tab names](docs/SMART_TAB_NAMES.md) distinguish similar pages right on your Mac.
+**Tell similar tabs apart.** Turn on [smart tab names](docs/SMART_TAB_NAMES.md) to see **SELECT · PostgreSQL** and **UPDATE · PostgreSQL** instead of two titles that start with “PostgreSQL: Documentation”. Dandy generates the names on your Mac. You can always switch back to the original title.
 
-**See what needs your review.** Add **Pull Requests** from the Space menu. GitHub PRs you wrote appear separately from requests for your review. Group by repository or sort by wait time. Merged and closed PRs drop out on refresh.
+**Keep a link after closing the page.** Press **⌘D** to pin it. If you enter an [exact address that’s already open](docs/BETA_10.md#keeping-one-copy-of-a-page), Dandy takes you back to that tab without a reload.
 
-**Get suggestions without sending each keystroke to a search engine.** Dandy suggests pages from your history and bookmarks. It leaves remote suggestions and page preloading off and blocks third-party cookies by default. [Privacy controls](docs/PRIVACY_AND_DATA.md#privacy-and-resources)
+**Search locally as you type.** Dandy suggests pages from your history and bookmarks. By default, it leaves remote suggestions and page preloading off and blocks third-party cookies. [Privacy controls](docs/PRIVACY_AND_DATA.md#privacy-and-resources)
 
 ## Try it in a minute
 
 1. Drag **Dandy** into **Applications** and choose **Start fresh**. Leave your default browser alone.
 2. Open two public pages in the same Space. Press **⇧⌘A** and type a word from the other page’s title. Press **⌥Return** to see them side by side. [Tab search](docs/BETA_13.md#find-a-tab-in-this-space) stays local.
-3. Try the offline **Why switch to Dandy?** tour on New Tab or preview an import from **Space options (…) → Import from Chrome or Arc…**.
+3. Press **⌘N** to open a second window in the same Space. Open a third page there and watch it appear in both sidebars.
 
-**Coming from Chrome?** Import bookmarks, pins, supported preferences and links to open tabs. Dandy preserves window and tab group organization where available. **Coming from Firefox?** Export your bookmarks as HTML and import them in the bookmark manager.
+For a guided walkthrough, choose **Why switch to Dandy?** on New Tab.
 
-Chrome and Arc imports create fresh profiles. Reinstall the extensions you need. Dandy has no cross-device sync, and this build omits H.264, AAC and Widevine. [Check what transfers](docs/BROWSER_IMPORT.md#where-things-go) · [Evaluate Dandy with your own assistant](docs/SHOULD_I_SWITCH.md)
+### Bring your setup over
+
+Choose **Space options (…) → Import from Chrome or Arc…** to preview a local profile before importing. Each import creates a fresh profile. You’ll sign in again and reinstall the extensions you want.
+
+| Coming from | What you can bring |
+| --- | --- |
+| Chrome | Bookmarks, pins, supported preferences and links to open tabs, grouped by window and tab group where available. |
+| Arc | Spaces, nested folders, pins, aliases and Favorites. Unpinned tabs become saved links. |
+| Firefox | Export bookmarks as HTML, then import the file in Dandy’s bookmark manager. |
+
+Dandy has no cross-device sync, and this build omits H.264, AAC and Widevine. [Check what transfers](docs/BROWSER_IMPORT.md#where-things-go) · [Evaluate Dandy with your own assistant](docs/SHOULD_I_SWITCH.md)
 
 ## Optional help from Codex or Claude Code
 
@@ -137,7 +147,7 @@ Beta 3 and later support automatic updates. For a manual check, choose **Space o
 
 ## Inside Dandy
 
-I’m [Danny Kim](https://github.com/dannykim32). I built Dandy on a [pinned Chromium revision](chromium.lock.json). Chromium handles page rendering, extensions, profiles and credentials. Dandy’s source lives in [personal/](personal/), with [patches](patches/) connecting it to Chromium.
+Dandy is an independent project by [Danny Kim](https://github.com/dannykim32), built on a [pinned Chromium revision](chromium.lock.json). Chromium handles page rendering, extensions, profiles and credentials. Dandy’s source lives in [personal/](personal/), with [patches](patches/) connecting it to Chromium.
 
 Three design decisions are easy to check in the code.
 
