@@ -1,4 +1,8 @@
-# Move from Chrome or Arc on macOS
+# Bring your setup to Dandy on macOS
+
+Moving from Safari or Firefox? [Bring your bookmarks](#bookmarks-from-safari-or-firefox).
+
+## Move from Chrome or Arc on macOS
 
 The importer is available starting in Beta 2. Several releases share a Chromium version. Check the Dandy release tag when downloading.
 
@@ -47,3 +51,14 @@ Dandy reads the selected local files on this Mac. It does not sign into the sour
 The picker looks for standard Default and numbered profiles in the stable Chrome and Arc locations under macOS Application Support. Arc requires a readable local sidebar with a recognized profile mapping. Chrome uses only the newest session snapshot. If that snapshot is encrypted or incomplete, Dandy can still recover pins stored separately. It never falls back to a stale session. A profile with only encrypted bookmark stores requires a separate HTML export and import. Only HTTP and HTTPS links without embedded usernames or passwords transfer. URLs and titles can still contain sensitive information.
 
 The importer bounds individual JSON and session files at 32 MiB. The preview reports skipped entries it encounters, not a count of every unsupported feature. Only confirm if the preview matches your expectations. Keep the original browser until you verify the result. The importer does not offer a one-click rollback.
+
+## Bookmarks from Safari or Firefox
+
+You can bring over bookmarks and their folders. They appear in the bookmark manager for the current profile. This route leaves your Spaces, pins, saved passwords and sign-ins alone.
+
+1. Export **bookmarks only**. In [Safari](https://support.apple.com/guide/safari/ibrwebf10132/mac), choose **File → Export Browsing Data to File** if available. If you get a ZIP, extract it and look for the bookmarks HTML file. In Firefox, use **Export Bookmarks to HTML** in the Library.
+2. In Dandy, select the Space whose profile should receive the bookmarks. Press **⌘L**, enter `chrome://bookmarks/` and press Return.
+3. Open **Organize** (the three dots in the bookmark manager), choose **Import bookmarks** and select the HTML file. Keep any other exported data private.
+4. Check a folder and a few links before moving on. To keep a page in the sidebar, open it and press **⌘D**.
+
+We verified that a sample HTML file with two links in a folder survived a restart. We haven’t checked every Safari or Firefox export format.

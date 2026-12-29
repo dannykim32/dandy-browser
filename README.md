@@ -57,7 +57,7 @@ Choose **Space options (…) → Import from Chrome or Arc…** to preview a loc
 | --- | --- |
 | Chrome | Bookmarks, pins, supported preferences and links to open tabs, grouped by window and tab group where available. |
 | Arc | Spaces, nested folders, pins, aliases and Favorites. Unpinned tabs become saved links. |
-| Firefox | Export bookmarks as HTML, then import the file in Dandy’s bookmark manager. |
+| Safari or Firefox | [Import a bookmarks HTML file](docs/BROWSER_IMPORT.md#bookmarks-from-safari-or-firefox) into Dandy’s bookmark manager. |
 
 Dandy has no cross-device sync, and this build omits H.264, AAC and Widevine. [Check what transfers](docs/BROWSER_IMPORT.md#where-things-go) · [Evaluate Dandy with your own assistant](docs/SHOULD_I_SWITCH.md)
 
@@ -164,7 +164,9 @@ Dandy is an independent project by [Danny Kim](https://github.com/dannykim32), b
 | Can finding a tab send your query to a search engine? | [Command bar](personal/command_bar.cc) | [The local finder never searches the web](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/command_bar_browsertest.cc#L1112) |
 | What happens when you switch Spaces during an assistant task? | [Space and profile checks](personal/model_pairing.cc#L632-L671) | [The assistant stays in its authorized Space](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/model_bridge_browsertest.cc#L1215) |
 
-[Architecture](docs/ARCHITECTURE.md) · [macOS build guide](docs/BUILD.md) · [Contribute](CONTRIBUTING.md) · [Report a security issue](SECURITY.md)
+Found a bug? Choose **Space options (…) → Report a problem…** to see the build number and open the [issue form](https://github.com/dannykim32/dandy-browser/issues/new/choose). Reports are public. Leave out account details and private links. [Report security issues privately](SECURITY.md).
+
+[Architecture](docs/ARCHITECTURE.md) · [macOS build guide](docs/BUILD.md) · [Contribute](CONTRIBUTING.md)
 
 Dandy supports signed updates. I publish the [Chromium patch review process](SECURITY.md#chromium-patch-review). There’s no guaranteed patch schedule.
 
