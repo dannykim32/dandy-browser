@@ -957,8 +957,12 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
 }
 
 namespace {
+// Each handshake publishes a new endpoint for the same grant. After a
+// permission change wait for the replacement grant as well, or a test can
+// pick up the previous grant's already queued invitation.
 base::DictValue PairedEndpoint(Profile* profile,
-                               const std::string& previous = {}) {
+                               const std::string& previous = {},
+                               const std::string& previous_token = {}) {
   auto path = profile->GetPath().AppendASCII(
       "Personal Model Clients/codex/connection.json");
   base::DictValue record;
@@ -970,7 +974,8 @@ base::DictValue PairedEndpoint(Profile* profile,
     }
     auto data = base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
     if (!data || !data->FindString("endpoint") || !data->FindString("token") ||
-        *data->FindString("endpoint") == previous) {
+        *data->FindString("endpoint") == previous ||
+        *data->FindString("token") == previous_token) {
       return false;
     }
     record = std::move(*data);
@@ -1865,7 +1870,10 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, PairedSpaceControlsAndUserUndo) {
   EXPECT_FALSE(Call(peer, Tool("get_settings")).FindBool("ok").value_or(true));
   EXPECT_FALSE(UpdateModelManagement(browser(), "codex", "all").empty());
   EXPECT_TRUE(UpdateModelManagement(browser(), "codex", "read").empty());
-  record = PairedEndpoint(profile, *record.FindString("endpoint"));
+  record = PairedEndpoint(profile, *record.FindString("endpoint"),
+                          *record.FindString("token"));
+  ASSERT_TRUE(record.FindString("token"));
+  EXPECT_NE(Call(peer, Tool("get_settings")).FindBool("ok"), true);
   peer = connect();
   auto read = Call(peer, Tool("get_settings"));
   ASSERT_TRUE(read.FindStringByDottedPath("data.settings.smart_tab_names"));
@@ -1882,7 +1890,10 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, PairedSpaceControlsAndUserUndo) {
    const level=modelControls.querySelector('#codex-settings');
    level.value='manage';level.dispatchEvent(new Event('change'));
  )"));
-  record = PairedEndpoint(profile, *record.FindString("endpoint"));
+  record = PairedEndpoint(profile, *record.FindString("endpoint"),
+                          *record.FindString("token"));
+  ASSERT_TRUE(record.FindString("token"));
+  EXPECT_NE(Call(peer, Tool("get_settings")).FindBool("ok"), true);
   peer = connect();
   EXPECT_EQ(
       Call(peer, Tool("update_settings", base::DictValue()
@@ -1969,9 +1980,10 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
   EXPECT_EQ(*after.FindStringByDottedPath("clients.claude.actions"), "");
   EXPECT_NE(Call(peer, Tool("page_preview", base::DictValue())).FindBool("ok"),
             true);
-  auto next = PairedEndpoint(profile, *record.FindString("endpoint"));
+  auto next = PairedEndpoint(profile, *record.FindString("endpoint"),
+                             *record.FindString("token"));
   ASSERT_TRUE(next.FindString("token"));
-  EXPECT_NE(*next.FindString("token"), *record.FindString("token"));
+  EXPECT_TRUE(*next.FindString("token") != *record.FindString("token"));
   EXPECT_TRUE(UpdateModelPairing(browser(), "codex", "").empty());
   const auto downgraded = current();
   EXPECT_EQ(*downgraded.FindStringByDottedPath("clients.codex.actions"), "");
