@@ -1110,7 +1110,8 @@ class Sidebar final : public views::View,
         gfx::FontList().DeriveWithSizeDelta(4).DeriveWithWeight(
             gfx::Font::Weight::SEMIBOLD));
     welcome_detail_ = welcome_->AddChildView(std::make_unique<views::Label>(
-        u"Preview tabs and bookmarks. Passwords and sign-ins stay behind."));
+        u"Try this beta on non-sensitive pages. Live download checks are "
+        u"unavailable. Imports leave passwords and sign-ins behind."));
     welcome_detail_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
     welcome_detail_->SetMultiLine(true);
     welcome_detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
@@ -1144,6 +1145,10 @@ class Sidebar final : public views::View,
         MakeButton(u"Why switch to Dandy?",
                    base::BindRepeating(&Sidebar::OpenTour,
                                        weak_factory_.GetWeakPtr())));
+    welcome_skip_ = welcome_->AddChildView(MakeButton(
+        u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
+                                            weak_factory_.GetWeakPtr())));
+    welcome_skip_->SetTooltipText(u"Import later from Space options");
     welcome_assistant_ = welcome_->AddChildView(
         MakeButton(u"Set up Codex or Claude Code",
                    base::BindRepeating(&Sidebar::RunCommandBarAction,
@@ -1151,10 +1156,6 @@ class Sidebar final : public views::View,
                                        CommandBarAction::kModelAccess)));
     welcome_assistant_->SetTooltipText(
         u"Open Model access. You choose what to share.");
-    welcome_skip_ = welcome_->AddChildView(MakeButton(
-        u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
-                                            weak_factory_.GetWeakPtr())));
-    welcome_skip_->SetTooltipText(u"Import later from Space options");
   }
 
   void OpenTour() {
@@ -1190,10 +1191,10 @@ class Sidebar final : public views::View,
     welcome_tour_->SetEnabledTextColors(palette_.ink);
     welcome_tour_->SetBackground(
         views::CreateRoundedRectBackground(palette_.selected, 9));
-    welcome_assistant_->SetEnabledTextColors(palette_.ink);
-    welcome_assistant_->SetBackground(
-        views::CreateRoundedRectBackground(palette_.selected, 9));
-    welcome_skip_->SetEnabledTextColors(palette_.muted);
+    welcome_assistant_->SetEnabledTextColors(palette_.muted);
+    welcome_skip_->SetEnabledTextColors(palette_.selected);
+    welcome_skip_->SetBackground(
+        views::CreateRoundedRectBackground(palette_.ink, 9));
   }
 
   void OpenAllSpaces() { SpaceMenu(all_spaces_, true); }

@@ -40,13 +40,15 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <small>1 / 3 &nbsp; · &nbsp; Spaces</small>
 <h2>Keep work where you left it.</h2>
 <p>Give a project its own sidebar. Pin the pages you come back to and keep the rest in Temporary.</p>
-<p class="try"><b>Try it</b> Open two pages. Press <kbd>⇧ ⌘ A</kbd> and type part of the other page’s title. Press <kbd>⌥ Return</kbd> to read both side by side.</p>
+<p class="try"><b>Try it</b> Open two pages. Right-click the other tab and choose <b>Open beside current tab</b>. To undo the split, right-click either tab and choose <b>Show tabs separately</b>.</p>
+<p>Prefer the keyboard? Press <kbd>⇧ ⌘ A</kbd> to find the other page, then <kbd>⌥ Return</kbd> to open it alongside this one.</p>
 <details><summary>Need a second window?</summary>
 <p>In <b>··· → Windows</b>, open this Space again to share a tab list, or choose a different Space. Each window can show a different page.</p>
 <p>Right-click a background tab and choose <b>Open in second window</b> to pick the page yourself. <b>Return to one window</b> keeps your tabs.</p>
 <p>Press <kbd>⌃ ⌘ N</kbd> for a separate set of tabs or <kbd>⌥ ⌘ N</kbd> for a quick lookup. Both share this profile’s sign-ins and history. Neither adds a Space.</p>
 <p>In a lookup, press <kbd>⌘ O</kbd> to open the address in a Space. Only the address moves. Use <kbd>⇧ ⌘ N</kbd> for Incognito.</p></details>
 <details><summary>Coming from Chrome, Firefox or Arc?</summary>
+<p>Try public pages first. This beta lacks live download checks and some streaming services won’t play.</p>
 <p>In Space options (···), preview a Chrome or Arc import before saving. For Firefox, export bookmarks as HTML and import that file in the <a href="chrome://bookmarks/">bookmark manager</a>.</p>
 <p>Spaces that share a profile share sign-ins. Choose separate profiles to keep accounts apart.</p></details>
 <nav><a href="#privacy">Compare privacy defaults →</a></nav>
@@ -78,7 +80,8 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <details><summary>How did we count?</summary>
 <p>Claude Code completed 12 of 12 tasks with each connector across three chats. We counted browser requests and replies, excluding the rest of the conversation. Results vary by task.</p>
 <p>We tested Dandy Beta 12 with connector 0.7.1 and agent-browser 0.45.1 on Chrome. Both left the four requested result tabs open in each chat.</p></details>
-<p class="try"><b>Try it</b> In <a href="chrome://settings/modelAccess">Model access</a>, choose “Browse in assistant tabs” and connect. Ask “How do I find a tab in Dandy?” or compare two pages. Settings access is optional. This grants access to signed-in sites in this profile. Revoke it in Settings.</p>
+<p class="try"><b>Try it</b> In <a href="chrome://settings/modelAccess">Model access</a>, choose “Read current page” and connect. Open a public article and ask for its main points. Your provider can receive page content.</p>
+<p>For background research, “Browse in assistant tabs” also lets the assistant act on sites where this profile is signed in. Revoke access in Settings.</p>
 <nav><a href="#privacy">← Privacy</a><a href="#home">Finish tour ✓</a></nav>
 </section>
 </article></body></html>)HTML";
