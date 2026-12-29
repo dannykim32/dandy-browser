@@ -30,6 +30,8 @@ export async function launch(src, binary, home, env = {}, options = {}) {
       ...(prepareComponents ? [] : ['--disable-background-networking',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost']),
       ...(localProxyPort ? ['--proxy-server=http://127.0.0.1:' + localProxyPort] : []),
+      // Older Chrome for Testing builds lack the Extensions.loadUnpacked command.
+      ...(options.unpackedExtension ? ['--load-extension=' + resolve(options.unpackedExtension)] : []),
       '--no-first-run', '--no-default-browser-check'],
   });
 }

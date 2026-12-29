@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Sign in fixture</title>
+<style>
+  body { font: 16px system-ui; margin: 60px }
+  label { display: block; width: 360px; border: 2px solid #17688a; padding: 10px; border-radius: 8px }
+  .fields { position: relative; display: flex; flex-direction: column }
+  input { width: 100%; font: inherit; height: 20px; border: none; padding: 0 }
+  input[inert] { position: absolute; inset: 0; height: 100%; opacity: 0; pointer-events: none }
+  #collapsed:target ~ form input[inert] { display: none }
+</style>
+<p>Empty test form. Never enter a login here.</p>
+<a href="#overlay">With invisible field</a> · <a id="collapsed" href="#collapsed">Without its layout box</a>
+<form autocomplete="off">
+  <label><span class="fields">
+    <span>Email or username</span>
+    <input type="text" name="username" autocomplete="username webauthn">
+    <input type="password" name="password" inert>
+  </span></label>
+  <button type="button">Continue</button>
+</form>
