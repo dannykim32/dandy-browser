@@ -1,0 +1,180 @@
+diff --git a/chrome/browser/resources/settings/people_page/people_page.ts b/chrome/browser/resources/settings/people_page/people_page.ts
+--- a/chrome/browser/resources/settings/people_page/people_page.ts
++++ b/chrome/browser/resources/settings/people_page/people_page.ts
+@@ -77,6 +77,9 @@
+ 
+   static override get properties() {
+     return {
++      // <if expr="is_macosx">
++      dandySpace_: {type: Object},
++      // </if>
+       // <if expr="not is_chromeos">
+ 
+       /**
+@@ -163,8 +166,38 @@
+   private syncBrowserProxy_: SyncBrowserProxy =
+       SyncBrowserProxyImpl.getInstance();
+ 
++  // <if expr="is_macosx">
++  protected accessor dandySpace_: {id: string, name: string}|null = null;
++  protected readonly dandyRoutes_ = routes;
++
++  protected onDandyAppearanceClick_() {
++    Router.getInstance().navigateTo(routes.APPEARANCE, undefined, true);
++  }
++
++  protected onDandyAccessClick_() {
++    Router.getInstance().navigateTo(routes.MODEL_ACCESS, undefined, true);
++  }
++
++  protected onDandyResourcesClick_() {
++    Router.getInstance().navigateTo(routes.EFFICIENCY, undefined, true);
++  }
++
++  protected onDandyAboutClick_() {
++    Router.getInstance().navigateTo(routes.ABOUT, undefined, true);
++  }
++
++  protected onDandyImportClick_() {
++    chrome.send('dandyImportBrowserRequiringGesture', [this.dandySpace_!.id]);
++  }
++  // </if>
++
+   override connectedCallback() {
+     super.connectedCallback();
++    // <if expr="is_macosx">
++    this.addWebUiListener('dandy-appearance',
++        (space: typeof this.dandySpace_) => this.dandySpace_ = space);
++    chrome.send('dandyWatchAppearance');
++    // </if>
+ 
+     let useProfileNameAndIcon = true;
+     // <if expr="is_chromeos">
+diff --git a/chrome/browser/resources/settings/people_page/people_page.html.ts b/chrome/browser/resources/settings/people_page/people_page.html.ts
+--- a/chrome/browser/resources/settings/people_page/people_page.html.ts
++++ b/chrome/browser/resources/settings/people_page/people_page.html.ts
+@@ -9,7 +9,37 @@
+ 
+ export function getHtml(this: SettingsPeoplePageElement) {
+   return html`<!--_html_template_start_-->
++<if expr="is_macosx">
++${this.dandySpace_?.id ? html`
++  <settings-section page-title="Dandy">
++    <div>
++      ${this.dandyRoutes_.APPEARANCE ? html`
++        <cr-link-row id="dandyAppearance" label="Customize this Space"
++            .subLabel="${this.dandySpace_.name + ' · Color, icon and smart tab names'}"
++            @click="${this.onDandyAppearanceClick_}"></cr-link-row>
++      ` : ''}
++      <cr-link-row id="dandyImport" label="Import from Chrome or Arc"
++          sub-label="Preview bookmarks or Spaces before importing"
++          @click="${this.onDandyImportClick_}"></cr-link-row>
++      <cr-link-row id="dandyAccess" label="Model access"
++          sub-label="Connect Codex or Claude Code and choose what to share"
++          @click="${this.onDandyAccessClick_}"></cr-link-row>
++      ${this.dandyRoutes_.EFFICIENCY ? html`
++        <cr-link-row id="dandyResources" label="Privacy and resources"
++            sub-label="Cookies, search suggestions, memory and phishing checks"
++            @click="${this.onDandyResourcesClick_}"></cr-link-row>
++      ` : ''}
++      <cr-link-row id="dandyAbout" label="About Dandy"
++          sub-label="Version, updates and reporting a problem"
++          @click="${this.onDandyAboutClick_}"></cr-link-row>
++    </div>
++  </settings-section>
++` : ''}
++<settings-section page-title="Profile and Google services">
++</if>
++<if expr="not is_macosx">
+ <settings-section page-title="$i18n{peoplePageTitle}">
++</if>
+   <div>
+ 
+ <if expr="not is_chromeos">
+diff --git a/chrome/browser/resources/settings/route.ts b/chrome/browser/resources/settings/route.ts
+--- a/chrome/browser/resources/settings/route.ts
++++ b/chrome/browser/resources/settings/route.ts
+@@ -225,7 +225,7 @@
+ 
+   r.ABOUT = r.BASIC.createSection(
+       '/help', 'about', loadTimeData.getString('aboutPageTitle'),
+-      'cr:chrome-product');
++      'cr:info');
+ 
+   // Search page.
+   r.SEARCH = r.BASIC.createSection(
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -538,10 +538,14 @@
+ #endif
+   };
+   html_source->AddLocalizedStrings(kLocalizedStrings);
++#if BUILDFLAG(IS_MAC)
++  html_source->AddString("aiPageTitle", "Google AI features");
++#else
+   html_source->AddLocalizedString("aiPageTitle",
+                                   features::IsWebuiRefresh2026Enabled()
+                                       ? IDS_SETTINGS_AI_PAGE_TITLE
+                                       : IDS_SETTINGS_AI_INNOVATIONS_PAGE_TITLE);
++#endif
+   html_source->AddLocalizedString(
+       "aiSuggestionsConsider1",
+       contextual_cueing::kUsePrivateAi.Get()
+@@ -2458,9 +2462,14 @@
+ #endif  // !BUILDFLAG(IS_CHROMEOS)
+ 
+ void AddPeopleStrings(content::WebUIDataSource* html_source, Profile* profile) {
++#if BUILDFLAG(IS_MAC)
++  html_source->AddString("peoplePageTitle", "Profile and Spaces");
++#endif
+   static constexpr webui::LocalizedString kLocalizedStrings[] = {
+       // Top level people strings:
++#if !BUILDFLAG(IS_MAC)
+       {"peoplePageTitle", IDS_SETTINGS_PEOPLE},
++#endif
+       {"syncSettingsSavedToast", IDS_SETTINGS_SYNC_SETTINGS_SAVED_TOAST_LABEL},
+       {"manageGoogleAccount", IDS_SETTINGS_MANAGE_GOOGLE_ACCOUNT},
+       {"syncAndNonPersonalizedServices",
+diff --git a/chrome/browser/resources/settings/ai_page/ai_info_card.html.ts b/chrome/browser/resources/settings/ai_page/ai_info_card.html.ts
+--- a/chrome/browser/resources/settings/ai_page/ai_info_card.html.ts
++++ b/chrome/browser/resources/settings/ai_page/ai_info_card.html.ts
+@@ -11,7 +11,13 @@
+ <settings-section>
+   <div class="settings-columned-section">
+     <div class="column">
++<if expr="is_macosx">
++      <h2 class="title first">Google AI features</h2>
++      <p>For Codex or Claude Code, open <a href="/modelAccess">Model access</a>.</p>
++</if>
++<if expr="not is_macosx">
+       <h2 class="title first">$i18n{aiPageMainTitle}</h2>
++</if>
+       <h3 class="description-header">$i18n{columnHeadingConsider}</h3>
+       <ul class="icon-bulleted-list">
+         <li>
+diff --git a/ui/webui/resources/cr_elements/cr_shared_style_lit.css b/ui/webui/resources/cr_elements/cr_shared_style_lit.css
+--- a/ui/webui/resources/cr_elements/cr_shared_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_shared_style_lit.css
+@@ -64,7 +64,7 @@
+   height: inherit;
+   margin: 0 auto;
+   max-width: var(--cr-centered-card-max-width);
+-  min-width: 550px;
++  min-width: var(--cr-centered-card-min-width, 550px);
+   position: relative;
+   width: calc(100% * var(--cr-centered-card-width-percentage));
+ }
+diff --git a/chrome/browser/resources/settings/settings_ui/settings_ui.css b/chrome/browser/resources/settings/settings_ui/settings_ui.css
+--- a/chrome/browser/resources/settings/settings_ui/settings_ui.css
++++ b/chrome/browser/resources/settings/settings_ui/settings_ui.css
+@@ -111,6 +111,9 @@
+ }
+ 
+ #main {
++  /* Split panes and the sidebar can leave less than 550px for Settings.
++   * Let the card shrink with its pane so trailing controls stay reachable. */
++  --cr-centered-card-min-width: 0px;
+   flex-basis: var(--settings-main-basis);
+ }
+ 

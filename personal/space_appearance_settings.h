@@ -15,6 +15,8 @@ class SpaceAppearanceSettings final : public content::WebUIMessageHandler {
   void RegisterMessages() override;
   void OnJavascriptDisallowed() override;
   BrowserWindowInterface* Owner();
+  BrowserWindowInterface* ActiveOwner(const base::Value& id);
+  void ImportBrowser(const base::ListValue& args);
   void Watch(const base::ListValue& args);
   void Change(const base::ListValue& args);
   void Send();

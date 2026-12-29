@@ -685,8 +685,14 @@ SETTINGS = {
     "memory_saver": ("Settings → Performance → Memory Saver", "inactive tabs ram discard sleep"),
     "search_engine": ("Settings → Search engine", "default provider google duckduckgo"),
     "model_access": ("Settings → Model access", "connect assistant codex claude mcp revoke permissions"),
-    "profiles": ("Space menu → New space", "separate accounts login profiles work personal"),
-    "import": ("Space menu → Import from Chrome or Arc", "bookmarks firefox migrate"),
+    "default_browser": ("Settings → Default browser", "open links make default"),
+    "extensions": ("Settings → Extensions", "plugins add-ons manage lastpass"),
+    "site_icons": ("Space options (…) → Fetch missing icons from sites or Stop fetching icons from sites", "favicon favicons"),
+    "site_breach_notices": ("Space options (…) → Site breach notices", "breach alerts"),
+    "delete_space": ("Space options (…) → Delete this space", "remove space"),
+    "rename_space": ("Space options (…) → Rename this space", "name workspace"),
+    "profiles": ("Space options (…) → New space", "separate accounts login profiles work personal create space"),
+    "import": ("Settings → Profile and Spaces → Import from Chrome or Arc", "bookmarks firefox migrate"),
     "site_permissions": ("Settings → Privacy and security → Site settings", "camera microphone location notifications popups javascript"),
     "downloads": ("Settings → Downloads", "save file directory"),
     "passwords": ("Settings → Autofill and passwords", "passkeys payment addresses"),
@@ -702,10 +708,19 @@ SETTINGS = {
 }
 ACTIONS = {"open_settings": "Settings", "open_search": "Search engine",
            "open_performance": "Performance", "open_privacy": "Privacy and security",
+           "open_resources": "Privacy and resources",
            "open_appearance": "Appearance", "open_about": "About Dandy"}
 COMMANDS = {"space_color": ">color", "space_icon": ">icon", "smart_tab_names": ">appearance",
             "import": ">import", "app_updates": ">updates", "report_problem": ">report",
-            "appearance": ">appearance", "model_access": ">model"}
+            "appearance": ">appearance", "model_access": ">model",
+            "phishing_list": ">resources", "third_party_cookies": ">cookies",
+            "search_suggestions": ">resources", "preload": ">resources",
+            "memory_saver": ">memory", "extensions": ">extensions",
+            "passwords": ">passwords", "search_engine": ">search engine",
+            "site_permissions": ">site settings", "downloads": ">download settings",
+            "default_browser": ">default browser", "profiles": ">new space",
+            "site_icons": ">site icons", "site_breach_notices": ">site breach notices",
+            "delete_space": ">space options", "rename_space": ">space options"}
 
 
 def guide_schema(name):
@@ -738,7 +753,10 @@ def guide_result(name, args):
     scored = []
     if name == "find_settings":
         for key, (path, alias) in SETTINGS.items():
-            score = len(terms & guide_terms(key)) * 3 + len(terms & guide_terms(path + " " + alias))
+            # "Space" occurs in many unrelated controls. Let the intent
+            # (create, remove, color, icon) decide which one comes first.
+            specific = guide_terms(key) - {"space"}
+            score = len(terms & specific) * 3 + len(terms & guide_terms(path + " " + alias))
             if score:
                 row = {"key": key, "path": path, "editable": key in SPACE_OPTIONS}
                 if key in COMMANDS:

@@ -4,6 +4,8 @@ Moving from Safari or Firefox? [Bring your bookmarks](#bookmarks-from-safari-or-
 
 ## Move from Chrome or Arc on macOS
 
+The development build adds **Settings → Profile and Spaces → Import from Chrome or Arc**. You can open Settings with **⌘,**.
+
 The importer is available starting in Beta 2. Several releases share a Chromium version. Check the Dandy release tag when downloading.
 
 1. Quit Chrome or Arc with **⌘Q** while the tabs you want are still open. Closing windows first can remove them from the saved session.

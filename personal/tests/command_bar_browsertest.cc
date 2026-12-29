@@ -96,6 +96,26 @@ class CommandBarBrowserTest : public InProcessBrowserTest {
     return nullptr;
   }
 
+  void CheckHiddenEditor(std::u16string query, std::u16string_view name) {
+    auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+    SetShellCollapsed(view, true);
+    view->DeprecatedLayoutImmediately();
+    chrome::ExecuteCommand(browser(), IDC_NEW_TAB);
+    ASSERT_TRUE(base::test::RunUntil(
+        [&] { return FindField(u"Search or enter a URL"); }));
+    auto* field = FindField(u"Search or enter a URL");
+    field->InsertOrReplaceText(query);
+    static_cast<views::View*>(field)->OnKeyPressed(
+        ui::KeyEvent(ui::EventType::kKeyPressed, ui::VKEY_RETURN, ui::EF_NONE));
+    ASSERT_TRUE(base::test::RunUntil(
+        [&] { return !FindField(u"Search or enter a URL"); }));
+    EXPECT_FALSE(view->GetProperty(kShellCollapsedKey));
+    auto* editor = Named(view, name);
+    ASSERT_TRUE(editor);
+    EXPECT_TRUE(editor->IsDrawn());
+    EXPECT_TRUE(editor->HasFocus());
+  }
+
   // Exercise renderer input, since assigning .value in script does not
   // represent a user edit. The fixture has no beforeunload handler.
   void CheckMirrorDraft(bool edit_original, bool join, bool blur = false) {
@@ -1613,6 +1633,64 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, RemovedPinNeverUsesCachedURL) {
   bar->GetWidget()->Close();
 }
 
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, CommandsAvoidOppositeActions) {
+  auto bar = CommandBar::Show(browser(), {});
+  ASSERT_TRUE(bar);
+  bar->SetQueryForTesting(u">pr");
+  EXPECT_FALSE(Named(bar.get(), u"Settings"));
+  EXPECT_TRUE(Named(bar.get(), u"Space options…"));
+  bar->SetQueryForTesting(u">close");
+  EXPECT_FALSE(Named(bar.get(), u"Reopen closed tab"));
+  bar->SetQueryForTesting(u">pin");
+  EXPECT_TRUE(Named(bar.get(), u"Pin current tab"));
+  EXPECT_FALSE(Named(bar.get(), u"Reset to pinned URL"));
+  bar->GetWidget()->Close();
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, HiddenSidebarShowsFolderEditor) {
+  CheckHiddenEditor(u">new folder", u"Rename New folder");
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, HiddenSidebarShowsSpaceEditor) {
+  CheckHiddenEditor(u">new space", u"Space name");
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SettingsHomeLinksToSpaceControls) {
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::NavigateToURL(contents, GURL("chrome://settings/")));
+  ASSERT_EQ(true, content::EvalJs(contents, R"(
+    (async () => {
+      for (let i = 0; i < 200; ++i) {
+        const root = document.querySelector('settings-ui')?.shadowRoot
+            ?.querySelector('settings-main')?.shadowRoot
+            ?.querySelector('settings-people-page-index')?.shadowRoot
+            ?.querySelector('settings-people-page')?.shadowRoot;
+        const ids = ['dandyAppearance', 'dandyImport', 'dandyResources',
+                     'dandyAccess', 'dandyAbout'];
+        if (ids.every(id => root?.getElementById(id)?.getClientRects().length)) {
+          // Simulate the content width of a narrow split without resizing
+          // the test runner's native window.
+          const main = document.querySelector('settings-ui').shadowRoot
+              .querySelector('settings-main');
+          main.style.flex = '0 0 460px';
+          const row = root.getElementById('dandyAppearance');
+          if (row.getBoundingClientRect().right >
+              main.getBoundingClientRect().right + 1) {
+            return false;
+          }
+          row.click();
+          return true;
+        }
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    })()
+  )"));
+  EXPECT_TRUE(base::test::RunUntil([&] {
+    return contents->GetLastCommittedURL() == GURL("chrome://settings/appearance");
+  }));
+}
+
 IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, OnlyExplicitCommandsRunActions) {
   std::optional<CommandBarAction> selected;
   auto show = [&] {
@@ -1735,6 +1813,19 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SettingsAndModelShortcuts) {
   ASSERT_NO_FATAL_FAILURE(
       run(u">appearance", GURL("chrome://settings/appearance")));
   ASSERT_NO_FATAL_FAILURE(run(u">updates", GURL("chrome://settings/help")));
+  ASSERT_NO_FATAL_FAILURE(run(u">cookies", GURL("chrome://settings/efficiency")));
+  ASSERT_NO_FATAL_FAILURE(run(u">memory", GURL("chrome://settings/performance")));
+  ASSERT_NO_FATAL_FAILURE(run(u">privacy", GURL("chrome://settings/privacy")));
+  ASSERT_NO_FATAL_FAILURE(run(u">passwords", GURL("chrome://settings/autofill")));
+  ASSERT_NO_FATAL_FAILURE(run(u">extensions", GURL("chrome://extensions/")));
+  ASSERT_NO_FATAL_FAILURE(run(u">history", GURL("chrome://history/")));
+  ASSERT_NO_FATAL_FAILURE(
+      run(u">default browser", GURL("chrome://settings/defaultBrowser")));
+  ASSERT_NO_FATAL_FAILURE(
+      run(u">download settings", GURL("chrome://settings/downloads")));
+  ASSERT_NO_FATAL_FAILURE(
+      run(u">site settings", GURL("chrome://settings/content")));
+  ASSERT_NO_FATAL_FAILURE(run(u">search engine", GURL("chrome://settings/search")));
   EXPECT_TRUE(view->GetProperty(kShellCollapsedKey));
 }
 
@@ -1850,6 +1941,8 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SavedStateChangesWhileSearching) {
   ASSERT_TRUE(model.Restore(4, {pin}, nullptr));
   ASSERT_TRUE(WriteOrganization(browser()->GetProfile()->GetPrefs(),
                                 SpaceIdentity::GetId(browser()), model));
+  bar->SetQueryForTesting(u">pin");
+  EXPECT_FALSE(Named(bar.get(), u"Unpin current tab"));
   bar->SetQueryForTesting(u">unpin current tab");
   EXPECT_TRUE(Named(bar.get(), u"Unpin current tab"));
   bar->GetWidget()->Close();

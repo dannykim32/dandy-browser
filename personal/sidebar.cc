@@ -775,6 +775,7 @@ class Sidebar final : public views::View,
       const auto reason = space ? WorkspaceController::Get().SpaceDeletionError(
                                       browser_, space_id_)
                                 : std::string();
+      RevealEditor();
       editing_id_ = space ? space_id_ : context_id_;
       if (!space)
         deletion_snapshot_ = organization_;
@@ -1551,12 +1552,22 @@ class Sidebar final : public views::View,
     }
     return false;
   }
+  // Keyboard commands can enter an edit while the entire sidebar is hidden.
+  // Lay out before requesting focus, otherwise the field cannot receive input.
+  void RevealEditor() {
+    auto* shell = BrowserView::GetBrowserViewForBrowser(browser_);
+    if (shell && shell->GetProperty(kShellCollapsedKey)) {
+      SetShellCollapsed(shell, false);
+      shell->DeprecatedLayoutImmediately();
+    }
+  }
   void BeginNodeRename(const std::string& id) {
     if (!writable_ || drag_hold_ || !editing_node_.empty())
       return;
     const auto* node = organization_.Find(id);
     if (!node)
       return;
+    RevealEditor();
     const auto original = Title(*node);
     undo_organization_->SetEnabled(false);
     if (!node_rows_.contains(id)) {
@@ -2780,6 +2791,36 @@ class Sidebar final : public views::View,
       case CommandBarAction::kAbout:
         chrome::ShowSettingsSubPage(browser_, "help");
         return;
+      case CommandBarAction::kPrivacy:
+        chrome::ShowSettingsSubPage(browser_, "privacy");
+        return;
+      case CommandBarAction::kEfficiency:
+        chrome::ShowSettingsSubPage(browser_, "efficiency");
+        return;
+      case CommandBarAction::kPerformance:
+        chrome::ShowSettingsSubPage(browser_, "performance");
+        return;
+      case CommandBarAction::kPasswords:
+        chrome::ShowSettingsSubPage(browser_, "autofill");
+        return;
+      case CommandBarAction::kExtensions:
+        chrome::ShowExtensions(browser_);
+        return;
+      case CommandBarAction::kHistory:
+        chrome::ShowHistory(browser_);
+        return;
+      case CommandBarAction::kDefaultBrowser:
+        chrome::ShowSettingsSubPage(browser_, "defaultBrowser");
+        return;
+      case CommandBarAction::kDownloadSettings:
+        chrome::ShowSettingsSubPage(browser_, "downloads");
+        return;
+      case CommandBarAction::kSiteSettings:
+        chrome::ShowSettingsSubPage(browser_, "content");
+        return;
+      case CommandBarAction::kSearchEngine:
+        chrome::ShowSettingsSubPage(browser_, "search");
+        return;
       case CommandBarAction::kModelAccess:
         chrome::ShowSettingsSubPage(browser_, "modelAccess");
         return;
@@ -2870,6 +2911,7 @@ class Sidebar final : public views::View,
       return;
     if (!editing_node_.empty())
       CancelNodeRename();
+    RevealEditor();
     undo_organization_->SetEnabled(false);
     editing_id_.clear();
     editor_->SetPalette(palette_);
@@ -3043,8 +3085,8 @@ class Sidebar final : public views::View,
         return menu_.get();
       }
       menu_->AddSeparator(ui::NORMAL_SEPARATOR);
-      menu_->AddItem(10, u"New space…");
     }
+    menu_->AddItem(10, u"New space…");
     AddWindowMenu(current);
     menu_->AddItem(12, u"Rename this space");
     theme_menu_ = std::make_unique<ui::SimpleMenuModel>(this);

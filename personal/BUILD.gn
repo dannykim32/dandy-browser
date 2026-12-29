@@ -207,6 +207,7 @@ source_set("space_appearance_settings") {
   ]
   public_deps = [ "//content/public/browser" ]
   deps = [
+    ":browser_import",
     ":identity",
     ":workspace",
     "//base",

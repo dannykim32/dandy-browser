@@ -50,6 +50,16 @@ enum class CommandBarAction {
   kIncognito,
   kDownloads,
   kSettings,
+  kPrivacy,
+  kEfficiency,
+  kPerformance,
+  kPasswords,
+  kExtensions,
+  kHistory,
+  kDefaultBrowser,
+  kDownloadSettings,
+  kSiteSettings,
+  kSearchEngine,
   kModelAccess,
   kSpaceOptions,
   kSpaceColor,
@@ -135,7 +145,6 @@ class CommandBar final : public views::View, public views::TextfieldController {
   struct ActionRow {
     CommandBarAction action;
     raw_ptr<CommandActionButton> button;
-    std::u16string_view keywords;
   };
   std::vector<ActionRow> action_rows_;
   class ActionModel;

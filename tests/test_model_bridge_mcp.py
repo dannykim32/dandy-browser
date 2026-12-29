@@ -950,11 +950,22 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         self.assertEqual(match["path"], "Settings → Appearance → Space color")
         for query, key in (("report a problem", "report_problem"),
                            ("check for updates", "app_updates"),
+                           ("make Dandy my default browser", "default_browser"),
+                           ("default search engine", "search_engine"),
+                           ("manage extensions", "extensions"),
+                           ("disable site icons", "site_icons"),
+                           ("turn on site breach notices", "site_breach_notices"),
+                           ("create a space", "profiles"),
+                           ("make a new space", "profiles"),
+                           ("remove a space", "delete_space"),
+                           ("rename this space", "rename_space"),
                            ("phishing list updates", "phishing_list")):
             result = call("find_settings", query=query)["matches"][0]
             self.assertEqual(result["key"], key)
             self.assertFalse(result["editable"])
-        for action in ("open_appearance", "open_about"):
+            self.assertIn("shortcut", result)
+        self.assertEqual(call("find_settings", query="space icon")["matches"][0]["key"], "space_icon")
+        for action in ("open_appearance", "open_about", "open_resources"):
             self.assertIn(action, call("list_actions")["actions"])
         self.assertFalse(call("find_settings", query="search suggestions")["matches"][0]["editable"])
         self.assertTrue(set(bridge.DANDY_METHODS).isdisjoint(bridge.Adapter(None).methods))

@@ -10,6 +10,7 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
+#include "personal/browser_import.h"
 #include "personal/identity.h"
 #include "personal/space_choices.h"
 #include "personal/workspace.h"
@@ -28,6 +29,10 @@ base::ListValue Choices(const std::array<std::string_view, N>& keys,
 }  // namespace
 
 void SpaceAppearanceSettings::RegisterMessages() {
+  web_ui()->RegisterMessageCallback(
+      "dandyImportBrowserRequiringGesture",
+      base::BindRepeating(&SpaceAppearanceSettings::ImportBrowser,
+                          base::Unretained(this)));
   web_ui()->RegisterMessageCallback(
       "dandyWatchAppearance",
       base::BindRepeating(&SpaceAppearanceSettings::Watch, base::Unretained(this)));
@@ -73,17 +78,32 @@ void SpaceAppearanceSettings::Send() {
   FireWebUIListener("dandy-appearance", state);
 }
 
+// Never apply a stale control to another Space after a switch or tab move.
+BrowserWindowInterface* SpaceAppearanceSettings::ActiveOwner(
+    const base::Value& id) {
+  auto* owner = Owner();
+  auto* page = web_ui()->GetWebContents();
+  if (!owner || !id.is_string() || id.GetString() != SpaceIdentity::GetId(owner) ||
+      owner->GetTabStripModel()->GetActiveWebContents() != page ||
+      !page->GetPrimaryMainFrame()->HasTransientUserActivation()) {
+    return nullptr;
+  }
+  return owner;
+}
+
+void SpaceAppearanceSettings::ImportBrowser(const base::ListValue& args) {
+  if (!IsJavascriptAllowed() || args.size() != 1u)
+    return;
+  if (auto* owner = ActiveOwner(args[0]))
+    migration::ShowImport(owner);
+}
+
 void SpaceAppearanceSettings::Change(const base::ListValue& args) {
   if (!IsJavascriptAllowed())
     return;
-  auto* owner = Owner();
-  auto* page = web_ui()->GetWebContents();
+  auto* owner = args.size() == 3u ? ActiveOwner(args[0]) : nullptr;
   auto& workspace = WorkspaceController::Get();
-  // Never apply a stale control to another Space after a switch or tab move.
-  if (owner && args.size() == 3 && args[0].is_string() && args[1].is_string() &&
-      args[0].GetString() == SpaceIdentity::GetId(owner) &&
-      owner->GetTabStripModel()->GetActiveWebContents() == page &&
-      page->GetPrimaryMainFrame()->HasTransientUserActivation()) {
+  if (owner && args[1].is_string()) {
     const auto& key = args[1].GetString();
     const auto& value = args[2];
     if (key == "color" && value.is_string())

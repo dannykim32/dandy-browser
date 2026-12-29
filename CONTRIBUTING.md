@@ -23,6 +23,16 @@ source_dir="${CHROMIUM_WORKSPACE:-$project_root/.chromium}/src"
 
 Native tests can open windows. Use a disposable test session. For a shell change, exercise the original gesture or shortcut and repeat it after switching spaces. For a saved-state change, check a close and restart. For a model action, include the page, form or permission change that should invalidate the original reference.
 
+For Settings changes, build the app and check both a narrow pane and a full window. This uses a temporary profile with external networking disabled.
+
+```sh
+node experiments/settings-navigation.mjs "$source_dir" "$source_dir/out/Personal/Dandy.app"
+```
+
+In a visible test session, press **⌘,** and choose **Import from Chrome or Arc**. Verify the native sheet offers both browsers and cancel without selecting a source. Hide the sidebar with **⌘S**, then use **⌘T** and `>new folder`. The editor should appear with focus. Repeat with `>new space`.
+
+When checking a password manager, record duplicate icons, popup dismissal and fill failures separately. Compare the same site and extension version in a clean second browser. Keep real credentials, filled fields and vault screenshots out of logs and bug reports.
+
 ## Changing Chromium integration
 
 Edit canonical owned source under `personal/`. For an upstream hook, edit the numbered patch under `patches/` and replay the complete series against the lockfile revision. The build tool refuses conflicting patches and unmanaged edits. Use a separate checkout for a new upstream revision. [Build instructions](docs/BUILD.md)

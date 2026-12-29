@@ -1908,7 +1908,7 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, PairedSpaceControlsAndUserUndo) {
                 .FindBool("ok"),
             false);
   auto* tabs = browser()->GetTabStripModel();
-  for (const char* action : {"open_appearance", "open_about"}) {
+  for (const char* action : {"open_appearance", "open_about", "open_resources"}) {
     const int count = tabs->count();
     auto open = [&] {
       return Call(peer, Tool("run_action", base::DictValue().Set("action", action)));

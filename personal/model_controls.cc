@@ -185,6 +185,7 @@ base::DictValue OpenSettings(BrowserWindowInterface* browser,
                      : name == "open_performance" ? "performance"
                      : name == "open_search"      ? "search"
                      : name == "open_privacy"     ? "privacy"
+                     : name == "open_resources"   ? "efficiency"
                      : name == "open_appearance"  ? "appearance"
                      : name == "open_about"       ? "help"
                                                   : nullptr;

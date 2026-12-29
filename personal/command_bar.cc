@@ -147,6 +147,26 @@ struct ActionDefinition {
   bool (*available)(const ActionContext&);
   bool quick_action = false;
 };
+// Allow typing the beginning of a label, but never match inside a word.
+// In particular "pin" must not select "Unpin" or "Reset to pinned URL".
+bool MatchesCommand(const ActionDefinition& action, std::u16string_view query) {
+  const auto title = base::i18n::ToLower(action.title);
+  if (title.starts_with(query))
+    return true;
+  auto contains_phrase = [query](std::u16string_view text) {
+    for (size_t pos = text.find(query); pos != std::u16string_view::npos;
+         pos = text.find(query, pos + 1)) {
+      const size_t end = pos + query.size();
+      if ((!pos || text[pos - 1] == u' ') &&
+          (end == text.size() || text[end] == u' ' || text[end] == u'…')) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return contains_phrase(title) || contains_phrase(action.keywords);
+}
+
 // One catalog owns ordering, names, search vocabulary and applicability.
 // Execution stays with the existing sidebar/window owners.
 const std::array kActions = {
@@ -183,7 +203,7 @@ const std::array kActions = {
                      u"clone tab", raw_ref(vector_icons::kContentCopyIcon),
                      [](const ActionContext& c) { return c.can_duplicate; }},
     ActionDefinition{CommandBarAction::kRestoreTab, u"Reopen closed tab",
-                     u"restore undo close", raw_ref(vector_icons::kHistoryIcon),
+                     u"restore undo", raw_ref(vector_icons::kHistoryIcon),
                      [](const ActionContext& c) { return c.can_restore; }},
     ActionDefinition{CommandBarAction::kSwitchSpace, u"Switch Space…",
                      u"change workspace", raw_ref(vector_icons::kWorkIcon),
@@ -213,11 +233,11 @@ const std::array kActions = {
                      u"private browsing", raw_ref(kIncognitoIcon),
                      [](const ActionContext& c) { return c.can_open_private; }},
     ActionDefinition{CommandBarAction::kDownloads, u"Downloads",
-                     u"download history recent files", raw_ref(kDownloadIcon),
+                     u"download recent files", raw_ref(kDownloadIcon),
                      [](const ActionContext& c) { return c.can_show_downloads; }},
     ActionDefinition{
         CommandBarAction::kSettings, u"Settings",
-        u"preferences privacy performance efficiency cookies memory",
+        u"preferences",
         raw_ref(vector_icons::kSettingsIcon),
         [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kSpaceColor, u"Space color…",
@@ -232,7 +252,8 @@ const std::array kActions = {
                      raw_ref(vector_icons::kSettingsIcon),
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kSpaceOptions, u"Space options…",
-                     u"space settings rename space github pull requests site icons",
+                     u"space settings rename space delete space github pr prs "
+                     u"pull requests site icons fetch missing icons site breach notices",
                      raw_ref(vector_icons::kSettingsIcon),
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kImport, u"Import from Chrome or Arc",
@@ -244,6 +265,46 @@ const std::array kActions = {
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kReportProblem, u"Report a problem…",
                      u"report bug feedback issue", raw_ref(vector_icons::kLinkIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kPrivacy, u"Privacy and security",
+                     u"security clear browsing data cache",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kEfficiency, u"Privacy and resources",
+                     u"resources efficiency cookies third party cookies third-party cookies search suggestions preload phishing list",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kPerformance, u"Performance",
+                     u"memory saver memory ram speed",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kPasswords, u"Autofill and passwords",
+                     u"password password manager passkeys addresses payments",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kExtensions, u"Manage extensions",
+                     u"extensions extension plugins add-ons lastpass",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kHistory, u"Browsing history",
+                     u"history",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kDefaultBrowser, u"Default browser",
+                     u"make default",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kDownloadSettings, u"Download settings",
+                     u"save location download folder",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kSiteSettings, u"Site settings",
+                     u"permissions camera microphone location notifications",
+                     raw_ref(vector_icons::kSettingsIcon),
+                     [](const ActionContext&) { return true; }},
+    ActionDefinition{CommandBarAction::kSearchEngine, u"Search engine",
+                     u"default search engine",
+                     raw_ref(vector_icons::kSettingsIcon),
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kModelAccess, u"Model access",
                      u"connect assistant claude codex mcp ai",
@@ -727,7 +788,7 @@ CommandBar::CommandBar(BrowserWindowInterface* browser,
     button->SetImageModel(
         views::Button::STATE_NORMAL,
         ui::ImageModel::FromVectorIcon(*definition.icon, palette.muted, 17));
-    action_rows_.push_back({definition.action, button, definition.keywords});
+    action_rows_.push_back({definition.action, button});
   }
   command_hint_ = AddChildView(std::make_unique<views::Label>());
   command_hint_->SetEnabledColor(palette.muted);
@@ -1087,8 +1148,7 @@ void CommandBar::UpdateActions() {
       const bool match =
           filter.empty()
               ? kActions[i].quick_action
-              : base::i18n::ToLower(row.button->GetText()).contains(filter) ||
-                    row.keywords.contains(filter);
+              : MatchesCommand(kActions[i], filter);
       if (!match ||
           std::ranges::find(available, row.action) == available.end()) {
         continue;
