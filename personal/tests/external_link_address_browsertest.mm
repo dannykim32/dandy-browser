@@ -47,6 +47,16 @@ views::Textfield* FindEditor(views::View* root) {
   return nullptr;
 }
 
+NSButton* PreviewButton(NSView* frame, NSString* label) {
+  for (NSView* child in frame.subviews) {
+    if ([child isKindOfClass:[NSButton class]] &&
+        [child.accessibilityLabel isEqualToString:label]) {
+      return static_cast<NSButton*>(child);
+    }
+  }
+  return nil;
+}
+
 // Dispatch locally in this test process, without typing on the desktop.
 void SendCommand(NSWindow* window, NSString* key, unsigned short code) {
   [NSApp sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown
@@ -145,6 +155,39 @@ IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest, MacOptionNOpensLookup) {
   }));
   EXPECT_EQ(browser()->GetProfile(), preview->GetProfile());
   EXPECT_TRUE(Editor(preview)->GetText().empty());
+  // Only a native window resizes its AppKit frame. A headless widget
+  // retains its synthetic screen geometry.
+  NSWindow* popup =
+      preview->GetWindow()->GetNativeWindow().GetNativeNSWindow();
+  NSView* frame = popup.contentView.superview;
+  NSButton* address = PreviewButton(frame, @"Edit address");
+  NSButton* link = PreviewButton(frame, @"Copy link");
+  ASSERT_TRUE(address);
+  ASSERT_TRUE(link);
+  const NSRect original = popup.frame;
+  NSRect narrow = original;
+  narrow.size.width = 335;
+  [popup setFrame:narrow display:YES];
+  const GURL long_host("https://very-long-label-for-an-external-link-test."
+                       "another-long-subdomain.example.com/very/long/path");
+  UpdateExternalLinkPreviewURL(preview, long_host);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return NSWidth(popup.frame) < NSWidth(original) && !address.hidden &&
+           !link.hidden && NSWidth(address.frame) >= 150;
+  }));
+  EXPECT_EQ(address.lineBreakMode, NSLineBreakByTruncatingHead);
+  EXPECT_TRUE([address.title hasSuffix:@"example.com/"]);
+  EXPECT_TRUE([address.accessibilityValue
+      isEqual:base::SysUTF8ToNSString(long_host.spec())]);
+  auto* clipboard = ui::TestClipboard::CreateForCurrentThread();
+  [link performClick:nil];
+  base::test::TestFuture<std::u16string> copied;
+  clipboard->ReadText(ui::ClipboardBuffer::kCopyPaste, std::nullopt,
+                      copied.GetCallback());
+  EXPECT_EQ(copied.Get(), base::UTF8ToUTF16(long_host.spec()));
+  [popup setFrame:original display:YES];
+  UpdateExternalLinkPreviewURL(preview, GURL("https://example.com/path"));
+  EXPECT_EQ(address.lineBreakMode, NSLineBreakByTruncatingTail);
   CloseBrowserSynchronously(preview);
 }
 
@@ -239,17 +282,8 @@ IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
       preview->GetWindow()->GetNativeWindow().GetNativeNSWindow();
   NSView* frame = window.contentView.superview;
   [frame layoutSubtreeIfNeeded];
-  NSButton* address = nil;
-  NSButton* link = nil;
-  for (NSView* child in frame.subviews) {
-    if ([child isKindOfClass:[NSButton class]] &&
-        [child.accessibilityLabel isEqualToString:@"Edit address"]) {
-      address = static_cast<NSButton*>(child);
-    } else if ([child isKindOfClass:[NSButton class]] &&
-               [child.accessibilityLabel isEqualToString:@"Copy link"]) {
-      link = static_cast<NSButton*>(child);
-    }
-  }
+  NSButton* address = PreviewButton(frame, @"Edit address");
+  NSButton* link = PreviewButton(frame, @"Copy link");
   ASSERT_TRUE(address);
   ASSERT_TRUE(link);
   ASSERT_FALSE(link.hidden);
@@ -273,6 +307,8 @@ IN_PROC_BROWSER_TEST_F(ExternalLinkAddressBrowserTest,
   UpdateExternalLinkPreviewURL(preview, GURL("about:blank"));
   EXPECT_FALSE(link.enabled);
   UpdateExternalLinkPreviewURL(preview, current);
+  [frame layoutSubtreeIfNeeded];
+  EXPECT_EQ(address.lineBreakMode, NSLineBreakByTruncatingTail);
   EXPECT_TRUE(link.enabled);
   [link performClick:nil];
   base::test::TestFuture<std::u16string> exact;

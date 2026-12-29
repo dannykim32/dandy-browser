@@ -34,6 +34,9 @@ NSString* String(std::string_view value) {
                                 encoding:NSUTF8StringEncoding] ?: @"";
 }
 
+constexpr CGFloat kTrafficLights = 90;
+constexpr CGFloat kPickerGap = 12;
+constexpr CGFloat kMinimumAddressWidth = 212;
 constexpr CGFloat kActionHeight = 34;
 constexpr CGFloat kActionHorizontalPadding = 10;
 constexpr CGFloat kShortcutGap = 10;
@@ -42,6 +45,8 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
 }  // namespace
 
 @interface PersonalLinkTitlebarView : NSView
+@property(nonatomic, copy) NSString* fullAddress;
+@property(nonatomic, copy) NSString* originLabel;
 @property(nonatomic, strong) NSButton* addressButton;
 @property(nonatomic, strong) NSButton* linkButton;
 @property(nonatomic, strong) NSColor* surface;
@@ -54,6 +59,8 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
 @end
 
 @implementation PersonalLinkTitlebarView
+@synthesize fullAddress = _fullAddress;
+@synthesize originLabel = _originLabel;
 @synthesize addressButton = _addressButton;
 @synthesize linkButton = _linkButton;
 @synthesize surface = _surface;
@@ -63,8 +70,8 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
 
 - (NSRect)addressFrame {
   // Reserve the traffic lights and a draggable gap before the Space picker.
-  const CGFloat left = 80;
-  const CGFloat right = NSWidth(self.bounds) - self.actionWidth - 12;
+  const CGFloat left = kTrafficLights;
+  const CGFloat right = NSWidth(self.bounds) - self.actionWidth - kPickerGap;
   return NSMakeRect(left, NSMidY(self.bounds) - kActionHeight / 2,
                     MAX(0, right - left), kActionHeight);
 }
@@ -93,21 +100,58 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
     GURL::Replacements strip;
     strip.ClearUsername();
     strip.ClearPassword();
-    label = String(url.ReplaceComponents(strip).spec());
+    const GURL clean = url.ReplaceComponents(strip);
+    label = String(clean.spec());
+    self.originLabel = String(clean.GetWithEmptyPath().spec());
+  } else {
+    self.originLabel = nil;
   }
+  self.fullAddress = label;
   self.addressButton.title = label;
   self.addressButton.accessibilityValue = label;
   self.linkButton.enabled = web;
   self.linkButton.image = [NSImage imageWithSystemSymbolName:@"doc.on.doc"
                                     accessibilityDescription:nil];
   self.needsLayout = YES;
+  if (self.superview)
+    [self layoutSubtreeIfNeeded];
+}
+
+- (CGFloat)minimumPreviewWidth {
+  return kTrafficLights + kMinimumAddressWidth + kPickerGap + self.actionWidth;
+}
+
+- (void)enforceMinimumWidth {
+  NSWindow* window = self.window;
+  if (!window || (window.styleMask & NSWindowStyleMaskFullScreen))
+    return;
+  NSSize minimum = window.minSize;
+  minimum.width = MAX(minimum.width, [self minimumPreviewWidth]);
+  if (window.minSize.width < minimum.width)
+    window.minSize = minimum;
+  NSRect frame = window.frame;
+  if (NSWidth(frame) < minimum.width) {
+    frame.size.width = minimum.width;
+    [window setFrame:frame display:YES];
+  }
+}
+
+- (void)previewResized:(NSNotification*)notification {
+  // Views can reset AppKit's constraints, and accessibility clients can set
+  // a smaller frame directly. Don't re-enter the resize notification.
+  if (NSWidth(self.window.frame) < [self minimumPreviewWidth]) {
+    __weak PersonalLinkTitlebarView* weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      [weakSelf enforceMinimumWidth];
+    });
+  }
 }
 
 - (void)copyAddress:(id)sender {
   if (!self.linkButton.enabled)
     return;
   ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
-  writer.WriteText(base::SysNSStringToUTF16(self.addressButton.title));
+  writer.WriteText(base::SysNSStringToUTF16(self.fullAddress));
   self.linkButton.image = [NSImage imageWithSystemSymbolName:@"checkmark"
                                     accessibilityDescription:nil];
   NSAccessibilityPostNotificationWithUserInfo(
@@ -134,6 +178,18 @@ constexpr CGFloat kMaxActionTitleWidth = 170;
       NSMinX(field) + 10, NSMinY(field),
       MAX(0, NSWidth(field) - 18 - iconWidth), kActionHeight)
                                         toView:self.superview];
+  // Elide the path first. If even the origin cannot fit, show its end
+  // rather than leaving only a misleading prefix of a long hostname.
+  const CGFloat originWidth = [self.originLabel sizeWithAttributes:@{
+    NSFontAttributeName : self.addressButton.font
+  }].width;
+  const bool compact = originWidth + 20 > NSWidth(self.addressButton.frame);
+  self.addressButton.lineBreakMode = compact ? NSLineBreakByTruncatingHead
+                                             : NSLineBreakByTruncatingTail;
+  NSString* title = compact && self.originLabel ? self.originLabel
+                                                : self.fullAddress;
+  if (![self.addressButton.title isEqualToString:title])
+    self.addressButton.title = title;
   self.linkButton.frame = [self convertRect:NSMakeRect(
       NSMaxX(field) - iconWidth, NSMinY(field), iconWidth, kActionHeight)
                                      toView:self.superview];
@@ -409,7 +465,7 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
   auto* toolbar = [[NSToolbar alloc] initWithIdentifier:@"PersonalLinkPreview"];
   toolbar.allowsUserCustomization = NO;
   toolbar.showsBaselineSeparator = NO;
-  window.toolbarStyle = NSWindowToolbarStyleUnifiedCompact;
+  window.toolbarStyle = NSWindowToolbarStyleUnified;
   window.toolbar = toolbar;
   NSView* frame = window.contentView.superview;
   const CGFloat height =
@@ -457,8 +513,7 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
         backgroundColor:Color(0xff115846)
            openCallback:std::move(open_callback)
            menuCallback:std::move(menu_callback)];
-  // Match the unified toolbar's full height so the action's center agrees
-  // with the traffic lights and address field.
+  // Center the action and address in the same unified toolbar.
   auto* wrapper = [[NSView alloc]
       initWithFrame:NSMakeRect(0, 0, NSWidth(action.frame) + 11, height)];
   [action setFrameOrigin:NSMakePoint(0, (height - kActionHeight) / 2)];
@@ -469,6 +524,11 @@ void StyleExternalLinkPreviewWindow(BrowserWindowInterface* preview,
   [window addTitlebarAccessoryViewController:accessory];
   [frame addSubview:address positioned:NSWindowAbove relativeTo:nil];
   [frame addSubview:link positioned:NSWindowAbove relativeTo:nil];
+  [titlebar enforceMinimumWidth];
+  [NSNotificationCenter.defaultCenter addObserver:titlebar
+                                         selector:@selector(previewResized:)
+                                             name:NSWindowDidResizeNotification
+                                           object:window];
   titlebar.needsLayout = YES;
   [titlebar layoutSubtreeIfNeeded];
   [action installShortcutsForWindow:window titlebar:titlebar];
