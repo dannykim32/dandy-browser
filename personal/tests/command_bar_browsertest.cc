@@ -98,7 +98,7 @@ class CommandBarBrowserTest : public InProcessBrowserTest {
 
   // Exercise renderer input, since assigning .value in script does not
   // represent a user edit. The fixture has no beforeunload handler.
-  void CheckMirrorDraft(bool edit_original, bool join) {
+  void CheckMirrorDraft(bool edit_original, bool join, bool blur = false) {
     auto& ws = WorkspaceController::Get();
     auto* left = browser();
     auto* original = left->GetTabStripModel()->GetActiveWebContents();
@@ -127,6 +127,12 @@ class CommandBarBrowserTest : public InProcessBrowserTest {
     )"));
     content::SimulateCharTyped(draft.get(), 'x');
     ASSERT_EQ("x", content::EvalJs(draft.get(), "window.edited"));
+    if (blur) {
+      ASSERT_TRUE(content::ExecJs(
+          draft.get(), "document.querySelector('textarea').blur()"));
+      ASSERT_TRUE(base::test::RunUntil(
+          [&] { return !draft->IsFocusedElementEditable(); }));
+    }
     ASSERT_FALSE(draft->NeedToFireBeforeUnload());
     if (join) {
       auto closing = source->GetWeakPtr();
@@ -574,6 +580,10 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest,
   EXPECT_EQ(2, other->count());
   EXPECT_EQ(permanent_id, TabIdentity::GetId(copy));
   EXPECT_NE(id, permanent_id);
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, MirrorRetainsDraftAfterBlur) {
+  CheckMirrorDraft(/*edit_original=*/true, /*join=*/false, /*blur=*/true);
 }
 
 IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, MirrorRetainsDraftOnJoin) {
