@@ -6,7 +6,7 @@ Dandy is an open-source browser for Mac. Put a spec on one screen and a live pre
 
 When a teammate asks **“Can we ship this?”**, open the pull request from the live GitHub folder in your sidebar. You can ask Codex or Claude Code to check the build in a background tab while you review the changes. Connecting an assistant is optional, and you choose which Space it can use.
 
-[**Download Beta 17 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.17/Dandy-Browser-160.0.8195.44-601a7c8bb445-mac-arm64.dmg) · [Watch the demo](#dandy-in-49-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
+[**Download Beta 17 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.17/Dandy-Browser-160.0.8195.44-601a7c8bb445-mac-arm64.dmg) · [Watch the demo](#dandy-in-42-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
 
 Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
@@ -14,11 +14,16 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 > **Use this beta for non-sensitive browsing.** Check the age of Dandy’s offline phishing list in **Settings → Privacy and resources**. Production Google Safe Browsing and live download checks are unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
 
-## Dandy in 49 seconds
+## Dandy in 42 seconds
 
-https://github.com/user-attachments/assets/ff41939c-4b0b-43c4-95f1-0253e5924bb3
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/dannykim32/dandy-browser/4c1af8a8ec6c911c09e31e8d8914f68006145bef/Dandy-Cover.png">
+  <img src="https://raw.githubusercontent.com/dannykim32/dandy-browser/4c1af8a8ec6c911c09e31e8d8914f68006145bef/Dandy-Demo.webp" width="570" alt="Dandy pairs a release checklist with a preview, switches to Personal and shows how an assistant can check the build in Work.">
+</picture>
 
-*The demo uses sample pages. The release check shows a real result from Dandy’s local connector. The comparison uses separate Claude Code trials.*
+[Download the full-resolution MP4](https://raw.githubusercontent.com/dannykim32/dandy-browser/4c1af8a8ec6c911c09e31e8d8914f68006145bef/Dandy-Browser.mp4) · [Try the shortcuts](#shortcuts-and-updates) · [How we measured browser tokens](docs/BETA_12.md#claude-code-on-signed-in-sites)
+
+*The demo uses Beta 14 and sample pages. The release check shows a real result from Dandy’s local connector. The comparison uses separate Claude Code trials.*
 
 ## What you can do differently
 
