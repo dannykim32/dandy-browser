@@ -1907,6 +1907,17 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, PairedSpaceControlsAndUserUndo) {
                                 "action", "chrome://settings/passwords")))
                 .FindBool("ok"),
             false);
+  auto* tabs = browser()->GetTabStripModel();
+  for (const char* action : {"open_appearance", "open_about"}) {
+    const int count = tabs->count();
+    auto open = [&] {
+      return Call(peer, Tool("run_action", base::DictValue().Set("action", action)));
+    };
+    EXPECT_EQ(open().FindBoolByDottedPath("data.opened_in_background"), true);
+    EXPECT_EQ(tabs->GetActiveWebContents(), settings);
+    EXPECT_EQ(open().FindBoolByDottedPath("data.already_open"), true);
+    EXPECT_EQ(tabs->count(), count + 1);
+  }
   auto wrote = Call(peer, update());
   ASSERT_TRUE(wrote.FindStringByDottedPath("data.change_id"));
   EXPECT_TRUE(

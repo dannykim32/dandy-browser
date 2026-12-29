@@ -19,7 +19,8 @@ std::u16string RestartLabel();
 std::u16string InstalledBuild();
 bool Automatic();
 void SetAutomatic(bool enabled);
-void Check();
+// False when Sparkle cannot start another interactive check.
+bool Check();
 void Restart();
 }  // namespace personal::updates
 #endif

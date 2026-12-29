@@ -135,6 +135,7 @@ We ran the [Firefox comparison](docs/BETA_13.md#what-reached-the-other-site) sep
 | Shortcut | Action |
 | --- | --- |
 | ⌘T | Search or enter an address with history and bookmark suggestions. Type `>` for commands. |
+| ⌘, | Open Settings. Search for a setting or choose a category. |
 | ⇧⌘J | Open Downloads and search for a file, even when the sidebar is hidden. |
 | ⇧⌘A | Search open tabs and pins in this Space. |
 | ⌘N | Open a second window in the current Space. |
@@ -148,7 +149,7 @@ We ran the [Firefox comparison](docs/BETA_13.md#what-reached-the-other-site) sep
 
 Right-click a tab to **Move to** a Space or folder, add it to **Favorites** or **Duplicate** it. Clear Temporary tabs in the current Space and undo the batch within 20 seconds.
 
-Beta 3 and later support automatic updates. For a manual check, choose **Space options (…) → Check for updates…**. Beta 1 and 2 require a new DMG.
+Beta 3 and later support automatic updates. For a manual check, choose **Space options (…) → Check for updates…**. Beta 16 and 17 can show “error code 0” in About because that screen checks for Chromium updates separately. Beta 1 and 2 require a new DMG.
 
 </details>
 
@@ -164,7 +165,7 @@ Dandy is an independent project by [Danny Kim](https://github.com/dannykim32), b
 | Can finding a tab send your query to a search engine? | [Command bar](personal/command_bar.cc) | [The local finder never searches the web](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/command_bar_browsertest.cc#L1112) |
 | What happens when you switch Spaces during an assistant task? | [Space and profile checks](personal/model_pairing.cc#L632-L671) | [The assistant stays in its authorized Space](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/model_bridge_browsertest.cc#L1215) |
 
-Found a bug? Choose **Space options (…) → Report a problem…** to see the build number and open the [issue form](https://github.com/dannykim32/dandy-browser/issues/new/choose). Reports are public. Leave out account details and private links. [Report security issues privately](SECURITY.md).
+Found a bug? Include your Dandy beta number if you know it. Open the [issue form](https://github.com/dannykim32/dandy-browser/issues/new/choose). Reports are public. Leave out account details and private links. [Report security issues privately](SECURITY.md).
 
 [Architecture](docs/ARCHITECTURE.md) · [macOS build guide](docs/BUILD.md) · [Contribute](CONTRIBUTING.md)
 

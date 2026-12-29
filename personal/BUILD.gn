@@ -199,6 +199,24 @@ source_set("model_bridge_transport") {
   deps = [ "//net" ]
 }
 
+source_set("space_appearance_settings") {
+  sources = [
+    "space_appearance_settings.cc",
+    "space_appearance_settings.h",
+    "space_choices.h",
+  ]
+  public_deps = [ "//content/public/browser" ]
+  deps = [
+    ":identity",
+    ":workspace",
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/tabs:public",
+  ]
+}
+
 source_set("model_access_settings") {
   sources = [
     "model_access_settings.cc",
@@ -660,6 +678,7 @@ source_set("sidebar") {
     "recent_tab_navigation.cc",
     "recent_tab_navigation.h",
     "sidebar.cc",
+    "space_choices.h",
     "sidebar.h",
     "sidebar_move_menu.cc",
     "sidebar_move_menu.h",
@@ -857,6 +876,21 @@ source_set("site_protection") {
     "//crypto",
     "//net",
     "//url",
+  ]
+}
+
+source_set("about_settings") {
+  sources = [
+    "about_settings.cc",
+    "about_settings.h",
+  ]
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+  ]
+  deps = [
+    ":updates",
+    "//base/version_info",
   ]
 }
 

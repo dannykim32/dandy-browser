@@ -153,9 +153,11 @@ void SetAutomatic(bool enabled) {
   // Phishing list updates pause while app updates are off.
   Listeners().Notify();
 }
-void Check() {
-  if (Session().controller.updater.canCheckForUpdates)
-    [Session().controller checkForUpdates:nil];
+bool Check() {
+  if (!Session().controller.updater.canCheckForUpdates)
+    return false;
+  [Session().controller checkForUpdates:nil];
+  return true;
 }
 void Restart() {
   auto install = Session().delegate.install;

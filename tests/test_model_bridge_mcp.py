@@ -946,6 +946,16 @@ class ModelBridgeAdapterTest(unittest.TestCase):
         match = call("find_settings", query="space colour")["matches"][0]
         self.assertEqual(match["key"], "space_color")
         self.assertIn("sky", match["choices"])
+        self.assertEqual(match["shortcut"], "⌘T → >color")
+        self.assertEqual(match["path"], "Settings → Appearance → Space color")
+        for query, key in (("report a problem", "report_problem"),
+                           ("check for updates", "app_updates"),
+                           ("phishing list updates", "phishing_list")):
+            result = call("find_settings", query=query)["matches"][0]
+            self.assertEqual(result["key"], key)
+            self.assertFalse(result["editable"])
+        for action in ("open_appearance", "open_about"):
+            self.assertIn(action, call("list_actions")["actions"])
         self.assertFalse(call("find_settings", query="search suggestions")["matches"][0]["editable"])
         self.assertTrue(set(bridge.DANDY_METHODS).isdisjoint(bridge.Adapter(None).methods))
 

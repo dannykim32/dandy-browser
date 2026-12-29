@@ -1,0 +1,99 @@
+// Copyright 2026 Dandy Browser Authors.
+// SPDX-License-Identifier: MPL-2.0
+#include "personal/space_appearance_settings.h"
+
+#include "base/functional/bind.h"
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_ui.h"
+#include "personal/identity.h"
+#include "personal/space_choices.h"
+#include "personal/workspace.h"
+
+namespace personal {
+namespace {
+template <size_t N>
+base::ListValue Choices(const std::array<std::string_view, N>& keys,
+                        const std::array<std::u16string_view, N>& labels) {
+  base::ListValue list;
+  for (size_t i = 0; i < N; ++i) {
+    list.Append(base::DictValue().Set("key", keys.at(i)).Set("name", labels.at(i)));
+  }
+  return list;
+}
+}  // namespace
+
+void SpaceAppearanceSettings::RegisterMessages() {
+  web_ui()->RegisterMessageCallback(
+      "dandyWatchAppearance",
+      base::BindRepeating(&SpaceAppearanceSettings::Watch, base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "dandyChangeAppearance",
+      base::BindRepeating(&SpaceAppearanceSettings::Change, base::Unretained(this)));
+}
+
+void SpaceAppearanceSettings::OnJavascriptDisallowed() {
+  changed_ = {};
+}
+
+BrowserWindowInterface* SpaceAppearanceSettings::Owner() {
+  auto* tab = tabs::TabInterface::MaybeGetFromContents(web_ui()->GetWebContents());
+  auto* owner = tab ? tab->GetBrowserWindowInterface() : nullptr;
+  if (!owner || owner->IsDeleteScheduled() ||
+      owner->GetType() != BrowserWindowInterface::TYPE_NORMAL ||
+      !owner->GetProfile()->IsRegularProfile() ||
+      SpaceIdentity::IsStandalone(owner) || SpaceIdentity::GetId(owner).empty())
+    return nullptr;
+  return owner;
+}
+
+void SpaceAppearanceSettings::Watch(const base::ListValue& args) {
+  AllowJavascript();
+  changed_ = WorkspaceController::Get().Observe(base::BindRepeating(
+      &SpaceAppearanceSettings::Send, base::Unretained(this)));
+  Send();
+}
+
+void SpaceAppearanceSettings::Send() {
+  base::DictValue state;
+  if (auto* owner = Owner()) {
+    const auto space = WorkspaceController::Get().SpaceForBrowser(owner);
+    state.Set("id", space.id);
+    state.Set("name", space.DisplayName());
+    state.Set("color", space.theme);
+    state.Set("icon", space.icon);
+    state.Set("smart", space.smart_tab_names);
+    state.Set("colors", Choices(kThemeKeys, kThemeNames));
+    state.Set("icons", Choices(kIconKeys, kIconNames));
+  }
+  FireWebUIListener("dandy-appearance", state);
+}
+
+void SpaceAppearanceSettings::Change(const base::ListValue& args) {
+  if (!IsJavascriptAllowed())
+    return;
+  auto* owner = Owner();
+  auto* page = web_ui()->GetWebContents();
+  auto& workspace = WorkspaceController::Get();
+  // Never apply a stale control to another Space after a switch or tab move.
+  if (owner && args.size() == 3 && args[0].is_string() && args[1].is_string() &&
+      args[0].GetString() == SpaceIdentity::GetId(owner) &&
+      owner->GetTabStripModel()->GetActiveWebContents() == page &&
+      page->GetPrimaryMainFrame()->HasTransientUserActivation()) {
+    const auto& key = args[1].GetString();
+    const auto& value = args[2];
+    if (key == "color" && value.is_string())
+      workspace.SetTheme(owner, value.GetString());
+    else if (key == "icon" && value.is_string())
+      workspace.SetIcon(owner, value.GetString());
+    else if (key == "smart" && value.is_bool())
+      workspace.SetSmartTabNames(owner, value.GetBool());
+  }
+  // Also restore the actual value if validation refused a change.
+  Send();
+}
+}  // namespace personal

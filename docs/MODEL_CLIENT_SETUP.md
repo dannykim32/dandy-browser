@@ -36,9 +36,15 @@ Ask “How do I find a tab in Dandy?” or “Where can I change my default sear
 
 - **Help only** is the default for settings. `search_help`, `find_settings` and `list_actions` work without opening a page. Settings search hints are English labels from the pinned Chromium build. Some depend on your platform or profile.
 - **Read settings** adds `get_settings`. It returns this Space’s color, icon, smart naming, GitHub sort and grouping when enabled, the profile’s search suggestion switch and this assistant’s latest change.
-- **Manage this Space** allows `update_settings`, `undo_change` and `run_action`. Ask “Turn on smart tab names” or “Group pull requests by repository.” Each edit requires the current value. The assistant can also open Settings, Performance, Search engine or Privacy and security in a background tab. You make privacy, sign-in and permission changes yourself.
+- **Manage this Space** allows `update_settings`, `undo_change` and `run_action`. Ask “Turn on smart tab names” or “Group pull requests by repository.” Each edit requires the current value. The assistant can also open Settings, Appearance, About Dandy, Performance, Search engine or Privacy and security in a background tab. Opening About never installs an update. You make privacy, sign-in and permission changes yourself.
 
 Expand **Recent changes** under that assistant to undo the latest edit, even after reducing access. If you changed that setting yourself, Dandy rejects a stale undo. Dandy stores the last ten outstanding changes in this local grant. Revoking or replacing the grant clears this undo history. Changing settings access preserves the original expiration.
+
+### Finding settings in the development build
+
+Ask “Where can I change this Space’s color?” even with **Help only**. You can open **Settings → Appearance** with **⌘,** and choose a color, icon or smart tab names. Or press **⌘T**, enter `>color` and press Return to pick a color directly. These controls use the same Space preferences as the sidebar.
+
+With **Manage this Space**, try “Make this Space mint.” A later manual change takes precedence over an assistant undo. To check for an app update, ask the assistant to open **About Dandy** and click **Check for updates** yourself. On Beta 17 use **Space options (…) → Check for updates…** instead.
 
 ## Background tabs after Beta 13
 

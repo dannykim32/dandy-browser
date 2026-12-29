@@ -69,6 +69,7 @@
 #include "personal/site_icons.h"
 #include "personal/site_notices.h"
 #include "personal/smart_tab_names.h"
+#include "personal/space_choices.h"
 #include "personal/space_icon.h"
 #include "personal/split_view.h"
 #include "personal/tab_shortcut_dispatch.h"
@@ -143,6 +144,7 @@ constexpr int kMirrorWindow = 56;
 constexpr int kMirrorTab = 57;
 constexpr int kCopyHere = 58;
 constexpr int kReportProblem = 59;
+constexpr int kOpenSettings = 60;
 constexpr int kOtherWindowFirst = 2000;
 constexpr int kOtherWindowEnd = 3000;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
@@ -211,14 +213,6 @@ ui::Accelerator ClearTemporaryAccelerator() {
   return ui::Accelerator(ui::VKEY_K,
                          ui::EF_PLATFORM_ACCELERATOR | ui::EF_SHIFT_DOWN);
 }
-constexpr std::array<std::string_view, 6> kThemeKeys = {
-    "", "lavender", "mint", "sky", "rose", "sand"};
-constexpr std::array<std::u16string_view, 6> kThemeNames = {
-    u"Original", u"Lavender", u"Mint", u"Sky", u"Rose", u"Sand"};
-constexpr std::array<std::string_view, 6> kIconKeys = {
-    "", "work", "globe", "book", "home", "code"};
-constexpr std::array<std::u16string_view, 6> kIconNames = {
-    u"Automatic", u"Briefcase", u"Globe", u"Book", u"Home", u"Code"};
 const ui::ClipboardFormatType& OrganizationDragFormat() {
   static const base::NoDestructor<ui::ClipboardFormatType> format(
       ui::ClipboardFormatType::CustomPlatformType(
@@ -300,7 +294,7 @@ class Sidebar final : public views::View,
                                     base::Unretained(this))));
     space_options_->SetLabelStyle(views::style::STYLE_BODY_1_BOLD);
     space_options_->SetMinSize(gfx::Size(34, 34));
-    space_options_->SetTooltipText(u"Space options and browser import");
+    space_options_->SetTooltipText(u"Space options, appearance and settings");
     space_options_->GetViewAccessibility().SetName(u"Space options");
     editor_ = AddChildView(std::make_unique<SidebarEditor>(
         base::BindRepeating(
@@ -816,6 +810,13 @@ class Sidebar final : public views::View,
                 base::Seconds(3));
       return;
     }
+    if (command == kOpenSettings) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+          FROM_HERE, base::BindOnce(&Sidebar::RunCommandBarAction,
+                                    weak_factory_.GetWeakPtr(),
+                                    CommandBarAction::kSettings));
+      return;
+    }
     if (command == kReportProblem) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
           FROM_HERE, base::BindOnce(&Sidebar::ReportProblem,
@@ -830,8 +831,12 @@ class Sidebar final : public views::View,
     }
     if (command == kCheckUpdates) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
-          FROM_HERE, base::BindOnce(updates::Ready() ? &updates::Restart
-                                                    : &updates::Check));
+          FROM_HERE, base::BindOnce([](bool restart) {
+            if (restart)
+              updates::Restart();
+            else
+              updates::Check();
+          }, updates::Ready()));
       return;
     }
     if (command == kAutomaticUpdates) {
@@ -1067,7 +1072,7 @@ class Sidebar final : public views::View,
       return writable_ && CanRunSplitAction(browser_, context_id_, action);
     }
     if (command == kReportProblem || command == kCheckUpdates ||
-        command == kAutomaticUpdates)
+        command == kAutomaticUpdates || command == kOpenSettings)
       return true;
     if (command == 13)
       return CanChangeTabLayout(browser_);
@@ -2651,6 +2656,18 @@ class Sidebar final : public views::View,
     if (!CanHandleAccelerators() || !CanRunCommandBarAction(browser_, action)) {
       return;
     }
+    if (action == CommandBarAction::kSpaceOptions ||
+        action == CommandBarAction::kSpaceColor ||
+        action == CommandBarAction::kSpaceIcon) {
+      BuildSpaceMenu(false, false);
+      auto* choices = menu_.get();
+      if (action == CommandBarAction::kSpaceColor)
+        choices = theme_menu_.get();
+      if (action == CommandBarAction::kSpaceIcon)
+        choices = icon_menu_.get();
+      RunMenu(anchor, ui::mojom::MenuSourceType::kKeyboard, choices);
+      return;
+    }
     BeginMenu();
     ui::SimpleMenuModel* model = menu_.get();
     if (action == CommandBarAction::kSwitchSpace) {
@@ -2675,6 +2692,9 @@ class Sidebar final : public views::View,
     auto* tabs = browser_->GetTabStripModel();
     auto* active = tabs->GetActiveWebContents();
     switch (action) {
+      case CommandBarAction::kSpaceOptions:
+      case CommandBarAction::kSpaceColor:
+      case CommandBarAction::kSpaceIcon:
       case CommandBarAction::kSwitchSpace:
       case CommandBarAction::kMoveTab: {
         if (!active || !command_bar_ || !command_bar_->GetWidget()) {
@@ -2743,6 +2763,22 @@ class Sidebar final : public views::View,
         return;
       case CommandBarAction::kSettings:
         chrome::ShowSettings(browser_);
+        return;
+      case CommandBarAction::kAppearance:
+        chrome::ShowSettingsSubPage(browser_, "appearance");
+        return;
+      case CommandBarAction::kImport:
+        ExecuteCommand(kImportBrowser, 0);
+        return;
+      case CommandBarAction::kReportProblem:
+        if (space_options_->IsDrawn()) {
+          ExecuteCommand(kReportProblem, 0);
+          return;
+        }
+        // About has the same reporting link when the bubble has no anchor.
+        [[fallthrough]];
+      case CommandBarAction::kAbout:
+        chrome::ShowSettingsSubPage(browser_, "help");
         return;
       case CommandBarAction::kModelAccess:
         chrome::ShowSettingsSubPage(browser_, "modelAccess");
@@ -3048,6 +3084,7 @@ class Sidebar final : public views::View,
     menu_->AddItem(kImportBrowser, u"Import from Chrome or Arc…");
     menu_->AddItem(13, u"Toggle sidebar");
     menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_->AddItem(kOpenSettings, u"Settings…");
     menu_->AddItem(kReportProblem, u"Report a problem…");
     if (updates::Available()) {
       menu_->AddItem(kCheckUpdates, updates::Ready() ? updates::RestartLabel()

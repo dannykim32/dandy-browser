@@ -1654,7 +1654,20 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, OnlyExplicitCommandsRunActions) {
   bar = show();
   ASSERT_TRUE(bar);
   bar->SetQueryForTesting(u">import from chrome or arc");
-  EXPECT_FALSE(Named(bar.get(), u"Import from Chrome or Arc"));
+  EXPECT_TRUE(Named(bar.get(), u"Import from Chrome or Arc"));
+  bar->SetQueryForTesting(u">colour");
+  EXPECT_TRUE(Named(bar.get(), u"Space color…"));
+  bar->SetQueryForTesting(u">icon");
+  EXPECT_TRUE(Named(bar.get(), u"Space icon…"));
+  bar->SetQueryForTesting(u">smart tab names");
+  EXPECT_TRUE(Named(bar.get(), u"Appearance"));
+  bar->SetQueryForTesting(u">version");
+  EXPECT_TRUE(Named(bar.get(), u"About Dandy and updates"));
+  bar->SetQueryForTesting(u">report");
+  EXPECT_TRUE(Named(bar.get(), u"Report a problem…"));
+  bar->SetQueryForTesting(u">space settings");
+  EXPECT_TRUE(Named(bar.get(), u"Space options…"));
+  bar->SetQueryForTesting(u">no such command");
   EXPECT_TRUE(Named(bar.get(), u"No matching commands"));
   bar->SubmitForTesting();
   ASSERT_TRUE(bar);
@@ -1716,6 +1729,88 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SettingsAndModelShortcuts) {
   ASSERT_NO_FATAL_FAILURE(run(u">settings", GURL("chrome://settings/")));
   ASSERT_NO_FATAL_FAILURE(
       run(u">claude", GURL("chrome://settings/modelAccess")));
+  auto* view = BrowserView::GetBrowserViewForBrowser(browser());
+  SetShellCollapsed(view, true);
+  view->DeprecatedLayoutImmediately();
+  ASSERT_NO_FATAL_FAILURE(
+      run(u">appearance", GURL("chrome://settings/appearance")));
+  ASSERT_NO_FATAL_FAILURE(run(u">updates", GURL("chrome://settings/help")));
+  EXPECT_TRUE(view->GetProperty(kShellCollapsedKey));
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, AboutUsesDandyUpdater) {
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(content::NavigateToURL(contents, GURL("chrome://settings/help")));
+  // A test process deliberately has no Sparkle. Never report Chromium's
+  // updater error or claim the app is current in this case.
+  EXPECT_EQ(true, content::EvalJs(contents, R"(
+    (async () => {
+      for (let i = 0; i < 200; ++i) {
+        const root = document.querySelector('settings-ui')?.shadowRoot
+            ?.querySelector('settings-main')?.shadowRoot
+            ?.querySelector('settings-about-page')?.shadowRoot;
+        const build = root?.querySelector('#dandyBuild');
+        if (build) {
+          return build.textContent.includes('Dandy') &&
+              root.querySelector('#updateStatusMessage').hidden &&
+              root.textContent.includes('unavailable in this session') &&
+              root.querySelector('#reportDandy').href.endsWith('/issues/new/choose') &&
+              !root.querySelector('#checkDandy') &&
+              !root.querySelector('#automaticDandy');
+        }
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    })()
+  )"));
+}
+
+IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, AppearanceFollowsCurrentSpace) {
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  auto& workspace = WorkspaceController::Get();
+  ASSERT_TRUE(content::NavigateToURL(contents,
+                                    GURL("chrome://settings/appearance")));
+  ASSERT_EQ(true, content::EvalJs(contents, R"(
+    (async () => {
+      for (let i = 0; i < 200; ++i) {
+        const root = document.querySelector('settings-ui')?.shadowRoot
+            ?.querySelector('settings-main')?.shadowRoot
+            ?.querySelector('settings-appearance-page-index')?.shadowRoot
+            ?.querySelector('settings-appearance-page')?.shadowRoot;
+        if (root?.querySelector('#spaceColor')) {
+          window.appearanceRoot = root;
+          return true;
+        }
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      return false;
+    })()
+  )"));
+  ASSERT_TRUE(content::ExecJs(contents, R"(
+    for (const [id, value] of [['spaceColor', 'mint'], ['spaceIcon', 'book']]) {
+      const el = window.appearanceRoot.querySelector('#' + id);
+      el.value = value;
+      el.dispatchEvent(new Event('change'));
+    }
+    window.appearanceRoot.querySelector('#smartNames').click();
+  )"));
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    const auto space = workspace.SpaceForBrowser(browser());
+    return space.theme == "mint" && space.icon == "book" && space.smart_tab_names;
+  }));
+  ASSERT_TRUE(content::ExecJs(contents, R"(
+    chrome.send('dandyChangeAppearance', ['another-space', 'color', 'rose']);
+  )"));
+  EXPECT_EQ("mint", workspace.SpaceForBrowser(browser()).theme);
+  workspace.SetTheme(browser(), "sky");
+  EXPECT_EQ("sky", content::EvalJs(contents, R"(
+    (async () => {
+      const color = window.appearanceRoot.querySelector('#spaceColor');
+      for (let i = 0; i < 200 && color.value !== 'sky'; ++i)
+        await new Promise(resolve => setTimeout(resolve, 25));
+      return color.value;
+    })()
+  )"));
 }
 
 IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SavedActionsFollowCurrentIntent) {

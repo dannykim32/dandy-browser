@@ -674,9 +674,9 @@ SPACE_OPTIONS = {
     "pr_grouping": ["off", "on"],
 }
 SETTINGS = {
-    "space_color": ("Space menu → Space color", "theme appearance colour tint background"),
-    "space_icon": ("Space menu → Space icon", "symbol emblem"),
-    "smart_tab_names": ("Space menu → Smart tab names", "automatic page titles rename labels"),
+    "space_color": ("Settings → Appearance → Space color", "theme colour tint sidebar background lavender mint sky rose sand"),
+    "space_icon": ("Settings → Appearance → Space icon", "symbol emblem briefcase globe book code home"),
+    "smart_tab_names": ("Settings → Appearance → Smart tab names", "automatic page titles rename labels"),
     "pr_sort": ("Pull Requests → Settings → Sort", "github pull requests order newest oldest review"),
     "pr_grouping": ("Pull Requests → Settings", "github group by repository project"),
     "search_suggestions": ("Settings → Privacy and resources → Suggest searches as you type", "autocomplete address bar online provider"),
@@ -691,6 +691,9 @@ SETTINGS = {
     "downloads": ("Settings → Downloads", "save file directory"),
     "passwords": ("Settings → Autofill and passwords", "passkeys payment addresses"),
     "appearance": ("Settings → Appearance", "font size zoom"),
+    "app_updates": ("Settings → About Dandy → Check for updates", "automatic app update build version beta upgrade"),
+    "report_problem": ("Settings → About Dandy → Report a problem on GitHub", "bug report issue feedback"),
+    "phishing_list": ("Settings → Privacy and resources → Local phishing checks", "phishing list updates protection"),
     "languages": ("Settings → Languages", "translate spell check"),
     "accessibility": ("Settings → Accessibility", "captions"),
     "startup": ("Settings → On startup", "restore session"),
@@ -698,7 +701,11 @@ SETTINGS = {
     "clear_data": ("Settings → Privacy and security → Delete browsing data", "history clear cache cookies"),
 }
 ACTIONS = {"open_settings": "Settings", "open_search": "Search engine",
-           "open_performance": "Performance", "open_privacy": "Privacy and security"}
+           "open_performance": "Performance", "open_privacy": "Privacy and security",
+           "open_appearance": "Appearance", "open_about": "About Dandy"}
+COMMANDS = {"space_color": ">color", "space_icon": ">icon", "smart_tab_names": ">appearance",
+            "import": ">import", "app_updates": ">updates", "report_problem": ">report",
+            "appearance": ">appearance", "model_access": ">model"}
 
 
 def guide_schema(name):
@@ -734,6 +741,8 @@ def guide_result(name, args):
             score = len(terms & guide_terms(key)) * 3 + len(terms & guide_terms(path + " " + alias))
             if score:
                 row = {"key": key, "path": path, "editable": key in SPACE_OPTIONS}
+                if key in COMMANDS:
+                    row["shortcut"] = "⌘T → " + COMMANDS[key]
                 if key in SPACE_OPTIONS:
                     row["choices"] = SPACE_OPTIONS[key]
                 scored.append((score, row))
