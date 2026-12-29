@@ -6,7 +6,7 @@
 
 Build `8195.44.17` comes from `601a7c8bb445`. After the Downloads shortcut landed, the final pre-sign run passed 495 native cases (6 organization, 188 sessions, 294 headless, 7 foreground), 226 Python tests and one Node check. The earlier development runs below describe how the build changed.
 
-Gatekeeper accepted the notarized DMG and app. The mounted installer and updater archive contained the same app. A local Sparkle installation test installed that exact app on quit. Separate signed Beta 16 → 17 profile tests verified 50 tabs through two launches, along with the Space catalog, a bookmark, a cookie and local storage. A downloaded file appeared immediately in Downloads and remained listed after restart. The built-in phishing test address triggered a warning on both launches.
+Gatekeeper accepted the notarized DMG and app. Finder showed the drag-to-Applications layout. A quarantined copy in a disposable folder opened the welcome screen, and the new sidebar button opened searchable Download History. The mounted installer and updater archive contained the same app. A local Sparkle installation test installed that exact app on quit. Separate signed Beta 16 → 17 profile tests verified 50 tabs through two launches, along with the Space catalog, a bookmark, a cookie and local storage. A downloaded file appeared immediately in Downloads and remained listed after restart. The built-in phishing test address triggered a warning on both launches.
 
 The signed connector checks exercised two temporary grants, denied cross-client edits, rejected a stale setting change and verified undo. A fixture with 50 queries left one tab open. These tests used disposable data.
 
@@ -75,7 +75,7 @@ With no Codex executable on PATH, the connector found the CLI inside ChatGPT.app
 | Safe assistant retries | The candidate binds interrupted reads to the original registration and approval. [Tests](../tests/test_model_bridge_mcp.py) replace the grant under the same profile and switch to another profile. Both tests stopped the read. Page instructions remain untrusted. Test an installed upgrade before claiming compatibility. |
 | Local protection | The December 27 [bundled snapshot](SITE_PROTECTION.md) passed verification with 5,579 exact hosts. It is newer than the first signed download, so the browser keeps the bundled data until a fresher list arrives. The watch checks both the source snapshot and the snapshot offered to users. Beta 16 has no separate list feed. Beta 17 adds opt-in signed list updates. Neither has production Google Safe Browsing credentials. |
 | Recovery | Passed locally, including independent and mirrored windows, Space isolation, import persistence and recovery after a crash. |
-| Signed upgrade | The signed package and local upgrade checks passed. Verify Finder launch and the public feed separately. A queued older update and an opted-out profile are separate cases. |
+| Signed upgrade | The signed package, Finder launch and local upgrade checks passed. Verify the live feed after publication. A queued older update and an opted-out profile are separate cases. |
 
 ## P1
 
