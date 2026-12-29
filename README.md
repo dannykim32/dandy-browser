@@ -6,9 +6,11 @@
 
 Put a release checklist beside a preview in your **Work Space**. Switch to **Personal** for a break. When you come back, the two pages are still side by side. You decide which Spaces share sign-ins and whether an assistant gets access at all.
 
-[**Download Beta 16 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.16/Dandy-Browser-159.0.8154.113-cda44a9b1634-mac-arm64.dmg) · [Watch the demo](#dandy-in-49-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
+[**Download Beta 17 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.17/Dandy-Browser-160.0.8195.44-601a7c8bb445-mac-arm64.dmg) · [Watch the demo](#dandy-in-49-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
 
 Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
+
+[**New in Beta 17**](docs/RELEASE_STATUS.md#beta-17) · Find Downloads at the bottom right of the sidebar or press **⇧⌘J**. You can now opt into signed updates for the local phishing list.
 
 > **Use this beta for non-sensitive browsing.** Check the age of Dandy’s offline phishing list in **Settings → Privacy and resources**. Production Google Safe Browsing and live download checks are unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
 
@@ -90,7 +92,7 @@ We ran three chats per tool. The 81% counts only tokens exchanged with the brows
 | CPU at 20 tabs, as a share of one core | 0.36% | 0.37% | 0.28% |
 | Open and load one local tab | 30.56 ms | 22.29 ms | 29.30 ms |
 
-We tested [local pages without a visible window](docs/BETA_12.md#opening-and-keeping-20-tabs). Battery life and live sites will vary. We haven’t repeated the full comparison on Beta 16.
+We tested [local pages without a visible window](docs/BETA_12.md#opening-and-keeping-20-tabs). Battery life and live sites will vary. We haven’t repeated the full comparison on Beta 17.
 
 **What happened with more tabs open?**
 

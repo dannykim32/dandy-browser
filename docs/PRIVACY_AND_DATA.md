@@ -80,7 +80,7 @@ One-time connections use a fresh panel and require approval of the connecting cl
 
 ## Automatic phishing list updates
 
-The Beta 17 candidate offers optional updates from **dannykim32.github.io** on GitHub Pages. Dandy makes no list request until you opt in. Beta 16 uses only the snapshot included with the app.
+Beta 17 offers optional updates from **dannykim32.github.io** on GitHub Pages. Dandy makes no list request until you opt in. Beta 16 uses only the snapshot included with the app.
 
 - **Off until you turn it on** under **Settings → Privacy and resources**. One choice covers every profile on this device. It also pauses while automatic app updates are off.
 - **What is sent.** The first request normally follows opt-in by one to six minutes. After that Dandy asks for the same file, `https://dannykim32.github.io/dandy-lists/hosts.txt`, about once a day with a fixed application name. It has no cookies, referrer, account, app version, installation identifier, sites or history.

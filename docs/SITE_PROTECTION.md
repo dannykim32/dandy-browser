@@ -1,6 +1,6 @@
 # Site protection design
 
-The Beta 17 candidate can refresh its local phishing list between browser releases. [The channel](../personal/site_protection_channel.inc) pins `https://dannykim32.github.io/dandy-lists/hosts.txt` and two public verification keys. **Downloads are off by default.** Dandy uses the bundled snapshot without contacting the list host until someone opts in. [Publishing lists](PUBLISHING_LISTS.md) covers signing and recovery.
+Beta 17 can refresh its local phishing list between browser releases. [The channel](../personal/site_protection_channel.inc) pins `https://dannykim32.github.io/dandy-lists/hosts.txt` and two public verification keys. **Downloads are off by default.** Dandy uses the bundled snapshot without contacting the list host until someone opts in. [Publishing lists](PUBLISHING_LISTS.md) covers signing and recovery.
 
 ## Terms
 
@@ -167,13 +167,13 @@ Builds without a channel never hold a page.
 
 Both providers publish under the MIT license, checked December 25, 2026: [PhishDestroy](https://raw.githubusercontent.com/phishdestroy/destroylist/main/LICENSE) and [Phishing.Database](https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/LICENSE). MIT permits redistribution when the notice is kept, so every update carries both notices. Neither repository states separate terms for its data. This is a reading of the licenses, not legal advice.
 
-## Before this can ship
+## Rollout checks
 
 | # | Requirement | State |
 | --- | --- | --- |
-| 1 | The owner approves publishing, the host and who holds the keys | Approved for the Beta 17 candidate. [Publishing guide](PUBLISHING_LISTS.md) |
+| 1 | The owner approves publishing, the host and who holds the keys | Approved for Beta 17. [Publishing guide](PUBLISHING_LISTS.md) |
 | 2 | Production keys exist outside the repository, with a tested spare | Owner verified the weekly key and tested the recovery key on an encrypted disk image |
-| 3 | Native tests pass, including cold start, offline and upgrade | Setting, schedule, offline fallback and startup passed. **Open** for a release upgrade |
+| 3 | Native tests pass, including cold start, offline and upgrade | Setting, schedule, offline fallback and startup passed. The signed app passed a local upgrade rehearsal. Verify list behavior on the public upgrade path separately. |
 | 4 | The first-page wait is measured on a cold disk with an expired bundled list | Uncached file measured. **Open** after reboot |
 | 5 | A setting turns updates off, and app-update choices are respected | Passed with a staged Sparkle build |
 | 6 | Privacy documentation names the host and what it can see | [Published host disclosure](PRIVACY_AND_DATA.md#automatic-phishing-list-updates) |

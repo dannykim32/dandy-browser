@@ -1,5 +1,14 @@
 # Dandy Browser release status
 
+## Beta 17
+
+[Beta 17](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.17) is signed and notarized for Apple Silicon Macs running macOS 13 or later. Build `8195.44.17` uses Chromium `160.0.8195.44`.
+
+- **Find a downloaded file.** Click **Downloads** at the bottom right of the sidebar, press **⇧⌘J** or type `>downloads` in the command bar. Search works across restarts.
+- **Refresh local phishing checks.** In **Settings → Privacy and resources**, you can opt into [signed list updates](PRIVACY_AND_DATA.md#automatic-phishing-list-updates). Checking a site happens on your Mac. The list download is off by default and pauses when automatic app updates are off.
+- **Reconnect an assistant.** Dandy can find Codex in ChatGPT.app or Codex.app. If a read is interrupted, it can retry only with the original approval.
+- **Update an existing install.** On Beta 3 or later, save your work and choose **Space options (…) → Check for updates…**. For a fresh install, drag Dandy from the DMG into Applications.
+
 ## Beta 16
 
 [Beta 16](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.16) is signed and notarized for Apple Silicon. Build `8154.113.16` uses Chromium `159.0.8154.113`.
@@ -13,7 +22,7 @@ Clicking the LastPass icon in a login field could open the menu and immediately 
 
 ## What changed for assistants
 
-Beta 16 retains the following features introduced in Beta 14.
+These features have been available since Beta 14.
 
 - **Stay in your Space.** [Browse in assistant tabs](MODEL_CLIENT_SETUP.md#background-tabs-after-beta-13) lets a paired assistant work in another already open regular Space. The assistant keeps its original window if you focus a second view. Current-page and settings access still require the paired Space to be selected.
 - **Fewer leftover tabs.** The connector asks the assistant to call `finish_task` after success or failure. Dandy also checks on disconnect. It preserves tabs you claim, edit or explicitly ask to keep. A chat reply alone does not signal completion.
@@ -28,6 +37,8 @@ Beta 16 retains the following features introduced in Beta 14.
 - **Assistants.** A local connection can return signed-in page content to your model host. [Review permissions](MODEL_CLIENT_SETUP.md) before connecting. [Website comparisons](WEBSITE_AGENT_BENCHMARK.md) describe specific test runs, not a guarantee on every site.
 
 ## Release checks
+
+**Beta 17.** The [regression pass](BETA_17.md) covered 495 native cases and 227 offline checks. The installer and updater contain identical signed apps. A disposable Beta 16 profile kept all 50 tabs across the upgrade and another restart. A separate test preserved the Space catalog, a bookmark, a cookie and local storage.
 
 **Beta 16.** A regression test checks that routine layout leaves the page size unchanged and dragging the sidebar still resizes it. With LastPass signed in, both in-field menus stayed open until dismissed on GitHub, after a reload and after switching tabs. The signed DMG and updater ZIP contained identical apps. Disposable Beta 13 and 15 profiles retained their Spaces, bookmark, cookie and local storage through upgrade and restart.
 

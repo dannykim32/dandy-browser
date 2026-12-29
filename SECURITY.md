@@ -10,7 +10,7 @@ The project retains Chromium's process, profile, extension and credential owners
 
 Dandy checks exact hostnames locally against [two overlapping phishing lists](docs/BETA_13.md#offline-phishing-warnings). New, unlisted and short-lived threats can be missed. Lists expire after 30 days. If neither list is usable, this check stops blocking sites.
 
-The Beta 17 candidate offers [signed list updates](docs/SITE_PROTECTION.md) from **dannykim32.github.io**. They are off by default and pause when automatic app updates are off. Dandy verifies each file against a pinned weekly or recovery public key. A compromised host can withhold updates. A compromised signing key requires a browser update to revoke it. [Privacy and controls](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) describe what GitHub sees. [Options for wider protection](docs/PROTECTION_OPTIONS.md) records what Google documents today.
+Beta 17 offers [signed list updates](docs/SITE_PROTECTION.md) from **dannykim32.github.io**. They are off by default and pause when automatic app updates are off. Dandy verifies each file against a pinned weekly or recovery public key. A compromised host can withhold updates. A compromised signing key requires a browser update to revoke it. [Privacy and controls](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) describe what GitHub sees. [Options for wider protection](docs/PROTECTION_OPTIONS.md) records what Google documents today.
 
 ## Chromium patch review
 

@@ -1,6 +1,14 @@
 # Beta 17 launch checks
 
-[Beta 16](RELEASE_STATUS.md) is the public download. This page tracks the candidate. P0 items gate a release. P1 items need evidence or a clear limitation before a wider announcement.
+[Release notes and limitations](RELEASE_STATUS.md#beta-17)
+
+## Signed build
+
+Build `8195.44.17` comes from `601a7c8bb445`. After the Downloads shortcut landed, the final pre-sign run passed 495 native cases (6 organization, 188 sessions, 294 headless, 7 foreground), 226 Python tests and one Node check. The earlier development runs below describe how the build changed.
+
+Gatekeeper accepted the notarized DMG and app. The mounted installer and updater archive contained the same app. A local Sparkle installation test installed that exact app on quit. Separate signed Beta 16 → 17 profile tests verified 50 tabs through two launches, along with the Space catalog, a bookmark, a cookie and local storage. A downloaded file appeared immediately in Downloads and remained listed after restart. The built-in phishing test address triggered a warning on both launches.
+
+The signed connector checks exercised two temporary grants, denied cross-client edits, rejected a stale setting change and verified undo. A fixture with 50 queries left one tab open. These tests used disposable data.
 
 ## Chromium 160 regression pass
 
@@ -28,7 +36,7 @@ node experiments/crash-restore.mjs "$CHROMIUM_SRC" "$DANDY_APP"
 node experiments/extension-window.mjs "$CHROMIUM_SRC" "$DANDY_APP"
 ```
 
-All 50 tabs and the first-party test state survived both relaunches on 160. The same check passed when signed Beta 16 created the profile and the local candidate handled both relaunches. This checks profile migration only. Installation through the signed update channel still needs testing.
+All 50 tabs and the first-party test state survived both relaunches on 160. The same check passed when signed Beta 16 created the profile and the local candidate handled both relaunches. These checks cover profile migration. See the signed build section for the separate installer test.
 
 The [crash probe](../experiments/crash-restore.mjs) waits for a persisted crash marker before terminating its own disposable child. Otherwise a short run can still look like a clean exit. Headless recovery explicitly requests restore and suppresses the prompt in that probe only. In the visible check, an immediate automated press left the New Tab page open. After allowing the prompt to settle, pressing **Restore** without either switch recovered all 14 tabs in two independent windows, including the newest tab. The Space IDs and local storage survived the next normal restart.
 
@@ -63,11 +71,11 @@ With no Codex executable on PATH, the connector found the CLI inside ChatGPT.app
 
 | Check | Evidence and remaining work |
 | --- | --- |
-| Chromium maintenance | The [shipped build check](SHIPPED_RELEASE_CHECK.md) is live. [The first manual run](https://github.com/dannykim32/dandy-browser/actions/runs/51904823035) reported early rollout. The December 26 release check returned 2 because [160 was in early rollout](https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_0238121502.html). Recheck Apple Silicon Stable and the release notes before signing. |
+| Chromium maintenance | The [shipped build check](SHIPPED_RELEASE_CHECK.md) is live. [The first manual run](https://github.com/dannykim32/dandy-browser/actions/runs/51904823035) reported early rollout. The December 26 release check returned 2 because [160 was in early rollout](https://chromereleases.googleblog.com/2026/12/early-stable-update-for-desktop_0238121502.html). At signed verification the pin matched the newer live rollout. The fully rolled macOS version was still 159.0.8154.113. |
 | Safe assistant retries | The candidate binds interrupted reads to the original registration and approval. [Tests](../tests/test_model_bridge_mcp.py) replace the grant under the same profile and switch to another profile. Both tests stopped the read. Page instructions remain untrusted. Test an installed upgrade before claiming compatibility. |
 | Local protection | The December 27 [bundled snapshot](SITE_PROTECTION.md) passed verification with 5,579 exact hosts. It is newer than the first signed download, so the browser keeps the bundled data until a fresher list arrives. The watch checks both the source snapshot and the snapshot offered to users. Beta 16 has no separate list feed. Beta 17 adds opt-in signed list updates. Neither has production Google Safe Browsing credentials. |
 | Recovery | Passed locally, including independent and mirrored windows, Space isolation, import persistence and recovery after a crash. |
-| Signed upgrade | Verify a quarantined installation, launch, app signatures and the signed Beta 16 → 17 upgrade. Check a queued older update and an opted-out profile. Neither a local compile nor a mock updater proves the signed upgrade path. |
+| Signed upgrade | The signed package and local upgrade checks passed. Verify Finder launch and the public feed separately. A queued older update and an opted-out profile are separate cases. |
 
 ## P1
 
