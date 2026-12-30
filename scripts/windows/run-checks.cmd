@@ -12,13 +12,13 @@ if not defined target (
     goto failed
 )
 echo Dandy offline checks for %target%
-for %%T in (profile_directory organization_model organization_undo site_protection_list) do (
+for %%T in (profile_directory windows_desktop organization_model organization_undo site_protection_list) do (
     echo Running %%T
     "%~dp0%target%\%%T_test.exe"
     if errorlevel 1 goto failed
     if not errorlevel 0 goto failed
 )
-echo PASS - All four Dandy checks completed.
+echo PASS - All Dandy checks completed.
 if /i not "%~1"=="--no-pause" pause
 exit /b 0
 :failed

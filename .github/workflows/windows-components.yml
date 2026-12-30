@@ -29,4 +29,7 @@ jobs:
         shell: cmd
         run: |
           call scripts\windows\check-pc.cmd --no-pause || exit /b 1
+          set "DANDY_JUNCTION_FIXTURE=%RUNNER_TEMP%\fake-profiles"
+          mkdir "%DANDY_JUNCTION_FIXTURE%\Elsewhere\Chrome\User Data" || exit /b 1
+          mklink /J "%DANDY_JUNCTION_FIXTURE%\Google" "%DANDY_JUNCTION_FIXTURE%\Elsewhere" || exit /b 1
           call scripts\windows\build-native.cmd ${{ matrix.arch }}

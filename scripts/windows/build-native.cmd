@@ -18,6 +18,7 @@ pushd "%~dp0..\.." || exit /b 1
 set "out=.build\windows\%arch%"
 if not exist "%out%" mkdir "%out%" || exit /b 1
 set "flags=/nologo /std:c++20 /utf-8 /EHsc /permissive- /Zc:__cplusplus /W4 /I. /Fo%out%\"
+cl %flags% tests\windows_desktop_test.cc user32.lib /Fe%out%\windows_desktop_test.exe || goto failed
 cl %flags% tests\profile_directory_test.cc /Fe%out%\profile_directory_test.exe || goto failed
 cl %flags% tests\organization_model_test.cc personal\organization_model.cc personal\organization_drop.cc /Fe%out%\organization_model_test.exe || goto failed
 cl %flags% tests\organization_undo_test.cc personal\organization_model.cc personal\organization_undo.cc /Fe%out%\organization_undo_test.exe || goto failed

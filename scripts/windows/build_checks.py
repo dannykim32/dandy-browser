@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TARGETS = {"x64": "x86_64", "arm64": "aarch64"}
 SUITES = {
     "profile_directory": (),
+    "windows_desktop": (),
     "organization_model": ("organization_model", "organization_drop"),
     "organization_undo": ("organization_model", "organization_undo"),
     "site_protection_list": ("site_protection_list", "site_protection_policy",

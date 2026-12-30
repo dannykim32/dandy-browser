@@ -30,7 +30,7 @@ class WindowsPortTests(unittest.TestCase):
                                     "--llvm-mingw", toolchain, "--arch", arch,
                                     "--out", tmp], check=True)
                     files = list((Path(tmp) / arch).glob("*.exe"))
-                    self.assertEqual(len(files), 4)
+                    self.assertEqual(len(files), 5)
                     for binary in files:
                         info = subprocess.check_output(
                             [toolchain / "bin/llvm-readobj", "--coff-imports", binary],
@@ -39,5 +39,5 @@ class WindowsPortTests(unittest.TestCase):
                         for line in info.splitlines():
                             if line.strip().startswith("Name:"):
                                 dll = line.split()[-1].lower()
-                                self.assertTrue(dll == "kernel32.dll" or
+                                self.assertTrue(dll in {"kernel32.dll", "user32.dll"} or
                                                 dll.startswith("api-ms-win-crt-"), dll)
