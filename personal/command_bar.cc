@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/command_bar.h"
 
+#include "build/build_config.h"
+
 #include <algorithm>
 #include <array>
 #include <optional>
@@ -358,9 +360,19 @@ std::vector<CommandBarAction> ActionsFor(BrowserWindowInterface* browser,
   context.can_add_split = CanAddSplitView(browser);
   context.split = !SplitTabIds(browser, tabs->active_index()).empty();
   std::vector<CommandBarAction> result;
-  for (const auto& definition : kActions)
+  for (const auto& definition : kActions) {
+#if BUILDFLAG(IS_WIN)
+    // The Windows development build has no host integration, installer or
+    // macOS-only Settings panels. Don't offer commands that go nowhere.
+    if (definition.action == CommandBarAction::kModelAccess ||
+        definition.action == CommandBarAction::kEfficiency ||
+        definition.action == CommandBarAction::kDefaultBrowser ||
+        definition.action == CommandBarAction::kWhatsNew)
+      continue;
+#endif
     if (definition.available(context))
       result.push_back(definition.action);
+  }
   return result;
 }
 }  // namespace
@@ -1176,8 +1188,12 @@ void CommandBar::UpdateActions() {
       }
     }
     if (filter.empty() || !shown) {
-      command_hint_->SetText(shown ? u"Try >color, >updates or >model"
-                                   : u"No matching commands");
+#if BUILDFLAG(IS_WIN)
+      constexpr char16_t hint[] = u"Try >color, >split or >downloads";
+#else
+      constexpr char16_t hint[] = u"Try >color, >updates or >model";
+#endif
+      command_hint_->SetText(shown ? hint : u"No matching commands");
       command_hint_->SetVisible(true);
     }
   }

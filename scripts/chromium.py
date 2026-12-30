@@ -91,6 +91,8 @@ def require_revision(directory, revision):
 
 
 class Checkout:
+    target_os = "mac"
+
     def __init__(self, root=ROOT, workspace=None, configuration="development"):
         self.root = root.resolve()
         if configuration not in ("development", "distribution"):
@@ -219,7 +221,7 @@ class Checkout:
         config = "solutions = " + repr([{
             "name": "src", "url": info["url"], "managed": False,
             "custom_deps": {}, "custom_vars": {},
-        }]) + "\ntarget_os = ['mac']\n"
+        }]) + f"\ntarget_os = [{self.target_os!r}]\n"
         config_path = self.workspace / ".gclient"
         if config_path.exists() and config_path.read_text() != config:
             raise SetupError("Existing .gclient differs from our configuration; refusing to overwrite it.")

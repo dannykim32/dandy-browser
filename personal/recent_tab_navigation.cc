@@ -5,7 +5,13 @@
 #include <algorithm>
 #include <utility>
 
+#include "build/build_config.h"
+
+#if BUILDFLAG(IS_MAC)
 #include <CoreGraphics/CoreGraphics.h>
+#elif BUILDFLAG(IS_WIN)
+#include <windows.h>
+#endif
 
 #include "base/memory/ptr_util.h"
 #include "base/strings/utf_string_conversions.h"
@@ -221,8 +227,18 @@ void RecentTabNavigation::RecordActiveTab() {
 }
 
 void RecentTabNavigation::CheckCycleTimeout() {
-  if (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
-      kCGEventFlagMaskControl) {
+#if BUILDFLAG(IS_MAC)
+  const bool held =
+      CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) &
+      kCGEventFlagMaskControl;
+#elif BUILDFLAG(IS_WIN)
+  // The key-up can be delivered to another process after Alt+Tab.
+  const bool held =
+      browser_->IsActive() && (::GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
+#else
+  const bool held = false;
+#endif
+  if (held) {
     cycle_timer_.Start(FROM_HERE, base::Milliseconds(100), this,
                        &RecentTabNavigation::CheckCycleTimeout);
     return;

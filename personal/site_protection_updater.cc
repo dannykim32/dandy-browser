@@ -52,7 +52,7 @@ std::vector<TrustedKey> Views(const std::vector<Updater::Key>& keys) {
 
 Storage FilesIn(const base::FilePath& directory) {
   auto path = [directory](File file) {
-    return directory.Append(file == File::kList ? kListFile : kFloorFile);
+    return directory.AppendASCII(file == File::kList ? kListFile : kFloorFile);
   };
   return {
       .read = [path](File file) -> std::optional<std::string> {

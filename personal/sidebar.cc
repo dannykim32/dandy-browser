@@ -136,9 +136,11 @@ constexpr int kUseOriginalTitle = 44;
 constexpr int kUseSmartName = 45;
 constexpr int kDuplicateTab = 46;
 constexpr int kMoveTo = 47;
+#if BUILDFLAG(IS_MAC)
 constexpr int kAccessMenu = 48;
 constexpr int kAssistantSettings = 49;
 constexpr int kOneTimeConnection = 50;
+#endif
 constexpr int kSiteNotices = 51;
 constexpr int kWindowsMenu = 52;
 constexpr int kQuickLookup = 53;
@@ -425,7 +427,7 @@ class Sidebar final : public views::View,
     temporary_rows_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
     temporary_rows_->GetViewAccessibility().SetName(u"Temporary tabs");
     layout->SetFlexForView(scroll_, 1);
-    if (UseShell(browser_))
+    if (kMacShortcuts && UseShell(browser_))
       AddWhatsNew();
     new_tab_ = AddChildView(MakeButton(
         u"＋ New tab",
@@ -581,7 +583,9 @@ class Sidebar final : public views::View,
     if constexpr (kMacShortcuts)
       GetFocusManager()->RegisterAccelerator(
           TildeAccelerator(), ui::AcceleratorManager::kHighPriority, this);
+#if BUILDFLAG(IS_MAC)
     RestoreModelPairings(browser_);
+#endif
     QueueRefresh();
   }
   void RemovedFromWidget() override {
@@ -608,9 +612,11 @@ class Sidebar final : public views::View,
       ShowCommandBar(CommandBar::Mode::kEditAddress);
       return true;
     }
-    if (accelerator == QuickWindowAccelerator() ||
-        (kMacShortcuts && accelerator == TildeAccelerator() &&
-         IsQuickLookupDeadKey(browser_))) {
+    bool lookup = accelerator == QuickWindowAccelerator();
+#if BUILDFLAG(IS_MAC)
+    lookup |= accelerator == TildeAccelerator() && IsQuickLookupDeadKey(browser_);
+#endif
+    if (lookup) {
       RunCommandBarAction(CommandBarAction::kQuickWindow);
       return true;
     }
@@ -874,6 +880,7 @@ class Sidebar final : public views::View,
       updates::SetAutomatic(!updates::Automatic());
       return;
     }
+#if BUILDFLAG(IS_MAC)
     if (command == kAssistantSettings || command == kOneTimeConnection) {
       // Finish the Cocoa menu loop before moving focus or opening a panel.
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
@@ -892,6 +899,7 @@ class Sidebar final : public views::View,
               weak_factory_.GetWeakPtr(), command));
       return;
     }
+#endif
     if (command == kImportBrowser) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
           FROM_HERE, base::BindOnce([](base::WeakPtr<BrowserWindowInterface> owner) {
@@ -1182,11 +1190,14 @@ class Sidebar final : public views::View,
                    base::BindRepeating(&Sidebar::OpenTour,
                                        weak_factory_.GetWeakPtr())));
     welcome_tour_->SetTooltipText(
-        u"Explore tabs, site protection and optional assistants.");
+        kMacShortcuts
+            ? u"Explore tabs, site protection and optional assistants."
+            : u"Explore tabs, Spaces and split view.");
     welcome_skip_ = welcome_->AddChildView(MakeButton(
         u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
                                             weak_factory_.GetWeakPtr())));
     welcome_skip_->SetTooltipText(u"Import later from Space options");
+#if BUILDFLAG(IS_MAC)
     welcome_assistant_ = welcome_->AddChildView(
         MakeButton(u"Set up Codex or Claude Code",
                    base::BindRepeating(&Sidebar::RunCommandBarAction,
@@ -1194,6 +1205,7 @@ class Sidebar final : public views::View,
                                        CommandBarAction::kModelAccess)));
     welcome_assistant_->SetTooltipText(
         u"Open Model access. You choose what to share.");
+#endif
   }
 
   void AddWhatsNew() {
@@ -1307,7 +1319,8 @@ class Sidebar final : public views::View,
     welcome_tour_->SetEnabledTextColors(palette_.ink);
     welcome_tour_->SetBackground(
         views::CreateRoundedRectBackground(palette_.selected, 9));
-    welcome_assistant_->SetEnabledTextColors(palette_.muted);
+    if (welcome_assistant_)
+      welcome_assistant_->SetEnabledTextColors(palette_.muted);
     welcome_skip_->SetEnabledTextColors(palette_.selected);
     welcome_skip_->SetBackground(
         views::CreateRoundedRectBackground(palette_.ink, 9));
@@ -3236,10 +3249,12 @@ class Sidebar final : public views::View,
                             ? u"Hide GitHub PR folder"
                             : u"Add GitHub PR folder…");
     menu_->AddSeparator(ui::NORMAL_SEPARATOR);
+#if BUILDFLAG(IS_MAC)
     access_menu_ = std::make_unique<ui::SimpleMenuModel>(this);
     access_menu_->AddItem(kAssistantSettings, u"Set up Codex or Claude Code…");
     access_menu_->AddItem(kOneTimeConnection, u"One-time connection…");
     menu_->AddSubMenu(kAccessMenu, u"Model access", access_menu_.get());
+#endif
     if (browser_->GetProfile()->IsRegularProfile() &&
         !browser_->GetProfile()->IsOffTheRecord()) {
       menu_->AddItem(kSiteNotices, u"Site breach notices…");

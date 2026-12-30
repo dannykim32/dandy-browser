@@ -59,6 +59,7 @@ struct Plan {
 };
 
 // Blocking, read-only operations. The picker runs both on a worker.
+std::vector<Candidate> DiscoverLocalProfiles(Source source);
 std::vector<Candidate> Discover(Source source, const base::FilePath& root);
 Plan Prepare(const Candidate& candidate, bool include_history);
 

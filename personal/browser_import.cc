@@ -2,7 +2,13 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/browser_import.h"
 
+#include "build/build_config.h"
+
+#if BUILDFLAG(IS_WIN)
+#include "personal/windows_import_paths.h"
+#else
 #include <sys/stat.h>
+#endif
 
 #include <algorithm>
 #include <map>
@@ -34,16 +40,27 @@ constexpr size_t kMaxFile = 32 * 1024 * 1024;
 constexpr size_t kMaxItems = 25000;
 
 Path UserData(Source source, const Path& root) {
-  return source == Source::kArc ? root.Append("User Data") : root;
+  return source == Source::kArc ? root.AppendASCII("User Data") : root;
 }
 bool ProfileName(const std::string& name) {
   return name == "Default" ||
          (name.starts_with("Profile ") && name.size() > 8 &&
           base::ContainsOnlyChars(name.substr(8), "0123456789"));
 }
+bool SafeDirectory(const Path& path) {
+#if BUILDFLAG(IS_WIN)
+  return win::PlainPath(path.value(), true);
+#else
+  return !base::IsLink(path) && base::DirectoryExists(path);
+#endif
+}
 bool Regular(const Path& path) {
+#if BUILDFLAG(IS_WIN)
+  return win::PlainPath(path.value(), false);
+#else
   struct stat info;
   return lstat(path.value().c_str(), &info) == 0 && S_ISREG(info.st_mode);
+#endif
 }
 std::optional<Dict> Json(const Path& path) {
   std::string bytes;
@@ -201,7 +218,7 @@ const Dict* ArcContainer(const std::optional<Dict>& sidebar) {
 }
 
 std::map<std::string, std::string> ArcSpaceNames(const Path& root) {
-  auto sidebar = Json(root.Append("StorableSidebar.json"));
+  auto sidebar = Json(root.AppendASCII("StorableSidebar.json"));
   const auto* global = ArcContainer(sidebar);
   auto* spaces = global ? global->FindList("spaces") : nullptr;
   std::map<std::string, std::string> labels;
@@ -221,7 +238,7 @@ std::map<std::string, std::string> ArcSpaceNames(const Path& root) {
 }
 
 bool ReadArc(const Candidate& candidate, Plan& plan) {
-  auto sidebar = Json(candidate.root.Append("StorableSidebar.json"));
+  auto sidebar = Json(candidate.root.AppendASCII("StorableSidebar.json"));
   const auto* global = ArcContainer(sidebar);
   if (!global)
     return false;
@@ -309,16 +326,16 @@ bool ReadArc(const Candidate& candidate, Plan& plan) {
 }
 
 bool ReadChromeTabs(const Path& dir, Tree& tree, Plan& plan) {
-  Path sessions_dir = dir.Append("Sessions");
-  if (base::IsLink(sessions_dir))
+  Path sessions_dir = dir.AppendASCII("Sessions");
+  if (!SafeDirectory(sessions_dir))
     return false;
   base::FileEnumerator files(sessions_dir, false, base::FileEnumerator::FILES,
-                             "Session_*");
+                             FILE_PATH_LITERAL("Session_*"));
   Path last;
   int64_t latest = 0;
   for (Path file = files.Next(); !file.empty(); file = files.Next()) {
     int64_t stamp = 0;
-    if (base::StringToInt64(file.BaseName().value().substr(8), &stamp) &&
+    if (base::StringToInt64(file.BaseName().AsUTF8Unsafe().substr(8), &stamp) &&
         stamp > latest) {
       last = file;
       latest = stamp;
@@ -434,10 +451,10 @@ void ReadBookmarks(const Path& dir, Plan& plan, bool account) {
   const std::string file = account ? "AccountBookmarks" : "Bookmarks";
   // Chrome can dual-write both forms during a rollout. Read the ordinary
   // bookmark store once when present, never the encrypted companion.
-  Path bookmarks = dir.Append(file);
+  Path bookmarks = dir.AppendASCII(file);
   if (!base::PathExists(bookmarks) &&
-      (base::PathExists(dir.Append("Encrypted" + file + "2")) ||
-       base::PathExists(dir.Append("Encrypted" + file)))) {
+      (base::PathExists(dir.AppendASCII("Encrypted" + file + "2")) ||
+       base::PathExists(dir.AppendASCII("Encrypted" + file)))) {
     plan.warnings.emplace_back(
         account
             ? "Encrypted account bookmarks skipped. Use an HTML export instead."
@@ -464,13 +481,13 @@ void ReadBookmarks(const Path& dir, Plan& plan, bool account) {
 }
 
 void ReadSettings(const Path& dir, Plan& plan, Tree& tree, bool recover_pins) {
-  auto prefs = Json(dir.Append("Preferences"));
+  auto prefs = Json(dir.AppendASCII("Preferences"));
   if (!prefs) {
     plan.warnings.emplace_back("Preferences could not be read.");
     return;
   }
   // Chromium can store these specific preferences separately on macOS.
-  auto secure = Json(dir.Append("Secure Preferences"));
+  auto secure = Json(dir.AppendASCII("Secure Preferences"));
   if (secure) {
     for (const char* key :
          {"browser.show_home_button", "homepage_is_newtabpage", "homepage",
@@ -558,10 +575,11 @@ void ReadSettings(const Path& dir, Plan& plan, Tree& tree, bool recover_pins) {
 // Both browsers use Chromium's Favicons schema. Look up only URLs already
 // present in the reviewed snapshot, independently of optional history import.
 void ReadIcons(const Path& dir, Plan& plan) {
-  const auto path = dir.Append("Favicons");
-  const auto journal = dir.Append("Favicons-journal");
-  if (!Regular(path) || base::PathExists(dir.Append("Favicons-wal")) ||
-      base::PathExists(dir.Append("Favicons-shm")) || base::IsLink(journal) ||
+  const auto path = dir.AppendASCII("Favicons");
+  const auto journal = dir.AppendASCII("Favicons-journal");
+  if (!Regular(path) || base::PathExists(dir.AppendASCII("Favicons-wal")) ||
+      base::PathExists(dir.AppendASCII("Favicons-shm")) ||
+      base::IsLink(journal) ||
       (base::PathExists(journal) && base::GetFileSize(journal) != 0))
     return;
   sql::Database db(
@@ -609,13 +627,13 @@ void ReadIcons(const Path& dir, Plan& plan) {
 }
 
 bool ReadHistory(const Path& dir, Plan& plan) {
-  auto path = dir.Append("History");
+  auto path = dir.AppendASCII("History");
   // SQLite TRUNCATE mode leaves a zero-byte rollback journal on clean exit.
-  const auto journal = dir.Append("History-journal");
-  if (!Regular(path) || base::PathExists(dir.Append("History-wal")) ||
+  const auto journal = dir.AppendASCII("History-journal");
+  if (!Regular(path) || base::PathExists(dir.AppendASCII("History-wal")) ||
       base::IsLink(journal) ||
       (base::PathExists(journal) && base::GetFileSize(journal) != 0) ||
-      base::PathExists(dir.Append("History-shm")))
+      base::PathExists(dir.AppendASCII("History-shm")))
     return false;
   sql::Database db(
       sql::DatabaseOptions().set_read_only(true).set_exclusive_locking(false),
@@ -657,19 +675,19 @@ bool ReadHistory(const Path& dir, Plan& plan) {
 std::vector<Candidate> Discover(Source source, const Path& root) {
   const auto data = UserData(source, root);
   std::vector<Candidate> out;
-  if (base::IsLink(root) || base::IsLink(data))
+  if (!SafeDirectory(root) || !SafeDirectory(data))
     return out;
   std::map<std::string, std::string> labels;
   if (source == Source::kArc)
     labels = ArcSpaceNames(root);
-  auto state = Json(data.Append("Local State"));
+  auto state = Json(data.AppendASCII("Local State"));
   auto* cache =
       state ? state->FindDictByDottedPath("profile.info_cache") : nullptr;
   base::FileEnumerator dirs(data, false, base::FileEnumerator::DIRECTORIES);
   for (Path dir = dirs.Next(); !dir.empty(); dir = dirs.Next()) {
-    auto folder = dir.BaseName().value();
-    if (!ProfileName(folder) || base::IsLink(dir) ||
-        !Regular(dir.Append("Preferences")))
+    auto folder = dir.BaseName().AsUTF8Unsafe();
+    if (!ProfileName(folder) || !SafeDirectory(dir) ||
+        !Regular(dir.AppendASCII("Preferences")))
       continue;
     auto* info = cache ? cache->FindDict(folder) : nullptr;
     if (info && (info->FindBool("is_omitted").value_or(false) ||
@@ -723,10 +741,10 @@ bool ArchiveSavedPRs(OrganizationModel& model, const std::string& id) {
 Plan Prepare(const Candidate& candidate, bool include_history) {
   Plan plan;
   auto data = UserData(candidate.source, candidate.root);
-  auto dir = data.Append(ProfileName(candidate.directory) ? candidate.directory
-                                                          : "Invalid");
-  if (!ProfileName(candidate.directory) || base::IsLink(candidate.root) ||
-      base::IsLink(data) || base::IsLink(dir) || !base::DirectoryExists(dir)) {
+  auto dir = data.AppendASCII(
+      ProfileName(candidate.directory) ? candidate.directory : "Invalid");
+  if (!ProfileName(candidate.directory) || !SafeDirectory(candidate.root) ||
+      !SafeDirectory(data) || !SafeDirectory(dir)) {
     plan.error = "The selected profile is unavailable.";
     return plan;
   }

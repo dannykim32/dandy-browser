@@ -43,7 +43,7 @@ std::optional<Updater::Config> DevelopmentConfig(
   }
   config.keys.push_back(std::move(key));
   config.directory =
-      config.directory.Append("Dandy Site Protection Development");
+      config.directory.AppendASCII("Dandy Site Protection Development");
   return config;
 }
 #endif
@@ -68,7 +68,7 @@ std::optional<Updater::Config> FindConfig() {
   }
   config.url = GURL(channel->url);
   config.keys = std::move(channel->keys);
-  config.directory = config.directory.Append("Dandy Site Protection");
+  config.directory = config.directory.AppendASCII("Dandy Site Protection");
   return config;
 }
 

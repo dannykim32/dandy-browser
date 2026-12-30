@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "personal/start_page.h"
 
+#include "build/build_config.h"
+
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,6 +18,35 @@
 
 namespace personal {
 namespace {
+#if BUILDFLAG(IS_WIN)
+constexpr std::string_view kHtml = R"HTML(<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New tab</title><link rel="stylesheet" href="personal-start.css"></head>
+<body><main id="home" tabindex="-1">
+<h1 class="visually-hidden">New tab</h1>
+<div class="mark" aria-hidden="true">
+<img src="dandy.svg" alt="">
+<span>Dandy</span></div>
+<ul>
+  <li><span>Open a new tab</span><kbd>Ctrl + T</kbd></li>
+  <li><span>Edit the current address</span><kbd>Ctrl + L</kbd></li>
+  <li><span>Show downloads</span><kbd>Ctrl + J</kbd></li>
+  <li><span>Find a command</span><kbd>Ctrl + T then &gt;</kbd></li>
+</ul>
+<a href="#spaces">Take the tour · Spaces and split view <span aria-hidden="true">→</span></a>
+</main>
+<article aria-label="Dandy tour">
+<header><strong>Dandy</strong><a href="#home">Back to New Tab</a></header>
+<section id="spaces" tabindex="-1">
+<small>Windows development preview</small>
+<h2>Keep two pages in view.</h2>
+<p>Open two pages. Drag one tab onto the other in the sidebar to see them side by side.</p>
+<p>Keep related tabs in a Space. Use the icons at the bottom of the sidebar to switch Spaces.</p>
+<p>Type <kbd>&gt;</kbd> after <kbd>Ctrl + T</kbd> to find commands like Space color and New folder.</p>
+<p>This build is for testing with sample data. Updates and assistant connections are unavailable.</p>
+</section></article></body></html>)HTML";
+#else
 constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -127,6 +158,7 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <nav><a href="#spaces">Take the Dandy tour →</a></nav>
 </section>
 </article></body></html>)HTML";
+#endif
 
 constexpr std::string_view kCss = R"CSS(:root {
   color-scheme: dark;
