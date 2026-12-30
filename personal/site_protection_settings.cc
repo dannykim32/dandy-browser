@@ -7,7 +7,12 @@
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/time/time.h"
+#include "chrome/browser/browser_process.h"
+#include "chrome/browser/profiles/profile.h"
+#include "components/prefs/pref_service.h"
+#include "components/safe_browsing/core/common/safe_browsing_prefs.h"
 #include "content/public/browser/web_ui.h"
+#include "personal/google_site_checks.h"
 #include "personal/site_protection.h"
 #include "personal/site_protection_updates.h"
 
@@ -29,7 +34,12 @@ const char* Name(protection::Automatic state) {
   }
 }
 
-base::DictValue Status() {
+bool GoogleChecksRequested() {
+  return google_checks::Agreed(
+      g_browser_process->local_state()->GetString(google_checks::kPreference));
+}
+
+base::DictValue Status(content::WebUI* ui) {
   const auto status = SiteProtectionStatus();
   base::DictValue result;
   switch (status.health) {
@@ -55,6 +65,16 @@ base::DictValue Status() {
     result.Set("checked",
                automatic.checked.InMillisecondsFSinceUnixEpoch());
   }
+  if (google_checks::Configured()) {
+    result.Set("googleOrigin", google_checks::kOrigin);
+    result.Set("googleRequested", GoogleChecksRequested());
+    result.Set("googleRunning", google_checks::Running());
+    result.Set("googleReady", google_checks::lists_loaded.load());
+    result.Set("googleFailed", google_checks::request_failed.load() ||
+                                   google_checks::lookup_failed.load());
+    result.Set("googleProfile", safe_browsing::IsSafeBrowsingEnabled(
+                                    *Profile::FromWebUI(ui)->GetPrefs()));
+  }
   return result;
 }
 }  // namespace
@@ -70,6 +90,10 @@ void SiteProtectionSettings::RegisterMessages() {
   web_ui()->RegisterMessageCallback(
       "dandyUnwatchSiteProtection",
       base::BindRepeating(&SiteProtectionSettings::Unwatch,
+                          base::Unretained(this)));
+  web_ui()->RegisterMessageCallback(
+      "dandySetGoogleChecks",
+      base::BindRepeating(&SiteProtectionSettings::SetGoogleChecks,
                           base::Unretained(this)));
   web_ui()->RegisterMessageCallback(
       "dandySetAutomaticSiteProtection",
@@ -89,7 +113,7 @@ void SiteProtectionSettings::Watch(const base::ListValue& args) {
   automatic_changed_ = protection::ObserveAutomatic(base::BindRepeating(
       &SiteProtectionSettings::Send, base::Unretained(this)));
   Schedule();
-  ResolveJavascriptCallback(args[0], Status());
+  ResolveJavascriptCallback(args[0], Status(web_ui()));
 }
 
 void SiteProtectionSettings::Unwatch(const base::ListValue& args) {
@@ -101,6 +125,20 @@ void SiteProtectionSettings::SetAutomatic(const base::ListValue& args) {
   protection::SetAutomatic(args[0].GetBool());
 }
 
+void SiteProtectionSettings::SetGoogleChecks(const base::ListValue& args) {
+  if (!IsJavascriptAllowed() || !google_checks::Configured() ||
+      args.size() != 1 || !args[0].is_bool()) {
+    return;
+  }
+  const bool on = args[0].GetBool();
+  if (!on && google_checks::Running()) {
+    google_checks::session = google_checks::Session::kWithdrawn;
+  }
+  g_browser_process->local_state()->SetString(
+      google_checks::kPreference, on ? google_checks::kOrigin : "");
+  Send();
+}
+
 void SiteProtectionSettings::Stop() {
   changed_ = {};
   automatic_changed_ = {};
@@ -109,14 +147,17 @@ void SiteProtectionSettings::Stop() {
 
 void SiteProtectionSettings::Schedule() {
   const auto change = TimeUntilSiteProtectionChange();
+  // Only poll while this Settings page is visible and a relay is pinned.
+  const base::TimeDelta refresh =
+      google_checks::Configured() ? base::Seconds(5) : kLongestWait;
   timer_.Start(FROM_HERE,
                base::Time::Now() +
-                   std::min(change.value_or(kLongestWait), kLongestWait),
+                   std::min(change.value_or(refresh), refresh),
                this, &SiteProtectionSettings::Send);
 }
 
 void SiteProtectionSettings::Send() {
   Schedule();
-  FireWebUIListener("dandy-site-protection-changed", Status());
+  FireWebUIListener("dandy-site-protection-changed", Status(web_ui()));
 }
 }  // namespace personal

@@ -21,6 +21,7 @@ class SiteProtectionSettings final : public content::WebUIMessageHandler {
   void OnJavascriptDisallowed() override;
   void Watch(const base::ListValue& args);
   void Unwatch(const base::ListValue& args);
+  void SetGoogleChecks(const base::ListValue& args);
   void SetAutomatic(const base::ListValue& args);
   void Stop();
   void Schedule();

@@ -1,0 +1,416 @@
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1826,6 +1826,7 @@
+ 
+ void RegisterLocalState(PrefRegistrySimple* registry) {
+   registry->RegisterDictionaryPref("personal.spaces");
++  registry->RegisterStringPref("personal.google_site_checks.origin", "");
+   registry->RegisterStringPref("personal.site_protection.agreed_host", "");
+   registry->RegisterTimePref("personal.site_protection.last_check",
+                              base::Time());
+diff --git a/chrome/browser/metrics/chrome_feature_list_creator.cc b/chrome/browser/metrics/chrome_feature_list_creator.cc
+--- a/chrome/browser/metrics/chrome_feature_list_creator.cc
++++ b/chrome/browser/metrics/chrome_feature_list_creator.cc
+@@ -3,6 +3,10 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/metrics/chrome_feature_list_creator.h"
++#include "base/scoped_add_feature_flags.h"
++#include "components/safe_browsing/core/common/features.h"
++#include "url/gurl.h"
++#include "personal/google_site_checks.h"
+ 
+ #include <memory>
+ #include <string>
+@@ -83,6 +87,19 @@
+   webui_toolbar::ExpandInitialWebUIFeaturesSwitch(
+       *base::CommandLine::ForCurrentProcess());
+ #endif  // !BUILDFLAG(IS_ANDROID)
++  // Consent is local to this installation and to one pinned relay.
++  namespace checks = personal::google_checks;
++  const GURL origin(checks::kOrigin);
++  if (checks::Agreed(local_state_->GetString(checks::kPreference)) &&
++      origin.is_valid() && origin.SchemeIs("https") &&
++      origin.spec() == std::string(checks::kOrigin) + "/" &&
++      !origin.has_username() && !origin.has_password()) {
++    base::ScopedAddFeatureFlags flags(base::CommandLine::ForCurrentProcess());
++    flags.EnableIfNotSet(safe_browsing::kLocalListsUseSBv5);
++    if (flags.IsEnabled(safe_browsing::kLocalListsUseSBv5)) {
++      checks::session = checks::Session::kRunning;
++    }
++  }
+   variations::CreateFeatureList(*this);
+ }
+ 
+diff --git a/components/safe_browsing/core/browser/db/sb_local_database_manager.h b/components/safe_browsing/core/browser/db/sb_local_database_manager.h
+--- a/components/safe_browsing/core/browser/db/sb_local_database_manager.h
++++ b/components/safe_browsing/core/browser/db/sb_local_database_manager.h
+@@ -491,6 +491,7 @@
+   // The checks that need to be scheduled when the database becomes ready for
+   // use.
+   QueuedChecks queued_checks_;
++  bool waiting_for_initial_lists_ = false;
+ 
+   // The sequenced task runner for running safe browsing database operations.
+   scoped_refptr<base::SequencedTaskRunner> task_runner_;
+diff --git a/components/safe_browsing/core/browser/db/sb_local_database_manager.cc b/components/safe_browsing/core/browser/db/sb_local_database_manager.cc
+--- a/components/safe_browsing/core/browser/db/sb_local_database_manager.cc
++++ b/components/safe_browsing/core/browser/db/sb_local_database_manager.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "components/safe_browsing/core/browser/db/sb_local_database_manager.h"
++
++#include "personal/google_site_checks.h"
+ 
+ #include <algorithm>
+ #include <utility>
+@@ -83,7 +85,14 @@
+   const bool kIsChromeBranded = false;
+ #endif
+ 
+-  const bool kSyncOnDesktopBuilds = !kSyncOnIos;
++  // The public v5 catalog lacks Chromium's additional desktop lists.
++  // One unknown name rejects the entire batch, including phishing and malware.
++  // Keep the v4, mobile and branded configurations unchanged.
++  const bool public_web_lists =
++      BUILDFLAG(IS_MAC) && !kIsChromeBranded &&
++      base::FeatureList::IsEnabled(kLocalListsUseSBv5) &&
++      personal::google_checks::Running();
++  const bool kSyncOnDesktopBuilds = !kSyncOnIos && !public_web_lists;
+   const bool kSyncOnChromeDesktopBuilds =
+       kIsChromeBranded && kSyncOnDesktopBuilds;
+   const bool kSyncAlways = true;
+@@ -100,7 +109,7 @@
+                SB_THREAT_TYPE_URL_BINARY_MALWARE),
+       ListInfo(kSyncOnDesktopBuilds, "ChromeExtMalware",
+                GetChromeExtMalwareId(), SB_THREAT_TYPE_EXTENSION),
+-      ListInfo(kSyncAlways, "UrlBilling", GetUrlBillingId(),
++      ListInfo(!public_web_lists, "UrlBilling", GetUrlBillingId(),
+                SB_THREAT_TYPE_BILLING),
+       ListInfo(kSyncOnDesktopBuilds, "UrlCsdDownloadAllowlist",
+                GetUrlCsdDownloadAllowlistId(),
+@@ -718,6 +727,8 @@
+   CHECK(ui_task_runner()->RunsTasksInCurrentSequence(),
+         base::NotFatalUntil::M162);
+ 
++  waiting_for_initial_lists_ = false;
++  personal::google_checks::lists_loaded = false;
+   enabled_ = false;
+   is_shutdown_ = shutdown;
+ 
+@@ -790,7 +801,21 @@
+         base::BindOnce(&SBLocalDatabaseManager::DatabaseReadyForUpdates,
+                        weak_factory_.GetWeakPtr()));
+ 
+-    ProcessQueuedChecks();
++    // Opening an empty database is not the same as having any lists.
++    // Reuse Chromium's cancellable queue for the first download. Leave
++    // two seconds of the five-second URL-check budget for confirmation.
++    waiting_for_initial_lists_ = personal::google_checks::Running() &&
++        !AreAllStoresAvailableNow(
++            {GetUrlSocEngId(), GetUrlMalwareId(), GetUrlUwsId()});
++    if (waiting_for_initial_lists_) {
++      ui_task_runner()->PostDelayedTask(
++          FROM_HERE,
++          base::BindOnce(&SBLocalDatabaseManager::ProcessQueuedChecks,
++                         weak_factory_.GetWeakPtr()),
++          base::Seconds(3));
++    } else {
++      ProcessQueuedChecks();
++    }
+   } else {
+     // Schedule the deletion of sb_database off IO thread.
+     sb_database.reset();
+@@ -802,6 +827,10 @@
+   if (IsDatabaseReady()) {
+     sb_database_->ResetStores(stores_to_reset);
+     UpdateListClientStates(GetStoreStateMap());
++    if (personal::google_checks::Running()) {
++      personal::google_checks::lists_loaded = AreAllStoresAvailableNow(
++          {GetUrlSocEngId(), GetUrlMalwareId(), GetUrlUwsId()});
++    }
+ 
+     // The database is ready to process updates. Schedule them now.
+     update_protocol_manager_->ScheduleNextUpdate(GetStoreStateMap());
+@@ -814,7 +843,14 @@
+ 
+     sb_database_->RecordFileSizeHistograms();
+     UpdateListClientStates(GetStoreStateMap());
+-
++    if (personal::google_checks::Running()) {
++      personal::google_checks::lists_loaded = AreAllStoresAvailableNow(
++          {GetUrlSocEngId(), GetUrlMalwareId(), GetUrlUwsId()});
++    }
++
++    if (waiting_for_initial_lists_) {
++      ProcessQueuedChecks();
++    }
+     ui_task_runner()->PostTask(
+         FROM_HERE,
+         base::BindOnce(
+@@ -1020,7 +1056,9 @@
+ }
+ 
+ void SBLocalDatabaseManager::HandleCheck(std::unique_ptr<PendingCheck> check) {
+-  if (!sb_database_) {
++  if (!sb_database_ ||
++      (waiting_for_initial_lists_ &&
++       check->client_callback_type == ClientCallbackType::CHECK_BROWSE_URL)) {
+     check->queue_start_time = base::TimeTicks::Now();
+     queued_checks_.push_back(std::move(check));
+     return;
+@@ -1300,6 +1338,7 @@
+ }
+ 
+ void SBLocalDatabaseManager::ProcessQueuedChecks() {
++  waiting_for_initial_lists_ = false;
+   CHECK(ui_task_runner()->RunsTasksInCurrentSequence(),
+         base::NotFatalUntil::M162);
+ 
+diff --git a/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc b/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc
+--- a/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc
++++ b/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.h"
++#include "base/base64url.h"
++#include "personal/google_site_checks.h"
+ 
+ #include <algorithm>
+ #include <utility>
+@@ -173,6 +175,11 @@
+     std::optional<CheckContext> check_context) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   CHECK(!full_hash_to_threat_types.empty());
++  if (personal::google_checks::Withdrawn()) {
++    CompleteLookup(std::move(callback), OperationOutcome::kNetworkError,
++                   SBThreatType::SB_THREAT_TYPE_SAFE, ThreatMetadata());
++    return;
++  }
+ 
+   SBThreatTypeSet unique_attempt_threat_types;
+   for (const auto& [full_hash, threat_types] : full_hash_to_threat_types) {
+@@ -304,9 +311,17 @@
+         })");
+ 
+   auto resource_request = std::make_unique<network::ResourceRequest>();
+-  resource_request->url =
+-      GURL(safe_browsing::v5_search_hashes_util::GetResourceUrl(&request));
+-  resource_request->method = "GET";
++  const bool relay = personal::google_checks::Running();
++  if (relay) {
++    resource_request->url = GURL(
++        std::string(personal::google_checks::kOrigin) + "/v5/matches");
++    resource_request->method = "POST";
++    resource_request->redirect_mode = network::mojom::RedirectMode::kError;
++  } else {
++    resource_request->url =
++        GURL(safe_browsing::v5_search_hashes_util::GetResourceUrl(&request));
++    resource_request->method = "GET";
++  }
+   resource_request->load_flags = net::LOAD_DISABLE_CACHE;
+   resource_request->credentials_mode = network::mojom::CredentialsMode::kOmit;
+   SBProtocolManagerUtil::SetV5UserAgentHeader(&resource_request->headers,
+@@ -317,14 +332,22 @@
+                                        traffic_annotation);
+   network::SimpleURLLoader* loader = owned_loader.get();
+   base::TimeTicks request_start_time = base::TimeTicks::Now();
+-  loader->DownloadToStringOfUnboundedSizeUntilCrashAndDie(
++  if (relay) {
++    loader->AttachStringForUpload(
++        base::Base64UrlEncode(request.SerializeAsString(),
++                              base::Base64UrlEncodePolicy::INCLUDE_PADDING),
++        "application/octet-stream");
++    loader->SetTimeoutDuration(base::Seconds(4));
++  }
++  loader->DownloadToString(
+       url_loader_factory_.get(),
+       base::BindOnce(&V5GetHashProtocolManager::OnURLLoaderComplete,
+                      weak_factory_.GetWeakPtr(), loader,
+                      std::move(full_hash_to_threat_types), std::move(request),
+                      std::move(hash_prefixes_to_request),
+                      std::move(cached_full_hashes), std::move(callback),
+-                     request_start_time, std::move(check_context)));
++                     request_start_time, std::move(check_context)),
++      network::SimpleURLLoader::kMaxBoundedStringDownloadSize);
+ 
+   pending_loaders_.insert(std::move(owned_loader));
+ }
+@@ -371,6 +394,14 @@
+                                                  response_body.value_or(""),
+                                                  requested_prefixes);
+ 
++  if (personal::google_checks::Running()) {
++    personal::google_checks::lookup_failed = !parse_info.has_value();
++  }
++  if (personal::google_checks::Withdrawn()) {
++    CompleteLookup(std::move(callback), OperationOutcome::kNetworkError,
++                   SBThreatType::SB_THREAT_TYPE_SAFE, ThreatMetadata());
++    return;
++  }
+   // Return upon error.
+   if (!parse_info.has_value()) {
+     MaybeLogLookupToWebUI(/*lookup_succeeded=*/false, std::move(check_context),
+diff --git a/components/safe_browsing/core/browser/db/v5_update_protocol_manager.cc b/components/safe_browsing/core/browser/db/v5_update_protocol_manager.cc
+--- a/components/safe_browsing/core/browser/db/v5_update_protocol_manager.cc
++++ b/components/safe_browsing/core/browser/db/v5_update_protocol_manager.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "components/safe_browsing/core/browser/db/v5_update_protocol_manager.h"
++#include <algorithm>
++#include "personal/google_site_checks.h"
+ 
+ #include <optional>
+ #include <utility>
+@@ -111,6 +113,13 @@
+ 
+   // Schedule the new update.
+   base::TimeDelta next_update_interval = GetNextUpdateInterval(back_off);
++  // Bootstrap only a new, empty store. Respect server wait times and backoff.
++  if (personal::google_checks::Running() && !back_off &&
++      last_response_time_.is_null() &&
++      std::ranges::all_of(list_identifier_to_version_mapping,
++                          [](const auto& item) { return item.list_version.empty(); })) {
++    next_update_interval = base::TimeDelta();
++  }
+   ScheduleNextUpdateAfterInterval(
+       next_update_interval, std::move(list_identifier_to_version_mapping));
+ }
+@@ -136,6 +145,9 @@
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   // There must not already be an update request pending.
+   CHECK(!request_);
++  if (personal::google_checks::Withdrawn()) {
++    return;
++  }
+ 
+   net::NetworkTrafficAnnotationTag traffic_annotation =
+       net::DefineNetworkTrafficAnnotation("safe_browsing_v5_update", R"(
+@@ -188,16 +200,24 @@
+   auto resource_request = std::make_unique<network::ResourceRequest>();
+   std::string request_base64 =
+       GetBase64SerializedUpdateRequestProto(list_identifier_to_version_mapping);
+-  std::string url = base::StringPrintf(
+-      "%s/hashLists:batchGet?$req=%s&$ct=application/x-protobuf",
+-      GetSbV5UrlPrefix(), request_base64.c_str());
+-  auto api_key = google_apis::GetAPIKey();
+-  if (!api_key.empty()) {
+-    base::StringAppendF(&url, "&key=%s",
+-                        base::EscapeQueryParamValue(api_key, true).c_str());
+-  }
+-  resource_request->url = GURL(url);
+-  resource_request->method = "GET";
++  const bool relay = personal::google_checks::Running();
++  if (relay) {
++    resource_request->url = GURL(
++        std::string(personal::google_checks::kOrigin) + "/v5/lists");
++    resource_request->method = "POST";
++    resource_request->redirect_mode = network::mojom::RedirectMode::kError;
++  } else {
++    std::string url = base::StringPrintf(
++        "%s/hashLists:batchGet?$req=%s&$ct=application/x-protobuf",
++        GetSbV5UrlPrefix(), request_base64.c_str());
++    auto api_key = google_apis::GetAPIKey();
++    if (!api_key.empty()) {
++      base::StringAppendF(&url, "&key=%s",
++                          base::EscapeQueryParamValue(api_key, true).c_str());
++    }
++    resource_request->url = GURL(url);
++    resource_request->method = "GET";
++  }
+   resource_request->load_flags = net::LOAD_DISABLE_CACHE;
+   resource_request->credentials_mode = network::mojom::CredentialsMode::kOmit;
+   SBProtocolManagerUtil::SetV5UserAgentHeader(&resource_request->headers,
+@@ -206,14 +226,19 @@
+   std::unique_ptr<network::SimpleURLLoader> loader =
+       network::SimpleURLLoader::Create(std::move(resource_request),
+                                        traffic_annotation);
++  if (relay) {
++    loader->AttachStringForUpload(std::move(request_base64),
++                                  "application/octet-stream");
++  }
+   loader->SetTimeoutDuration(base::Seconds(kTimerUpdateWaitSecMax));
+   base::TimeTicks request_start_time = base::TimeTicks::Now();
+-  loader->DownloadToStringOfUnboundedSizeUntilCrashAndDie(
++  loader->DownloadToString(
+       url_loader_factory_.get(),
+       base::BindOnce(&V5UpdateProtocolManager::OnURLLoaderComplete,
+                      weak_factory_.GetWeakPtr(),
+                      std::move(list_identifier_to_version_mapping),
+-                     request_start_time));
++                     request_start_time),
++      network::SimpleURLLoader::kMaxBoundedStringDownloadSize);
+ 
+   request_ = std::move(loader);
+ }
+@@ -255,6 +280,13 @@
+                                   request_start_time, std::move(response_body),
+                                   list_identifier_to_version_mapping);
+ 
++  if (personal::google_checks::Withdrawn()) {
++    request_.reset();
++    return;
++  }
++  if (personal::google_checks::Running()) {
++    personal::google_checks::request_failed = !result.has_value();
++  }
+   request_.reset();
+   base::UmaHistogramEnumeration(
+       "SafeBrowsing.V5Update.Result",
+diff --git a/components/safe_browsing/core/browser/db/v5_search_hashes_cache.cc b/components/safe_browsing/core/browser/db/v5_search_hashes_cache.cc
+--- a/components/safe_browsing/core/browser/db/v5_search_hashes_cache.cc
++++ b/components/safe_browsing/core/browser/db/v5_search_hashes_cache.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "components/safe_browsing/core/browser/db/v5_search_hashes_cache.h"
++
++#include "personal/google_site_checks.h"
+ 
+ #include "base/command_line.h"
+ #include "base/functional/bind.h"
+@@ -109,6 +111,11 @@
+     base::TimeDelta cache_duration_time_delta =
+         base::Seconds(cache_duration.seconds()) +
+         base::Nanoseconds(cache_duration.nanos());
++    if (personal::google_checks::Running() &&
++        !response_full_hashes.empty() &&
++        cache_duration_time_delta > base::Minutes(30)) {
++      cache_duration_time_delta = base::Minutes(30);
++    }
+     entry.expiration_time = base::Time::Now() + cache_duration_time_delta;
+     cache_[hash_prefix] = entry;
+     LogInitialCacheDurationOnSet(cache_duration_time_delta);
+diff --git a/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc b/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc
+--- a/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc
++++ b/components/safe_browsing/content/browser/interstitials/base_blocking_page.cc
+@@ -3,6 +3,8 @@
+ // found in the LICENSE file.
+ 
+ #include "components/safe_browsing/content/browser/interstitials/base_blocking_page.h"
++
++#include "personal/google_site_checks.h"
+ 
+ #include <cstddef>
+ #include <memory>
+@@ -134,6 +136,16 @@
+ void BaseBlockingPage::PopulateInterstitialStrings(
+     base::DictValue& load_time_data) {
+   sb_error_ui_->PopulateStringsForHtml(load_time_data);
++  if (personal::google_checks::Running() &&
++      unsafe_resources_[0].threat_source ==
++          ThreatSource::LOCAL_PVER5_LOCAL_BLOCKLIST) {
++    load_time_data.Set("heading", "Potentially dangerous site");
++    load_time_data.Set("primaryParagraph",
++        "This site may try to steal information or install harmful software. "
++        "Google Safe Browsing can miss threats or flag safe sites by mistake. "
++        "<a href=\"https://developers.google.com/safe-browsing/v4/advisory\" "
++        "target=\"_blank\" rel=\"noreferrer\">Advisory provided by Google</a>.");
++  }
+ }
+ 
+ void BaseBlockingPage::FinishThreatDetails(const base::TimeDelta& delay,

@@ -23,6 +23,12 @@ interface SiteProtection {
   host: string;
   tried: boolean;
   checked?: number;
+  googleOrigin?: string;
+  googleRequested?: boolean;
+  googleRunning?: boolean;
+  googleReady?: boolean;
+  googleFailed?: boolean;
+  googleProfile?: boolean;
 }
 
 // Bind the same controls, policy indicators and preferences as the detailed
@@ -162,6 +168,57 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
     </div>`;
   }
 
+  private googleStatus_(state: SiteProtection): string {
+    if (!state.googleRequested) {
+      return 'Off. Local phishing checks are independent.';
+    }
+    if (!state.googleProfile) {
+      return 'Safe Browsing is off in this profile. Check your security settings.';
+    }
+    if (!state.googleRunning) {
+      return 'Restart Dandy to start Google checks.';
+    }
+    if (state.googleFailed) {
+      return 'A Google check failed. Protection may be incomplete. Dandy will retry.';
+    }
+    if (!state.googleReady) {
+      return 'Waiting for Google lists. Pages can open without Google checks.';
+    }
+    return 'Lists loaded. Confirming a possible match requires an internet connection.';
+  }
+
+  private renderGoogleChecks_() {
+    const state = this.protection_;
+    if (typeof state === 'string' || !state.googleOrigin) {
+      return '';
+    }
+    return html`<div class="cr-row hr">
+      <div class="cr-padded-text">
+        <div id="googleLabel">Google Safe Browsing site checks</div>
+        <p id="googleDetails" class="cr-secondary-text">
+          Checks sites for phishing, malware and unwanted software across profiles,
+          including Incognito. For possible matches, ${state.googleOrigin} forwards
+          short hash prefixes to Google. The relay sees your IP address.
+          A prefix can sometimes identify a site. These checks do not scan files.
+          Restart to turn on. Turning off stops new requests immediately.
+        </p>
+        <p id="googleNotice" class="cr-secondary-text">
+          Google can miss threats or flag safe sites by mistake.
+          <a href="https://developers.google.com/safe-browsing/v4/advisory"
+              target="_blank" rel="noreferrer">Advisory provided by Google</a>
+        </p>
+        <p id="googleStatus" role="status" class="cr-secondary-text">
+          ${this.googleStatus_(state)} <a href="/security">Security settings</a>
+        </p>
+      </div>
+      <cr-toggle id="googleToggle" aria-labelledby="googleLabel"
+          aria-describedby="googleDetails googleNotice googleStatus"
+          .checked="${!!state.googleRequested}"
+          @change="${(e: CustomEvent<boolean>) => chrome.send('dandySetGoogleChecks', [e.detail])}">
+      </cr-toggle>
+    </div>`;
+  }
+
   override render() {
     return html`<settings-section page-title="Privacy and resources"
         class="cr-centered-card-container">
@@ -202,6 +259,7 @@ class EfficiencyPage extends CrLitElement implements SettingsPlugin {
         </details>
       </div></div>
       ${this.renderAutomatic_()}
+      ${this.renderGoogleChecks_()}
       <div class="cr-row hr"><div class="cr-padded-text">
         <a href="/cookies">Cookie exceptions</a> ·
         <a href="/performance">Performance settings</a>

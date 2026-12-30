@@ -29,7 +29,7 @@ Prices come from a page whose table did not extract cleanly. Confirm them before
 
 ## What earlier testing showed
 
-On Chromium 158, with an owner-supplied key, the v4 list worked after its database loaded and missed a first visit before that. The separate download service returned HTTP 403 `PERMISSION_DENIED`. That does not establish why, or whether independent browsers can be authorized. The Beta 18 source still uses the separate Chromium download service. We did not repeat the credentialed test on Chromium 160.
+On Chromium 158, with an owner-supplied key, the v4 list worked after its database loaded and missed a first visit before that. The separate download service returned HTTP 403 `PERMISSION_DENIED`. That does not establish why, or whether independent browsers can be authorized. The Beta 18 source still uses the separate Chromium download service. On Chromium 160 the [Beta 18 rehearsal](BETA_18_SITE_CHECKS.md) successfully tested three public v5 website lists via a local relay. The separate empty download access probe still returned 403. No live file verdict was tested.
 
 Dandy ships without a production Google Safe Browsing key. Enabling [signed list updates](PRIVACY_AND_DATA.md#automatic-phishing-list-updates) refreshes the local phishing host list only. It does not activate either Google service or check the contents of downloads.
 

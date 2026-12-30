@@ -12,6 +12,8 @@ Dandy checks exact hostnames locally against [two overlapping phishing lists](do
 
 Beta 17 offers [signed list updates](docs/SITE_PROTECTION.md) from **dannykim32.github.io**. They are off by default and pause when automatic app updates are off. Dandy verifies each file against a pinned weekly or recovery public key. A compromised host can withhold updates. A compromised signing key requires a browser update to revoke it. [Privacy and controls](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) describe what GitHub sees. [Options for wider protection](docs/PROTECTION_OPTIONS.md) records what Google documents today.
 
+[Beta 18 site checks](docs/BETA_18_SITE_CHECKS.md) are in development. No production relay is configured. They require separate consent and network access. Google can miss threats or flag safe sites incorrectly. [Advisory provided by Google](https://developers.google.com/safe-browsing/v4/advisory). Live download verdicts remain unavailable.
+
 ## Chromium patch review
 
 The read-only **Chromium release watch** workflow checks the Apple silicon Stable feed daily when GitHub Actions is enabled on the default branch. Before a release or if the workflow is unavailable, run `python3 scripts/check_upstream_release.py --include-staged` locally. Exit 2 calls for review even during a partial rollout. Exit 1 means the check was inconclusive. A current pin does not establish that the released app is current or that all advisories have been addressed.

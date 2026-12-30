@@ -1,0 +1,12 @@
+name = "dandy-site-checks"
+main = "worker.mjs"
+compatibility_date = "2025-11-01"
+preview_urls = false
+
+[observability]
+enabled = false
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1817"
+simple = { limit = 60, period = 60 }
