@@ -105,7 +105,7 @@ The assistant can find accessible controls by name, fill ordinary single-line te
 
 Existing pairings keep their original access. To enable browsing on an existing pairing, choose **Browse in assistant tabs** and click **Update access** beside that assistant. Older builds without this button require **Revoke** and **Connect**.
 
-### Cite a page or post in the Beta 18 development build
+### Cite a page or post
 
 Try “Find the NASA post about the launch on X. Give me a direct link to the post and verify it before you finish.” Dandy can inspect multiple links on the loaded page in one request. It doesn't need an X embed service.
 

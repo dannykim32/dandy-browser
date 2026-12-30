@@ -1,5 +1,14 @@
 # Dandy Browser release status
 
+## Beta 19
+
+[Beta 19](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.19) is signed and notarized for Apple Silicon Macs running macOS 13 or later. Build `8195.44.19` uses Chromium `160.0.8195.44`. Upgrade directly from Beta 17 using **Space options (…) → Check for updates…**. Beta 18 was an internal candidate.
+
+- **Keep your place.** The GitHub folder keeps cached results and retries when a refresh is incomplete. Confirmed closed and merged PRs still disappear. In a second window, Dandy preserves a view as a separate tab when it detects unsaved edits.
+- **Choose site protection.** The local phishing list works offline. In **Settings → Privacy and resources**, opt into signed list updates or [Google Safe Browsing site checks](PRIVACY_AND_DATA.md#optional-google-site-checks) independently. Google checks require a restart.
+- **Get a direct link.** A connected assistant can [cite a post or page](MODEL_CLIENT_SETUP.md#cite-a-page-or-post) on a site you’ve shared.
+- **Find controls.** Change Space preferences in Settings, check for updates in About Dandy and copy or edit the address in external link previews. Press **⌘T** and type `>tour` or `>whats new` at any time.
+
 ## Beta 17
 
 [Beta 17](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.17) is signed and notarized for Apple Silicon Macs running macOS 13 or later. Build `8195.44.17` uses Chromium `160.0.8195.44`.
@@ -30,13 +39,15 @@ These features have been available since Beta 14.
 
 ## Before using Dandy
 
-- **Protection.** Production Safe Browsing is unconfigured. Do not rely on Dandy for malicious site or download warnings. Chromium may report missing Google API keys. Use your usual browser for sensitive tasks. [Protection and data flows](PRIVACY_AND_DATA.md)
+- **Protection.** Google site checks are off by default. Site warnings can miss threats. Live download verdicts are unavailable. Chromium may report missing Google API keys. Use your usual browser for sensitive tasks. [Protection and data flows](PRIVACY_AND_DATA.md)
 - **Media and extensions.** H.264, AAC and Widevine are outside this build. Extension popups, native helpers, single sign-on and assistive technology can vary. The new controls are in English.
 - **Migration.** There is no browser sync. [Chrome and Arc imports](BROWSER_IMPORT.md) create a new profile each time. Passwords and signed-in sessions stay behind.
 - **GitHub.** The live folder depends on GitHub search, account permissions and organization sign-in. Results can be partial. Review wait measures time since Dandy first saw a request.
 - **Assistants.** A local connection can return signed-in page content to your model host. [Review permissions](MODEL_CLIENT_SETUP.md) before connecting. [Website comparisons](WEBSITE_AGENT_BENCHMARK.md) describe specific test runs, not a guarantee on every site.
 
 ## Release checks
+
+**Beta 19.** Before signing, 512 native cases and 239 offline checks passed. The signed app matched across the installer, Finder copy and updater archive. A disposable Beta 17 profile kept all 100 tabs across the upgrade and another launch. Separate tests verified the Space catalog, bookmark, cookie, local storage and assistant permissions. The signed browser showed Google test warnings after opt-in and made no site-check requests before consent or after withdrawal.
 
 **Beta 17.** The [regression pass](BETA_17.md) covered 495 native cases and 227 offline checks. The installer and updater contain identical signed apps. A disposable Beta 16 profile kept all 50 tabs across the upgrade and another restart. A separate test preserved the Space catalog, a bookmark, a cookie and local storage.
 

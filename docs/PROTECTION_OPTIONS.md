@@ -6,10 +6,10 @@ The December 25, 2026 comparison used first-party documentation. The [December 2
 
 | | Bundled list (today) | Signed local updates | Google Safe Browsing | Google Web Risk |
 | --- | --- | --- | --- | --- |
-| Status in Dandy | Shipping | [Opt-in since Beta 17](SITE_PROTECTION.md) | [Opt-in in Beta 18 development](BETA_18_SITE_CHECKS.md) | Not configured |
+| Status in Dandy | Shipping | [Opt-in since Beta 17](SITE_PROTECTION.md) | [Opt-in since Beta 19](BETA_18_SITE_CHECKS.md) | Not configured |
 | Permitted use | MIT data | MIT data | [Noncommercial only][usage], defined as not for sale or revenue generation | Google's [commercial alternative][sb] |
 | Quota | None | Set by the chosen host | [Shown in the developer console][usage]. More on request | [600 list updates and 6,000 hash searches a minute][quota] per project |
-| Key in the app | None | Public key only | API key. See below | API key. Distribution not addressed on the pages read |
+| Key in the app | None | Public key only | Key held by the relay | API key. Distribution not addressed on the pages read |
 | Leaves the device | Nothing | A fixed request. The host sees IP and time | Local list mode: [hash prefixes after a local match][local]. Real-time mode: [hash prefixes][realtime] | Update API: [hash prefixes][update]. Lookup API: [full URLs][overview] |
 | At first start | Ready | Bundled list until an update arrives | [Full list download first][db] | [First request within a minute of start][freq] |
 | Lookup latency | In memory | In memory | [No guarantee][v4] | [No guarantee][overview] |

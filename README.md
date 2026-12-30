@@ -6,15 +6,15 @@ Dandy is an open-source browser for Mac. Put a spec on one screen and a live pre
 
 When a teammate asks **“Can we ship this?”**, open the pull request from the live GitHub folder in your sidebar. You can ask Codex or Claude Code to check the build in a background tab while you review the changes. Connecting an assistant is optional, and you choose which Space it can use.
 
-[**Download Beta 17 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.17/Dandy-Browser-160.0.8195.44-601a7c8bb445-mac-arm64.dmg) · [Watch the demo](#dandy-in-42-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
+[**Download Beta 19 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.19/Dandy-Browser-160.0.8195.44-8313573ce2bc-mac-arm64.dmg) · [Watch the demo](#dandy-in-42-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
 
 Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 **Coming from Chrome or Arc?** Keep using **⌘T** to search and **⌘L** to edit the address. [Bring over your Chrome bookmarks or your Arc sidebar](#bring-your-setup-over), or try Dandy alongside your usual browser.
 
-[**New in Beta 17**](docs/RELEASE_STATUS.md#beta-17) · Find Downloads at the bottom right of the sidebar or press **⇧⌘J**. You can now opt into signed updates for the local phishing list.
+[**New in Beta 19**](docs/RELEASE_STATUS.md#beta-19) · Keep your PRs in view during GitHub outages, get direct links from a connected assistant and choose whether to add Google Safe Browsing site checks. Press **⌘T** and type `>whats new` for the highlights.
 
-> **Use this beta for non-sensitive browsing.** Check the age of Dandy’s offline phishing list in **Settings → Privacy and resources**. Beta 17 has no Google Safe Browsing site checks. Live download checks remain unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
+> **Use this beta for non-sensitive browsing.** Check the age of the local phishing list in **Settings → Privacy and resources**. Google site checks are optional and off by default. Live download checks remain unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
 
 ## Dandy in 42 seconds
 
@@ -33,7 +33,7 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 **Organize work separately from sign-ins.** A Space is a set of tabs, pins and folders. A profile holds cookies, sign-ins and extensions. Give Engineering and Design separate Spaces that share a Work profile, then give Personal its own profile. [How account separation works](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
 
-**Read two parts of the same document.** Press **⌘N** to open a second window in the same Space. Select the same web page in both windows and scroll each one independently. **Writing in both windows?** In Beta 17, switching away from either view can erase unsaved text in the view you leave. Before editing, Option-click the page in the other window’s sidebar to [keep a separate tab](docs/BETA_13.md#two-windows-in-one-space).
+**Read two parts of the same document.** Press **⌘N** to open a second window in the same Space. Select the same web page in both windows and scroll each one independently. **Writing in both windows?** Dandy keeps a separate tab when it detects unsaved edits in the view you leave. Save important work first. Before editing, Option-click the page in the other window’s sidebar to [keep a separate tab](docs/BETA_13.md#two-windows-in-one-space).
 
 **Tell similar tabs apart.** In **Space options (···)**, turn on [smart tab names](docs/SMART_TAB_NAMES.md) to see **SELECT · PostgreSQL** and **UPDATE · PostgreSQL** instead of two titles that start with “PostgreSQL: Documentation”. Dandy generates the names on your Mac. You can always switch back to the original title.
 
@@ -47,14 +47,14 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 2. Open two public pages in the same Space. Press **⇧⌘A** and type a word from the other page’s title. Press **⌥Return** to see them side by side. [Tab search](docs/BETA_13.md#find-a-tab-in-this-space) stays local.
 3. Press **⌘N** to open a second window in the same Space. Open a third page there and watch it appear in both sidebars.
 
-For a guided walkthrough, open the tour on **New Tab**. In Beta 17 it’s called **Why switch to Dandy?** In the Beta 19 development build, press **⌘T** and type `>tour` for the walkthrough or `>whats new` for release highlights.
+Open the tour on **New Tab** or press **⌘T** and type `>tour`.
 
 ### Choose your site protection
 
 Dandy checks for known phishing sites on your Mac using a built-in list. **Settings → Privacy and resources** shows how old the list is. Each list expires 30 days after collection.
 
-- **Keep the list current.** In Beta 17, turn on [automatic list updates](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) to get signed updates between releases. Everyone downloads the same file. The request leaves out the sites you visit.
-- **Add Google warnings.** The development build adds [optional checks](docs/BETA_18_SITE_CHECKS.md) for phishing, malware and unwanted software. For possible matches, Dandy’s relay forwards a short fingerprint to Google. It can sometimes identify the site.
+- **Keep the list current.** Turn on [automatic list updates](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) to get signed updates between releases. Everyone downloads the same file. The request leaves out the sites you visit.
+- **Add Google warnings.** Beta 19 adds [optional checks](docs/BETA_18_SITE_CHECKS.md) for phishing, malware and unwanted software. For possible matches, Dandy’s relay forwards a short fingerprint to Google. It can sometimes identify the site.
 
 Both options are off by default. You can change them independently.
 
@@ -118,7 +118,7 @@ We ran three chats per tool. The 81% counts only tokens exchanged with the brows
 | CPU at 20 tabs, as a share of one core | 0.36% | 0.37% | 0.28% |
 | Open and load one local tab | 30.56 ms | 22.29 ms | 29.30 ms |
 
-We tested [local pages without a visible window](docs/BETA_12.md#opening-and-keeping-20-tabs). Battery life and live sites will vary. We haven’t repeated the full comparison on Beta 17.
+We tested [local pages without a visible window](docs/BETA_12.md#opening-and-keeping-20-tabs). Battery life and live sites will vary. We haven’t repeated the full comparison on Beta 19.
 
 **What happened with more tabs open?**
 
@@ -166,7 +166,7 @@ Beta 3 and later support automatic updates. For a manual check, choose **Space o
 
 Dandy is an independent project by [Danny Kim](https://github.com/dannykim32), built on a [pinned Chromium revision](chromium.lock.json). Chromium handles page rendering, extensions, profiles and credentials. Dandy’s source lives in [personal/](personal/), with [patches](patches/) connecting it to Chromium.
 
-[Beta 17 checks](docs/BETA_17.md#signed-build) covered 495 native cases before signing. A separate upgrade test kept 50 tabs, a bookmark, a cookie and local storage across two launches. [What remains unverified](docs/BETA_17.md#public-update-verification)
+[Beta 19 checks](docs/RELEASE_STATUS.md#release-checks) covered 512 native cases and 239 offline checks before signing. A disposable Beta 17 profile kept all 100 tabs across the upgrade and another launch. A separate test verified the Space catalog, a bookmark, a cookie and local storage.
 
 | Design question | Implementation | Browser test |
 | --- | --- | --- |

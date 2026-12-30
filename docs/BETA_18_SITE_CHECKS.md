@@ -1,11 +1,11 @@
-# Optional Google site checks in the Beta 18 candidate
+# Optional Google site checks in Beta 19
 
 **Off by default.** Choose **Settings → Privacy and resources → Google Safe Browsing site checks** or press **⌘T** and type `>safe browsing`. Read the notice, turn on the switch and restart Dandy. Look for **Lists loaded** on the same page. Beta 17 only has the independent local phishing list and its optional signed updates.
 
 ## What changes
 
 - Dandy requests three Google lists covering phishing, malware and unwanted software. It checks addresses locally first. For a possible match, it asks Google to confirm using four-byte hash prefixes. A prefix can sometimes identify the site.
-- The Dandy project operates the [relay](../services/site-checks/README.md) on Cloudflare at **dandy-site-checks.dannykim32.workers.dev**. The relay can see the connecting IP address, time and prefixes. It keeps the Google API key outside the app. [Privacy and data flows](PRIVACY_AND_DATA.md#optional-google-site-checks-in-development)
+- The Dandy project operates the [relay](../services/site-checks/README.md) on Cloudflare at **dandy-site-checks.dannykim32.workers.dev**. The relay can see the connecting IP address, time and prefixes. It keeps the Google API key outside the app. [Privacy and data flows](PRIVACY_AND_DATA.md#optional-google-site-checks)
 - Consent applies across profiles in this installation, including Incognito. A profile with Safe Browsing disabled keeps that choice. Changing the relay origin requires fresh consent. Turning off the switch stops new relay requests immediately. Requests already sent cannot be recalled. Restarting restores Chromium's usual database configuration.
 - These checks do not provide live file verdicts, malicious binary lists, extension reputation, billing lists or real-time full-address checks. Google can miss threats or flag safe sites by mistake. [Advisory provided by Google](https://developers.google.com/safe-browsing/v4/advisory). Dandy's own exact-host warning is separate.
 

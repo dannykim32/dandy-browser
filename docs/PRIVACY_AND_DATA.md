@@ -82,7 +82,7 @@ One-time connections use a fresh panel and require approval of the connecting cl
 
 ### Citation addresses
 
-In the Beta 18 development build, an assistant with page access can request citation addresses from the approved document. The two citation tools run inside Dandy without contacting the destination. Only requests for citations return these addresses. Normal link navigation still uses a temporary reference. The assistant can separately choose to open a link, which contacts the site.
+In Beta 19, an assistant with page access can request citation addresses from the approved document. The two citation tools run inside Dandy without contacting the destination. Only requests for citations return these addresses. Normal link navigation still uses a temporary reference. The assistant can separately choose to open a link, which contacts the site.
 
 Dandy recognizes selected HTTPS paths for X and Twitter posts, GitHub issues, pull requests and discussions, Reddit comments, LinkedIn posts, Stack Overflow questions, Wikipedia articles, MDN and Python documentation, and BBC News articles. It drops query strings and fragments. It withholds other formats, embedded credentials, nonstandard ports, escaped path characters and paths that resemble tokens or account actions. Some genuine sources will be omitted.
 
@@ -90,7 +90,7 @@ Dandy recognizes selected HTTPS paths for X and Twitter posts, GitHub issues, pu
 
 ## Automatic phishing list updates
 
-Beta 17 offers optional updates from **dannykim32.github.io** on GitHub Pages. Dandy makes no list request until you opt in. Beta 16 uses only the snapshot included with the app.
+Since Beta 17, Dandy offers optional updates from **dannykim32.github.io** on GitHub Pages. Dandy makes no list request until you opt in. Beta 16 uses only the snapshot included with the app.
 
 - **Off until you turn it on** under **Settings → Privacy and resources**. One choice covers every profile on this device. It also pauses while automatic app updates are off.
 - **What is sent.** The first request normally follows opt-in by one to six minutes. After that Dandy asks for the same file, `https://dannykim32.github.io/dandy-lists/hosts.txt`, about once a day with a fixed application name. It has no cookies, referrer, account, app version, installation identifier, sites or history.
@@ -99,9 +99,9 @@ Beta 17 offers optional updates from **dannykim32.github.io** on GitHub Pages. D
 - **What is stored.** The signed list, the highest accepted version, the server you agreed to, and the last and next check times. Turning updates off stops requests. The downloaded list stays in use until it expires.
 - **If the server changes** in a later release, Dandy asks again.
 
-## Optional Google site checks in development
+## Optional Google site checks
 
-The [Beta 18 candidate](BETA_18_SITE_CHECKS.md) has a separate switch under **Settings → Privacy and resources → Google Safe Browsing site checks**. It is off by default. If you turn it on and restart, Dandy uses a relay operated by the Dandy project on Cloudflare at **dandy-site-checks.dannykim32.workers.dev**. The choice applies across profiles in this installation, including Incognito. It respects each profile’s Safe Browsing setting. Changing the relay origin requires a new opt-in.
+[Beta 19](BETA_18_SITE_CHECKS.md) has a separate switch under **Settings → Privacy and resources → Google Safe Browsing site checks**. It is off by default. If you turn it on and restart, Dandy uses a relay operated by the Dandy project on Cloudflare at **dandy-site-checks.dannykim32.workers.dev**. The choice applies across profiles in this installation, including Incognito. It respects each profile’s Safe Browsing setting. Changing the relay origin requires a new opt-in.
 
 Turning the switch off stops new relay requests immediately. Requests already sent cannot be recalled. Local database files can remain on disk. Automatic app updates and signed phishing-list downloads are independent controls.
 
@@ -113,7 +113,7 @@ In a [fresh-profile test](BETA_18_SITE_CHECKS.md#first-run-background-traffic), 
 
 The [offline phishing check](BETA_13.md#offline-phishing-warnings) compares main-frame destinations to an exact-host list locally, including in Incognito. The check sends no URL, hostname, hash or input to a list provider. In [Beta 15 development builds](BETA_15.md), **Settings → Privacy and resources** shows when the list was collected and whether it is still in use. Opening Settings makes no request. [Automatic list updates](#automatic-phishing-list-updates) are off by default. The check does not inspect passwords or compare sign-ins. Opening the optional Welcome tour makes no remote requests. The browser neither stores tour completion preferences nor reports tour usage to Dandy.
 
-Beta 17 does not offer the optional Google checks. The Beta 18 candidate keeps the Google key on the server. A slow initial list download or a failed confirmation can leave a page unchecked. Live download verdicts remain unavailable.
+Beta 17 does not offer the optional Google checks. Beta 19 keeps the Google key on the server. A slow initial list download or a failed confirmation can leave a page unchecked. Live download verdicts remain unavailable.
 
 Websites and extensions can access information under ordinary Chromium navigation and permissions. Review extension permissions before installing. The project does not operate a new account, sync or telemetry service for the features above; this does not establish absence of upstream Chromium traffic or third-party collection.
 

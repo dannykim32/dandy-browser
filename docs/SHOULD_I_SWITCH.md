@@ -30,7 +30,7 @@ Dandy can't recover an Arc account from the cloud. Archives, Boosts, Easels, spl
 
 Dandy creates one new profile per imported Arc profile. Spaces that shared a profile still share it. Your cookies and passwords stay behind. Check how your Spaces are grouped before you sign in again.
 
-**I use two monitors.** Press **⌘N** to share a Space’s sidebar across two windows. Read a spec in one and write in the other. An eligible page can appear twice with separate scroll positions. In Beta 17, the view you leave can lose unsaved text. Option-click the page in the other sidebar before editing to keep a separate tab.
+**I use two monitors.** Press **⌘N** to share a Space’s sidebar across two windows. Read a spec in one and write in the other. An eligible page can appear twice with separate scroll positions. Dandy preserves the view as a separate tab when it detects unsaved edits. Option-click the page in the other sidebar before editing to keep a separate tab.
 
 **I switch between accounts.** Two Spaces can share one login. Use different profiles to isolate cookies, site storage and extensions. If you need to pick up the same tabs on your phone, Dandy lacks cross-device sync. [Window behavior](BETA_13.md#two-windows-in-one-space) · [Account boundaries](ARCHITECTURE.md#space-windows-and-account-contexts)
 
@@ -42,7 +42,7 @@ Your provider can receive what the assistant reads. A grant lasts seven days unl
 
 ## Check the implementation
 
-For the code that shipped in [Beta 17](https://github.com/dannykim32/dandy-browser/tree/v0.1.0-beta.17), select that tag. The default branch can move ahead. Test code documents intended behavior. [Release results](RELEASE_STATUS.md) describe what was run.
+For the code that shipped in [Beta 19](https://github.com/dannykim32/dandy-browser/tree/v0.1.0-beta.19), select that tag. The default branch can move ahead. Test code documents intended behavior. [Release results](RELEASE_STATUS.md) describe what was run.
 
 | Question | Source to inspect | Test or measurement |
 | --- | --- | --- |
@@ -60,11 +60,11 @@ For the code that shipped in [Beta 17](https://github.com/dannykim32/dandy-brows
 - **Performance.** At 20 local tabs Dandy’s CPU use was close to Chrome’s. Chrome opened tabs faster. Brave had the smallest memory footprint. These were headless tests. [Three-run medians](BETA_12.md#opening-and-keeping-20-tabs)
 - **Assistant efficiency.** In the final Beta 12 comparison Dandy exchanged 81% fewer browser request and reply tokens than agent-browser on Chrome. Both scored 12/12. Across repeated builds, total session tokens and speed varied. [All stages](BETA_12.md#what-changed-during-testing) · [Trial data](../experiments/results/beta-12.json)
 
-These earlier comparisons don't establish a Beta 17 speed, privacy or cost advantage across the web. Check [current limits](RELEASE_STATUS.md#before-using-dandy) and the [Chromium patch review process](../SECURITY.md#chromium-patch-review). There is no guaranteed patch turnaround.
+These earlier comparisons don't establish a Beta 19 speed, privacy or cost advantage across the web. Check [current limits](RELEASE_STATUS.md#before-using-dandy) and the [Chromium patch review process](../SECURITY.md#chromium-patch-review). There is no guaranteed patch turnaround.
 
 ## A five-minute trial
 
-Leave your default browser unchanged. Use public pages. Beta 17 lacks production Google Safe Browsing and live download verdicts. Keep sensitive tasks in your usual browser.
+Leave your default browser unchanged. Use public pages. Google site checks are optional in Beta 19. Live download verdicts are unavailable. Keep sensitive tasks in your usual browser.
 
 1. On an Apple Silicon Mac running macOS 13 or newer, [install the beta](PUBLIC_RELEASE.md) and choose **Start fresh**. Open two pages in one Space.
 2. Press **⇧⌘A** and search for the other page. Press **⌥Return** to read both side by side.

@@ -4,7 +4,7 @@
 
 Choose the newest Dandy beta and expand **Assets**. Download the **mac-arm64.dmg** file. The app ZIP is for the updater. GitHub's **Source code** downloads contain files for developers.
 
-Use Dandy as a second browser for testing. Production Safe Browsing is not configured. Keep using your usual browser for sensitive tasks. [Known limits](RELEASE_STATUS.md) · [Browser data and permissions](PRIVACY_AND_DATA.md)
+Use Dandy as a second browser for testing. Google site checks are optional and off by default. Live download verdicts are unavailable. Keep using your usual browser for sensitive tasks. [Known limits](RELEASE_STATUS.md) · [Browser data and permissions](PRIVACY_AND_DATA.md)
 
 ## Install from the disk image
 
