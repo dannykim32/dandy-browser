@@ -910,6 +910,10 @@ source_set("site_protection_settings") {
   deps = [
     ":site_protection",
     ":site_protection_updater",
+    "//chrome/browser:browser_process",
+    "//chrome/browser/profiles:profile",
+    "//components/prefs",
+    "//components/safe_browsing/core/common:safe_browsing_prefs",
   ]
 }
 

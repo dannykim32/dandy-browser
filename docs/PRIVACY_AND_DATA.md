@@ -99,7 +99,9 @@ Beta 17 offers optional updates from **dannykim32.github.io** on GitHub Pages. D
 
 ## Optional Google site checks in development
 
-The [Beta 18 staging implementation](BETA_18_SITE_CHECKS.md) has no production relay configured. A configured build requires separate opt-in for a named relay, covering every profile on this device including Incognito. This is independent of automatic app updates and signed phishing-list downloads. Turning it off stops new relay requests. Local database files can remain on disk.
+The [Beta 18 candidate](BETA_18_SITE_CHECKS.md) has a separate switch under **Settings → Privacy and resources → Google Safe Browsing site checks**. It is off by default. If you turn it on and restart, Dandy uses a relay operated by the Dandy project on Cloudflare at **dandy-site-checks.dannykim32.workers.dev**. The choice applies across profiles in this installation, including Incognito. It respects each profile’s Safe Browsing setting. Changing the relay origin requires a new opt-in.
+
+Turning the switch off stops new relay requests immediately. Requests already sent cannot be recalled. Local database files can remain on disk. Automatic app updates and signed phishing-list downloads are independent controls.
 
 The browser requests list updates and, for possible matches, sends short hash prefixes to the relay for confirmation by Google. The relay can see IP addresses and timing. A prefix can sometimes reveal the site. These requests exclude full addresses, cookies, credentials, form contents and files. The relay does not store requests in an application database. Hosting providers may process network metadata. These statements concern Dandy's relay only. Other Chromium features have their own settings and network behavior.
 
@@ -107,7 +109,7 @@ The browser requests list updates and, for possible matches, sends short hash pr
 
 The [offline phishing check](BETA_13.md#offline-phishing-warnings) compares main-frame destinations to an exact-host list locally, including in Incognito. The check sends no URL, hostname, hash or input to a list provider. In [Beta 15 development builds](BETA_15.md), **Settings → Privacy and resources** shows when the list was collected and whether it is still in use. Opening Settings makes no request. [Automatic list updates](#automatic-phishing-list-updates) are off by default. The check does not inspect passwords or compare sign-ins. Opening the optional Welcome tour makes no remote requests. The browser neither stores tour completion preferences nor reports tour usage to Dandy.
 
-The beta has no production Safe Browsing key. Local development tested site warnings with an owner-supplied Safe Browsing key after its database initialized; a first visit before initialization loaded, and download-verdict requests returned HTTP 403. Do not treat this snapshot as having Chrome-equivalent online protection.
+Beta 17 does not offer the optional Google checks. The Beta 18 candidate keeps the Google key on the server. A slow initial list download or a failed confirmation can leave a page unchecked. Live download verdicts remain unavailable.
 
 Websites and extensions can access information under ordinary Chromium navigation and permissions. Review extension permissions before installing. The project does not operate a new account, sync or telemetry service for the features above; this does not establish absence of upstream Chromium traffic or third-party collection.
 

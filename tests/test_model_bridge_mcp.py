@@ -959,6 +959,8 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                            ("make a new space", "profiles"),
                            ("remove a space", "delete_space"),
                            ("rename this space", "rename_space"),
+                           ("Google Safe Browsing", "safe_browsing"),
+                           ("malware protection", "safe_browsing"),
                            ("phishing list updates", "phishing_list")):
             result = call("find_settings", query=query)["matches"][0]
             self.assertEqual(result["key"], key)

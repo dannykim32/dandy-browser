@@ -1816,6 +1816,8 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SettingsAndModelShortcuts) {
   ASSERT_NO_FATAL_FAILURE(run(u">cookies", GURL("chrome://settings/efficiency")));
   ASSERT_NO_FATAL_FAILURE(run(u">memory", GURL("chrome://settings/performance")));
   ASSERT_NO_FATAL_FAILURE(run(u">privacy", GURL("chrome://settings/privacy")));
+  ASSERT_NO_FATAL_FAILURE(
+      run(u">safe browsing", GURL("chrome://settings/efficiency")));
   ASSERT_NO_FATAL_FAILURE(run(u">passwords", GURL("chrome://settings/autofill")));
   ASSERT_NO_FATAL_FAILURE(run(u">extensions", GURL("chrome://extensions/")));
   ASSERT_NO_FATAL_FAILURE(run(u">history", GURL("chrome://history/")));

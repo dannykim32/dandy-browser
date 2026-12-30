@@ -9,7 +9,8 @@ namespace personal::google_checks {
 
 // Pin a dedicated HTTPS origin only after the relay has been qualified.
 // No API key, runtime endpoint override or implicit enrollment.
-inline constexpr char kOrigin[] = "";
+inline constexpr char kOrigin[] =
+    "https://dandy-site-checks.dannykim32.workers.dev";
 inline constexpr char kPreference[] = "personal.google_site_checks.origin";
 
 // Browser process only. The database protocol is chosen before profile startup.

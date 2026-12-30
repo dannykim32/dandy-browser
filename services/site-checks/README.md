@@ -1,6 +1,6 @@
 # Dandy Google site checks for Beta 18
 
-This is a staging kit for an optional Google Safe Browsing v5 relay. It contains no key, credentials, browser profile or browsing history. Publishing the Worker enables its public endpoint. Dandy will not use it until a separately approved build pins the origin and a user opts in.
+This is the server for the [optional Beta 18 Google Safe Browsing v5 checks](../../docs/BETA_18_SITE_CHECKS.md). It contains no key, credentials, browser profile or browsing history. The project already operates **dandy-site-checks.dannykim32.workers.dev** on Cloudflare. Browser users do not need to deploy anything. These instructions cover initial setup for a new operator. The browser requires an exact origin, explicit consent and restart.
 
 ## Before deployment
 

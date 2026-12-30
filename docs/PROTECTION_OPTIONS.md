@@ -1,12 +1,12 @@
 # Site and download protection options
 
-Checked December 25, 2026 against first-party pages. No service was enrolled in or contacted beyond reading its documentation.
+The December 25, 2026 comparison used first-party documentation. The [December 29 verification](BETA_18_SITE_CHECKS.md) exercised Google website checks in the Beta 18 candidate.
 
 **No option found here documents download reputation for an independent Chromium browser.** Signed local updates are the only option that improves freshness without a new agreement.
 
 | | Bundled list (today) | Signed local updates | Google Safe Browsing | Google Web Risk |
 | --- | --- | --- | --- | --- |
-| Status in Dandy | Shipping | [Opt-in since Beta 17](SITE_PROTECTION.md) | Not configured | Not configured |
+| Status in Dandy | Shipping | [Opt-in since Beta 17](SITE_PROTECTION.md) | [Opt-in in Beta 18 development](BETA_18_SITE_CHECKS.md) | Not configured |
 | Permitted use | MIT data | MIT data | [Noncommercial only][usage], defined as not for sale or revenue generation | Google's [commercial alternative][sb] |
 | Quota | None | Set by the chosen host | [Shown in the developer console][usage]. More on request | [600 list updates and 6,000 hash searches a minute][quota] per project |
 | Key in the app | None | Public key only | API key. See below | API key. Distribution not addressed on the pages read |
@@ -29,9 +29,9 @@ Prices come from a page whose table did not extract cleanly. Confirm them before
 
 ## What earlier testing showed
 
-On Chromium 158, with an owner-supplied key, the v4 list worked after its database loaded and missed a first visit before that. The separate download service returned HTTP 403 `PERMISSION_DENIED`. That does not establish why, or whether independent browsers can be authorized. The Beta 18 source still uses the separate Chromium download service. On Chromium 160 the [Beta 18 rehearsal](BETA_18_SITE_CHECKS.md) successfully tested three public v5 website lists via a local relay. The separate empty download access probe still returned 403. No live file verdict was tested.
+On Chromium 158, with an owner-supplied key, the v4 list worked after its database loaded and missed a first visit before that. The separate download service returned HTTP 403 `PERMISSION_DENIED`. That does not establish why, or whether independent browsers can be authorized. On Chromium 160 the [Beta 18 candidate](BETA_18_SITE_CHECKS.md) tested three public v5 website lists through a local relay and the project’s Cloudflare Worker. The separate empty download access probe still returned 403. No live file verdict was tested.
 
-Dandy ships without a production Google Safe Browsing key. Enabling [signed list updates](PRIVACY_AND_DATA.md#automatic-phishing-list-updates) refreshes the local phishing host list only. It does not activate either Google service or check the contents of downloads.
+The Google Safe Browsing key stays on the relay. Enabling [signed list updates](PRIVACY_AND_DATA.md#automatic-phishing-list-updates) refreshes the local phishing host list only. It does not activate either Google service or check the contents of downloads.
 
 ## Unanswered
 

@@ -271,7 +271,8 @@ const std::array kActions = {
                      raw_ref(vector_icons::kSettingsIcon),
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kEfficiency, u"Privacy and resources",
-                     u"resources efficiency cookies third party cookies third-party cookies search suggestions preload phishing list",
+                     u"resources efficiency cookies third party cookies third-party cookies "
+                     u"search suggestions preload phishing list google safe browsing site checks malware",
                      raw_ref(vector_icons::kSettingsIcon),
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kPerformance, u"Performance",
