@@ -45,7 +45,7 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <details><summary>Too many tabs with similar titles?</summary>
 <p>In <a href="chrome://settings/appearance">Appearance</a>, turn on smart tab names for this Space. Dandy can shorten two documentation titles to “SELECT · PostgreSQL” and “UPDATE · PostgreSQL” on your Mac. Hover to see the original.</p></details>
 <details><summary>Want your GitHub reviews in the sidebar?</summary>
-<p>Sign into GitHub in this Space. Choose <b>Space options (···) → Add GitHub PR folder…</b> to see your pull requests and review requests separately. Dandy checks GitHub periodically using this profile’s sign-in.</p></details>
+<p id="github">Sign into GitHub in this Space. Choose <b>Space options (···) → Add GitHub PR folder…</b> to see your pull requests and review requests separately. Dandy checks GitHub periodically using this profile’s sign-in.</p></details>
 <details><summary>Need a second window?</summary>
 <p>In <b>··· → Windows</b>, open this Space again to share a tab list, or choose a different Space. Each window can show a different page.</p>
 <p>Right-click a background tab and choose <b>Open in second window</b> to pick the page yourself. <b>Return to one window</b> keeps your tabs.</p>
@@ -107,6 +107,25 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <p>We tested Dandy Beta 12 with connector 0.7.1 and agent-browser 0.45.1 on Chrome. Both left the four requested result tabs open in each chat.</p></details>
 <nav><a href="#privacy">← Privacy</a><a href="#home">Finish tour ✓</a></nav>
 </section>
+</article>
+<article aria-label="Release highlights">
+<header><strong>Dandy</strong><a href="#home">Back to New Tab</a></header>
+<section id="whats-new" tabindex="-1">
+<small>Beta 19</small>
+<h2>What’s new in Dandy</h2>
+<dl class="highlights">
+<dt>More ways to spot risky sites</dt>
+<dd>Update the phishing list automatically or add Google Safe Browsing warnings. Both are off by default.
+<a href="#privacy">See what each option shares</a></dd>
+<dt>A steadier GitHub sidebar</dt>
+<dd>If GitHub returns partial results, Dandy keeps your list and retries. Once GitHub confirms a pull request is closed or merged, it disappears.
+<a href="#github">Set up the PR folder</a></dd>
+<dt>Direct links from your assistant</dt>
+<dd>Ask Codex or Claude Code for a link to a specific X post or GitHub issue on a page you’ve shared. Dandy skips links it doesn’t recognize.
+<a href="#assistants">Explore assistant tabs</a></dd>
+</dl>
+<nav><a href="#spaces">Take the Dandy tour →</a></nav>
+</section>
 </article></body></html>)HTML";
 
 constexpr std::string_view kCss = R"CSS(:root {
@@ -134,8 +153,10 @@ a:hover, a:focus-visible { text-decoration-color: currentColor; }
 a:focus-visible { outline: 2px solid var(--muted); outline-offset: 5px; }
 kbd { color: var(--ink); font: 500 13px/1.4 system-ui, sans-serif; white-space: nowrap; }
 main a + a { margin-top: 12px; }
-article, section, body:has(section:target) main { display: none; }
-body:has(section:target) article, section:target { display: block; }
+article, section, body:has(article :target) main { display: none; }
+article:has(:target), section:target, section:has(:target) { display: block; }
+.highlights dt { margin-top: 20px; }
+.highlights a { display: block; width: fit-content; margin-top: 5px; }
 article { width: min(100%, 560px); padding: 24px clamp(18px, 5vw, 36px);
   font-size: 16px; line-height: 1.5; color: var(--muted); }
 header, nav, figure div { display: flex; justify-content: space-between;

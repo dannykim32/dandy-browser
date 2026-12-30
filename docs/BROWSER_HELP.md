@@ -4,6 +4,10 @@
 
 Choose “Take the Dandy tour” in Welcome or “Take the tour” on New Tab. To reopen it, press ⌘T, type `>tour` and press Return. Try a split view, compare optional site protections and see how to connect an assistant. Opening the tour changes no settings.
 
+## How do I reopen What’s new?
+
+Press ⌘T, type `>whats new` and press Return. After an upgrade with new highlights, look just above New tab in the sidebar. Open the highlights or click × to dismiss the reminder across windows and Spaces. Reading the highlights leaves your settings unchanged.
+
 ## How do I keep the phishing list current?
 
 In Settings → Privacy and resources, check the list’s age. Turn on “Update the phishing list automatically” to get signed updates between releases. Turning off automatic app updates pauses list downloads. Google Safe Browsing is a separate choice.

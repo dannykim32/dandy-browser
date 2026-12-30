@@ -1,0 +1,11 @@
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1832,6 +1832,7 @@
+                              base::Time());
+   registry->RegisterTimePref("personal.site_protection.next_check",
+                              base::Time());
++  registry->RegisterIntegerPref("personal.whats_new_seen", 0);
+   // Call outs to individual subsystems that register Local State (browser-wide)
+   // prefs en masse. See RegisterProfilePrefs for per-profile prefs. Please
+   // keep this list alphabetized.

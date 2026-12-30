@@ -721,6 +721,7 @@ source_set("sidebar") {
     "//chrome/app/theme:theme_resources",
     "//chrome/app:command_ids",
     "//chrome/app/vector_icons",
+    "//chrome/browser:browser_process",
     "//chrome/browser/favicon:favicon",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/sessions",

@@ -1806,6 +1806,8 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SettingsAndModelShortcuts) {
   };
   ASSERT_NO_FATAL_FAILURE(
       run(u">tour", GURL("chrome://new-tab-page/#spaces")));
+  ASSERT_NO_FATAL_FAILURE(
+      run(u">whats new", GURL("chrome://new-tab-page/#whats-new")));
   ASSERT_NO_FATAL_FAILURE(run(u">settings", GURL("chrome://settings/")));
   ASSERT_NO_FATAL_FAILURE(
       run(u">claude", GURL("chrome://settings/modelAccess")));

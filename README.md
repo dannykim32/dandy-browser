@@ -47,16 +47,16 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 2. Open two public pages in the same Space. Press **⇧⌘A** and type a word from the other page’s title. Press **⌥Return** to see them side by side. [Tab search](docs/BETA_13.md#find-a-tab-in-this-space) stays local.
 3. Press **⌘N** to open a second window in the same Space. Open a third page there and watch it appear in both sidebars.
 
-For a guided walkthrough, open the tour on **New Tab**. In Beta 17 it’s called **Why switch to Dandy?** The development build also lets you press **⌘T** and type `>tour`.
+For a guided walkthrough, open the tour on **New Tab**. In Beta 17 it’s called **Why switch to Dandy?** In the Beta 19 development build, press **⌘T** and type `>tour` for the walkthrough or `>whats new` for release highlights.
 
 ### Choose your site protection
 
 Dandy checks for known phishing sites on your Mac using a built-in list. **Settings → Privacy and resources** shows how old the list is. Each list expires 30 days after collection.
 
 - **Keep the list current.** In Beta 17, turn on [automatic list updates](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) to get signed updates between releases. Everyone downloads the same file. The request leaves out the sites you visit.
-- **Add Google warnings.** The [Beta 18 candidate](docs/BETA_18_SITE_CHECKS.md) adds optional checks for phishing, malware and unwanted software. For possible matches, Dandy’s relay forwards a short fingerprint to Google. It can sometimes identify the site.
+- **Add Google warnings.** The development build adds [optional checks](docs/BETA_18_SITE_CHECKS.md) for phishing, malware and unwanted software. For possible matches, Dandy’s relay forwards a short fingerprint to Google. It can sometimes identify the site.
 
-Both options start off. You can change them independently.
+Both options are off by default. You can change them independently.
 
 ### Bring your setup over
 

@@ -28,6 +28,7 @@
 #include "base/uuid.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/app/vector_icons/vector_icons.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/first_run/first_run.h"
 #include "chrome/browser/profiles/profile.h"
@@ -43,6 +44,8 @@
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "components/favicon/core/favicon_service.h"
 #include "components/favicon_base/favicon_types.h"
+#include "components/prefs/pref_change_registrar.h"
+#include "components/prefs/pref_service.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
@@ -145,6 +148,9 @@ constexpr int kMirrorTab = 57;
 constexpr int kCopyHere = 58;
 constexpr int kReportProblem = 59;
 constexpr int kOpenSettings = 60;
+// Advance only when a new set of highlights ships, independent of engine bumps.
+constexpr int kHighlightsRevision = 19;
+constexpr char kHighlightsSeen[] = "personal.whats_new_seen";
 constexpr int kOtherWindowFirst = 2000;
 constexpr int kOtherWindowEnd = 3000;
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
@@ -412,6 +418,8 @@ class Sidebar final : public views::View,
     temporary_rows_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
     temporary_rows_->GetViewAccessibility().SetName(u"Temporary tabs");
     layout->SetFlexForView(scroll_, 1);
+    if (UseShell(browser_))
+      AddWhatsNew();
     new_tab_ = AddChildView(MakeButton(
         u"＋ New tab",
         base::BindRepeating(&Sidebar::NewTab, base::Unretained(this))));
@@ -1166,12 +1174,90 @@ class Sidebar final : public views::View,
         u"Open Model access. You choose what to share.");
   }
 
-  void OpenTour() {
-    content::OpenURLParams params(GURL("chrome://new-tab-page/#spaces"),
-                                  content::Referrer(),
+  void AddWhatsNew() {
+    auto* state = g_browser_process->local_state();
+    if (state->GetInteger(kHighlightsSeen) >= kHighlightsRevision) {
+      return;
+    }
+    // A pre-existing Space catalog distinguishes an upgrade from a clean
+    // install, even when the first-run experience was suppressed.
+    if (state->GetDict(kSpacesPref).empty()) {
+      state->SetInteger(kHighlightsSeen, kHighlightsRevision);
+      return;
+    }
+    highlights_ = AddChildView(std::make_unique<views::View>());
+    auto* layout =
+        highlights_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal));
+    read_highlights_ = highlights_->AddChildView(MakeButton(
+        u"What’s new in Beta " + base::NumberToString16(kHighlightsRevision),
+        base::BindRepeating(&Sidebar::OpenWhatsNew,
+                            weak_factory_.GetWeakPtr())));
+    read_highlights_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    read_highlights_->SetImageLabelSpacing(8);
+    layout->SetFlexForView(read_highlights_, 1);
+    dismiss_highlights_ = highlights_->AddChildView(
+        MakeButton(u"", base::BindRepeating(&Sidebar::DismissWhatsNew,
+                                            weak_factory_.GetWeakPtr())));
+    dismiss_highlights_->SetMinSize(gfx::Size(32, 32));
+    dismiss_highlights_->SetTooltipText(u"Dismiss What’s new");
+    dismiss_highlights_->GetViewAccessibility().SetName(u"Dismiss What’s new");
+    // One acknowledgement covers every window and Space on this installation.
+    highlights_changes_.Init(state);
+    highlights_changes_.Add(kHighlightsSeen,
+                            base::BindRepeating(&Sidebar::RefreshWhatsNew,
+                                                weak_factory_.GetWeakPtr()));
+    RefreshWhatsNew();
+  }
+
+  void RefreshWhatsNew() {
+    if (!highlights_) {
+      return;
+    }
+    const int seen =
+        g_browser_process->local_state()->GetInteger(kHighlightsSeen);
+    highlights_->SetVisible(seen < kHighlightsRevision);
+    if (!highlights_->GetVisible()) {
+      return;
+    }
+    highlights_->SetBackground(
+        views::CreateRoundedRectBackground(palette_.hover, 8));
+    read_highlights_->SetEnabledTextColors(palette_.ink);
+    read_highlights_->SetImageModel(
+        views::Button::STATE_NORMAL,
+        ui::ImageModel::FromVectorIcon(vector_icons::kStarFilledIcon,
+                                       palette_.accent, 14));
+    dismiss_highlights_->SetImageModel(
+        views::Button::STATE_NORMAL,
+        ui::ImageModel::FromVectorIcon(vector_icons::kCloseIcon, palette_.muted,
+                                       14));
+  }
+
+  static void AcknowledgeWhatsNew() {
+    auto* state = g_browser_process->local_state();
+    if (state->GetInteger(kHighlightsSeen) < kHighlightsRevision) {
+      state->SetInteger(kHighlightsSeen, kHighlightsRevision);
+    }
+  }
+
+  void DismissWhatsNew() {
+    AcknowledgeWhatsNew();
+    new_tab_->RequestFocus();
+  }
+
+  void OpenWhatsNew() {
+    if (OpenStartPage(GURL("chrome://new-tab-page/#whats-new"))) {
+      AcknowledgeWhatsNew();
+    }
+  }
+
+  void OpenTour() { OpenStartPage(GURL("chrome://new-tab-page/#spaces")); }
+
+  bool OpenStartPage(const GURL& url) {
+    content::OpenURLParams params(url, content::Referrer(),
                                   WindowOpenDisposition::kNewForegroundTab,
                                   ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
-    browser_->OpenURL(params, {});
+    return browser_->OpenURL(params, {}) != nullptr;
   }
 
   void DismissWelcome() {
@@ -2406,6 +2492,7 @@ class Sidebar final : public views::View,
     SetBackground(views::CreateSolidBackground(palette_.surface));
     scroll_->SetBackgroundColor(palette_.surface);
     UpdateWelcome();
+    RefreshWhatsNew();
     saved_rows_->SetBackground(views::CreateSolidBackground(palette_.surface));
     temporary_rows_->SetBackground(
         views::CreateSolidBackground(palette_.surface));
@@ -2782,6 +2869,9 @@ class Sidebar final : public views::View,
         return;
       case CommandBarAction::kImport:
         ExecuteCommand(kImportBrowser, 0);
+        return;
+      case CommandBarAction::kWhatsNew:
+        OpenWhatsNew();
         return;
       case CommandBarAction::kTour:
         OpenTour();
@@ -3384,6 +3474,10 @@ class Sidebar final : public views::View,
   base::WeakPtr<views::Widget> report_bubble_;
   base::CallbackListSubscription notice_subscription_;
   raw_ptr<views::LabelButton> restart_ = nullptr;
+  raw_ptr<views::View> highlights_ = nullptr;
+  raw_ptr<views::LabelButton> read_highlights_ = nullptr;
+  raw_ptr<views::LabelButton> dismiss_highlights_ = nullptr;
+  PrefChangeRegistrar highlights_changes_;
   raw_ptr<views::LabelButton> new_tab_ = nullptr;
   raw_ptr<views::LabelButton> downloads_ = nullptr;
   raw_ptr<views::LabelButton> new_folder_ = nullptr;
