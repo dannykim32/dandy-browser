@@ -1,0 +1,32 @@
+name: Windows components
+
+on:
+  push:
+    branches: [codex/windows-bringup]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025-vs2026
+            arch: x64
+          - runner: windows-11-vs2026-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check host and run the offline tests
+        shell: cmd
+        run: |
+          call scripts\windows\check-pc.cmd --no-pause || exit /b 1
+          call scripts\windows\build-native.cmd ${{ matrix.arch }}
