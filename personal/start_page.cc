@@ -31,17 +31,21 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
   <li><span>Edit the current address</span><kbd>⌘ L</kbd></li>
   <li><span>Find a command</span><kbd>⌘ T &nbsp;then&nbsp; &gt;</kbd></li>
 </ul>
+<a href="#spaces">Take the tour · Tabs, privacy and assistants <span aria-hidden="true">→</span></a>
 <a href="chrome://settings/modelAccess">Use Dandy with Codex or Claude Code <span aria-hidden="true">→</span></a>
-<a href="#spaces">Why switch to Dandy? Take the tour <span aria-hidden="true">→</span></a>
 </main>
-<article aria-label="Why switch to Dandy?">
+<article aria-label="Dandy tour">
 <header><strong>Dandy</strong><a href="#home">Back to New Tab</a></header>
 <section id="spaces" tabindex="-1">
 <small>1 / 3 &nbsp; · &nbsp; Spaces</small>
-<h2>Keep work where you left it.</h2>
-<p>Give a project its own sidebar. Pin the pages you come back to and keep the rest in Temporary.</p>
-<p class="try"><b>Try it</b> Open two pages. Right-click the other tab and choose <b>Open beside current tab</b>. To undo the split, right-click either tab and choose <b>Show tabs separately</b>.</p>
-<p>Prefer the keyboard? Press <kbd>⇧ ⌘ A</kbd> to find the other page, then <kbd>⌥ Return</kbd> to open it alongside this one.</p>
+<h2>Keep two pages in view.</h2>
+<p>Give each project a Space. Press <kbd>⌘ D</kbd> to pin a page you’ll need again.</p>
+<p class="try"><b>Try it</b> Open two pages. Press <kbd>⇧ ⌘ A</kbd> to find the other tab, then <kbd>⌥ Return</kbd> to open it alongside this one.</p>
+<p>To undo the split, right-click either tab and choose <b>Show tabs separately</b>.</p>
+<details><summary>Too many tabs with similar titles?</summary>
+<p>In <a href="chrome://settings/appearance">Appearance</a>, turn on smart tab names for this Space. Dandy can shorten two documentation titles to “SELECT · PostgreSQL” and “UPDATE · PostgreSQL” on your Mac. Hover to see the original.</p></details>
+<details><summary>Want your GitHub reviews in the sidebar?</summary>
+<p>Sign into GitHub in this Space. Choose <b>Space options (···) → Add GitHub PR folder…</b> to see your pull requests and review requests separately. Dandy checks GitHub periodically using this profile’s sign-in.</p></details>
 <details><summary>Need a second window?</summary>
 <p>In <b>··· → Windows</b>, open this Space again to share a tab list, or choose a different Space. Each window can show a different page.</p>
 <p>Right-click a background tab and choose <b>Open in second window</b> to pick the page yourself. <b>Return to one window</b> keeps your tabs.</p>
@@ -51,12 +55,30 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <p>Try public pages first. This beta lacks live download checks and some streaming services won’t play.</p>
 <p>In Space options (···), preview a Chrome or Arc import before saving. For Firefox, export bookmarks as HTML and import that file in the <a href="chrome://bookmarks/">bookmark manager</a>.</p>
 <p>Spaces that share a profile share sign-ins. Choose separate profiles to keep accounts apart.</p></details>
-<nav><a href="#privacy">Compare privacy defaults →</a></nav>
+<nav><a href="#privacy">Choose site protection →</a></nav>
 </section>
 <section id="privacy" tabindex="-1">
 <small>2 / 3 &nbsp; · &nbsp; Privacy</small>
-<h2>What travels with a click?</h2>
-<p>A site can recognize you through a cookie or get a separate ping when you click a link. The link worked in all four browsers.</p>
+<h2>Spot suspicious links.</h2>
+<p>Dandy checks sites on your Mac using a built-in phishing list. Each list expires 30 days after collection.</p>
+<div class="choice">
+<h3>Two options, both off by default</h3>
+<dl>
+<dt>Automatic list updates</dt>
+<dd>Get a fresh, signed phishing list between releases.</dd>
+<dt>Google Safe Browsing</dt>
+<dd>Add malware and phishing warnings. Dandy asks Google to confirm possible matches. Restart to turn this on.</dd>
+</dl>
+<a href="chrome://settings/efficiency">Open Privacy and resources <span aria-hidden="true">→</span></a>
+</div>
+<details><summary>What leaves my Mac?</summary>
+<p>For list updates, the server sees your IP address and the time. The request excludes your browsing history.</p>
+<p>Dandy downloads Google lists for phishing, malware and unwanted software. For a possible match, Dandy’s relay sees your IP address and sends Google a short fingerprint that can sometimes identify the site. These checks exclude full addresses, passwords and files.</p>
+<p>These choices apply across profiles, including Incognito. Google checks respect each profile’s Safe Browsing setting. Neither option scans downloaded files.</p></details>
+<details><summary>Want notices about reported breaches?</summary>
+<p>Choose <b>Space options (···) → Site breach notices…</b> to compare public reports with sites you visited in the last 90 days. Dandy checks locally. A match doesn’t mean your account was affected.</p></details>
+<details><summary>How do privacy defaults compare?</summary>
+<p>We checked whether an embedded site got a cookie or a separate ping when we clicked a link. The link worked in all four browsers.</p>
 <table><caption>What the embedded site received in our tests</caption>
 <thead><tr><th scope="col">Browser</th><th scope="col">Cookie</th><th scope="col">Click ping</th></tr></thead>
 <tbody>
@@ -65,7 +87,7 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <tr><th scope="row">Firefox</th><td>No</td><td>No</td></tr>
 <tr><th scope="row">Brave</th><td>No</td><td>No</td></tr>
 </tbody></table>
-<details><summary>How we tested and where Brave went further</summary>
+<p><b>How we tested</b></p>
 <p>On a Mac, a local site set a cookie. We embedded it on another site to check whether it received that unpartitioned cookie. Then we clicked a link with a separate audit request, called a ping.</p>
 <p>We tested fresh headless profiles of Dandy Beta 12, Chrome 159 and Brave 1.101.68 after component startup. We repeated the checks separately with Firefox 162 and Dandy Beta 12.</p>
 <p>Brave also stopped two sample tracker connections that Dandy allowed. These tests cover specific defaults. Sites can still record clicks in other ways.</p></details>
@@ -73,15 +95,16 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 </section>
 <section id="assistants" tabindex="-1">
 <small>3 / 3 &nbsp; · &nbsp; Assistant tabs</small>
-<h2>Give your assistant less to read.</h2>
-<p>Ask Codex or Claude Code to compare pages in the background. Dandy can return just the relevant controls and text.</p>
+<h2>Research in the background.</h2>
+<p>Ask Codex or Claude Code to compare pages in separate tabs while you keep working.</p>
+<p class="try"><b>Try it</b> In <a href="chrome://settings/modelAccess">Model access</a>, choose “Read current page” and connect. Open a public article and ask “What are the three main points on this page?”</p>
+<p>For background tasks, choose “Browse in assistant tabs”. Your assistant can act on sites where this profile is signed in. Your model provider can receive page content. Revoke access in Model access.</p>
+<details><summary>How much page content does an assistant need?</summary>
 <figure><figcaption>Browser tokens per chat · median</figcaption>
 <div>Dandy <b>4,157</b></div><div>agent-browser on Chrome <b>21,360</b></div></figure>
-<details><summary>How did we count?</summary>
-<p>Claude Code completed 12 of 12 tasks with each connector across three chats. We counted browser requests and replies, excluding the rest of the conversation. Results vary by task.</p>
+
+<p>Dandy can return just the relevant controls and text. Claude Code completed 12 of 12 tasks with each connector across three chats. We counted browser requests and replies, excluding the rest of the conversation. Results vary by task.</p>
 <p>We tested Dandy Beta 12 with connector 0.7.1 and agent-browser 0.45.1 on Chrome. Both left the four requested result tabs open in each chat.</p></details>
-<p class="try"><b>Try it</b> In <a href="chrome://settings/modelAccess">Model access</a>, choose “Read current page” and connect. Open a public article and ask for its main points. Your provider can receive page content.</p>
-<p>For background research, “Browse in assistant tabs” also lets the assistant act on sites where this profile is signed in. Revoke access in Settings.</p>
 <nav><a href="#privacy">← Privacy</a><a href="#home">Finish tour ✓</a></nav>
 </section>
 </article></body></html>)HTML";
@@ -120,7 +143,7 @@ header, nav, figure div { display: flex; justify-content: space-between;
 article a { display: inline; margin: 0; }
 header strong { font: 500 26px ui-serif, Georgia, serif; letter-spacing: -.04em; }
 header { padding-bottom: 16px; border-bottom: 1px solid #395650; }
-section { padding-top: clamp(20px, 5vh, 42px); }
+section { scroll-margin-top: 96px; padding-top: clamp(20px, 5vh, 42px); }
 section:focus, main:focus { outline: none; }
 small, b, summary, nav a:last-child { font-weight: 600; color: #9ae6c2; }
 h2 { margin: 10px 0 16px; color: var(--ink); font: 500 clamp(29px, 5vw, 42px)/1.09
@@ -128,6 +151,11 @@ h2 { margin: 10px 0 16px; color: var(--ink); font: 500 clamp(29px, 5vw, 42px)/1.
 p { margin: 12px 0; }
 .try { padding-left: 16px; margin: 22px 0; border-left: 2px solid #85cdad; color: var(--ink); }
 .try b { margin-right: 5px; }
+.choice { margin: 20px 0 14px; padding: 0 0 0 16px; border-left: 2px solid #85cdad; }
+.choice h3 { margin: 0; font-size: 14px; color: #9ae6c2; }
+dl { margin: 12px 0; }
+dt { color: var(--ink); font-weight: 600; }
+dd { margin: 3px 0 12px; font-size: 15px; }
 details, table, figure { font-size: 14px; }
 summary { cursor: pointer; padding: 6px 0; }
 summary:focus-visible { outline: 2px solid var(--muted); outline-offset: 3px; }

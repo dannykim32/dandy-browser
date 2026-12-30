@@ -1148,9 +1148,11 @@ class Sidebar final : public views::View,
     for (auto& button : welcome_sources_)
       button->SetPreferredSize(source_size);
     welcome_tour_ = welcome_->AddChildView(
-        MakeButton(u"Why switch to Dandy?",
+        MakeButton(u"Take the Dandy tour",
                    base::BindRepeating(&Sidebar::OpenTour,
                                        weak_factory_.GetWeakPtr())));
+    welcome_tour_->SetTooltipText(
+        u"Explore tabs, site protection and optional assistants.");
     welcome_skip_ = welcome_->AddChildView(MakeButton(
         u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
                                             weak_factory_.GetWeakPtr())));
@@ -2780,6 +2782,9 @@ class Sidebar final : public views::View,
         return;
       case CommandBarAction::kImport:
         ExecuteCommand(kImportBrowser, 0);
+        return;
+      case CommandBarAction::kTour:
+        OpenTour();
         return;
       case CommandBarAction::kReportProblem:
         if (space_options_->IsDrawn()) {

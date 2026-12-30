@@ -647,7 +647,14 @@ IN_PROC_BROWSER_TEST_F(SiteProtectionUpdaterTest, SettingsControlsUpdates) {
         .has_value();
   };
   start(Config());
-  open_settings();
+  // Following the tour link must never count as consent.
+  ASSERT_TRUE(content::NavigateToURL(contents(),
+                                    GURL("chrome://new-tab-page/#privacy")));
+  content::TestNavigationObserver navigation(contents());
+  ASSERT_TRUE(content::ExecJs(contents(), R"JS(
+    document.querySelector('#privacy a[href="chrome://settings/efficiency"]').click();
+  )JS"));
+  navigation.Wait();
   EXPECT_EQ("Off.", row(kStatus));
   EXPECT_EQ("false", row(kChecked));
   EXPECT_FALSE(planned());

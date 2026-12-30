@@ -107,7 +107,7 @@ class ImportWelcomeBrowserTest : public SidebarResizeBrowserTest {
 
 IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, OpensTourFromWelcome) {
   WideWindow();
-  auto* tour = FindSidebarButton(Region(), u"Why switch to Dandy?");
+  auto* tour = FindSidebarButton(Region(), u"Take the Dandy tour");
   ASSERT_TRUE(tour);
   ui::AXActionData press;
   press.action = ax::mojom::Action::kDoDefault;
@@ -120,8 +120,25 @@ IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, OpensTourFromWelcome) {
   ASSERT_TRUE(content::WaitForLoadStop(contents));
   EXPECT_EQ(true, content::EvalJs(contents, R"JS(
     !!document.querySelector('#spaces:target')?.offsetHeight &&
-        document.scripts.length === 0
+        document.scripts.length === 0 &&
+        document.querySelectorAll('article section').length === 3 &&
+        !document.querySelector('article input, article button, article form')
   )JS"));
+  ASSERT_TRUE(content::ExecJs(contents, R"JS(
+    document.querySelector('#spaces nav a').click();
+  )JS"));
+  EXPECT_EQ(true, content::EvalJs(contents, R"JS(
+    !!document.querySelector('#privacy:target')?.offsetHeight &&
+        document.querySelector('#privacy').innerText.includes('off by default') &&
+        document.querySelector('#privacy').innerText.includes('Google Safe Browsing')
+  )JS"));
+  content::TestNavigationObserver settings(contents);
+  ASSERT_TRUE(content::ExecJs(contents, R"JS(
+    document.querySelector('#privacy .choice a').click();
+  )JS"));
+  settings.Wait();
+  EXPECT_EQ(GURL("chrome://settings/efficiency"),
+            contents->GetLastCommittedURL());
 }
 
 IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_WelcomeAppearsOnce) {
@@ -133,7 +150,7 @@ IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_WelcomeAppearsOnce) {
       Widen(width - Region()->width(), true);
     ASSERT_EQ(width, Region()->width());
     for (auto name : {u"Import from Arc", u"Import from Chrome",
-                      u"Why switch to Dandy?", u"Set up Codex or Claude Code",
+                      u"Take the Dandy tour", u"Set up Codex or Claude Code",
                       u"Start fresh"}) {
       SCOPED_TRACE(testing::Message() << name << " at " << width);
       auto* button = FindSidebarButton(Region(), name);

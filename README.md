@@ -14,7 +14,7 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 [**New in Beta 17**](docs/RELEASE_STATUS.md#beta-17) · Find Downloads at the bottom right of the sidebar or press **⇧⌘J**. You can now opt into signed updates for the local phishing list.
 
-> **Use this beta for non-sensitive browsing.** Check the age of Dandy’s offline phishing list in **Settings → Privacy and resources**. Production Google Safe Browsing and live download checks are unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
+> **Use this beta for non-sensitive browsing.** Check the age of Dandy’s offline phishing list in **Settings → Privacy and resources**. Beta 17 has no Google Safe Browsing site checks. Live download checks remain unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
 
 ## Dandy in 42 seconds
 
@@ -29,13 +29,13 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 ## What you can do differently
 
-**See who’s waiting for a review.** Add **Pull Requests** from the Space menu. Dandy separates your own GitHub pull requests from requests for your review. Group by repository or sort by **Longest review wait**. The clock starts when Dandy first sees a request. Merged and closed pull requests drop out on refresh.
+**See who’s waiting for a review.** Choose **Space options (···) → Add GitHub PR folder…**. Dandy separates your own GitHub pull requests from requests for your review. Group by repository or sort by **Longest review wait**. The clock starts when Dandy first sees a request. Merged and closed pull requests drop out on refresh.
 
 **Organize work separately from sign-ins.** A Space is a set of tabs, pins and folders. A profile holds cookies, sign-ins and extensions. Give Engineering and Design separate Spaces that share a Work profile, then give Personal its own profile. [How account separation works](docs/PRIVACY_AND_DATA.md#spaces-and-saved-pages)
 
 **Read two parts of the same document.** Press **⌘N** to open a second window in the same Space. Select the same web page in both windows and scroll each one independently. **Writing in both windows?** In Beta 17, switching away from either view can erase unsaved text in the view you leave. Before editing, Option-click the page in the other window’s sidebar to [keep a separate tab](docs/BETA_13.md#two-windows-in-one-space).
 
-**Tell similar tabs apart.** Turn on [smart tab names](docs/SMART_TAB_NAMES.md) to see **SELECT · PostgreSQL** and **UPDATE · PostgreSQL** instead of two titles that start with “PostgreSQL: Documentation”. Dandy generates the names on your Mac. You can always switch back to the original title.
+**Tell similar tabs apart.** In **Space options (···)**, turn on [smart tab names](docs/SMART_TAB_NAMES.md) to see **SELECT · PostgreSQL** and **UPDATE · PostgreSQL** instead of two titles that start with “PostgreSQL: Documentation”. Dandy generates the names on your Mac. You can always switch back to the original title.
 
 **Keep a link after closing the page.** Press **⌘D** to pin it. If you enter an [exact address that’s already open](docs/BETA_10.md#keeping-one-copy-of-a-page), Dandy takes you back to that tab without a reload.
 
@@ -47,7 +47,16 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 2. Open two public pages in the same Space. Press **⇧⌘A** and type a word from the other page’s title. Press **⌥Return** to see them side by side. [Tab search](docs/BETA_13.md#find-a-tab-in-this-space) stays local.
 3. Press **⌘N** to open a second window in the same Space. Open a third page there and watch it appear in both sidebars.
 
-For a guided walkthrough, choose **Why switch to Dandy?** on New Tab.
+For a guided walkthrough, open the tour on **New Tab**. In Beta 17 it’s called **Why switch to Dandy?** The development build also lets you press **⌘T** and type `>tour`.
+
+### Choose your site protection
+
+Dandy checks for known phishing sites on your Mac using a built-in list. **Settings → Privacy and resources** shows how old the list is. Each list expires 30 days after collection.
+
+- **Keep the list current.** In Beta 17, turn on [automatic list updates](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) to get signed updates between releases. Everyone downloads the same file. The request leaves out the sites you visit.
+- **Add Google warnings.** The [Beta 18 candidate](docs/BETA_18_SITE_CHECKS.md) adds optional checks for phishing, malware and unwanted software. For possible matches, Dandy’s relay forwards a short fingerprint to Google. It can sometimes identify the site.
+
+Both options start off. You can change them independently.
 
 ### Bring your setup over
 

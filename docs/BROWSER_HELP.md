@@ -2,7 +2,11 @@
 
 ## How do I get started?
 
-On New Tab, choose “Why switch to Dandy? Take the tour” to try Spaces, privacy controls and assistant tabs. Preview a Chrome or Arc import in Settings → Profile and Spaces before saving. Connecting an assistant is optional.
+Choose “Take the Dandy tour” in Welcome or “Take the tour” on New Tab. To reopen it, press ⌘T, type `>tour` and press Return. Try a split view, compare optional site protections and see how to connect an assistant. Opening the tour changes no settings.
+
+## How do I keep the phishing list current?
+
+In Settings → Privacy and resources, check the list’s age. Turn on “Update the phishing list automatically” to get signed updates between releases. Turning off automatic app updates pauses list downloads. Google Safe Browsing is a separate choice.
 
 ## Does Dandy have Google Safe Browsing?
 

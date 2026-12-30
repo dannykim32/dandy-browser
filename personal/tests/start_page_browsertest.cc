@@ -115,8 +115,10 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, SetupLinkOpensModelAccess) {
       ui_test_utils::NavigateToURL(browser(), GURL("chrome://newtab/")));
   auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
   content::TestNavigationObserver observer(contents);
-  ASSERT_TRUE(
-      content::ExecJs(contents, "document.querySelector('main a').click()"));
+  ASSERT_TRUE(content::ExecJs(contents, R"JS(
+    [...document.querySelectorAll('main a')].find(
+        link => link.textContent.includes('Codex or Claude Code')).click();
+  )JS"));
   observer.Wait();
   EXPECT_EQ(contents->GetLastCommittedURL(),
             GURL("chrome://settings/modelAccess"));

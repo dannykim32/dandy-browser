@@ -68,6 +68,7 @@ enum class CommandBarAction {
   kImport,
   kAbout,
   kReportProblem,
+  kTour,
 };
 // Shared availability is re-evaluated by both the palette and its owning
 // sidebar handler. A stale action never falls back to another browser.
