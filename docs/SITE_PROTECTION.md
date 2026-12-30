@@ -81,7 +81,7 @@ notices: <byte length, at most 65536>
 <license notices><count sorted unique 32-digit SHA-256 prefixes, one per line>
 ```
 
-The Ed25519 signature covers every byte after the first line, including the format name and number. A signature for this format therefore cannot be replayed as another format. Chromium's `crypto::sign` verifies it in the browser. The weekly Mac job uses CryptoKit to sign. Manual recovery uses OpenSSL. The key ID only selects among compiled-in keys. Nothing after the first line is read until the signature passes. It is data, never code or markup, and the notices are escaped before display.
+The Ed25519 signature covers every byte after the first line, including the format name and number. A signature for this format therefore cannot be replayed as another format. Chromium's `crypto::sign` verifies it in the browser. The scheduled Mac job uses CryptoKit to sign. Manual recovery uses OpenSSL. The key ID only selects among compiled-in keys. Nothing after the first line is read until the signature passes. It is data, never code or markup, and the notices are escaped before display.
 
 ## Failure cases
 
