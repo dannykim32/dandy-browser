@@ -51,6 +51,33 @@ const char* SectionKey(GitHubFilter section) {
 }
 constexpr int kMaxPagesPerFilter = 10;
 constexpr size_t kMaxResultsPerFilter = 100;
+// A single merge is normal. Losing half a list or an entire multi-PR
+// repository at once can also be GitHub silently omitting private results.
+// Compare canonical URLs across all roles so a reassignment isn't a loss.
+std::set<std::string> SuspiciousLoss(
+    const std::vector<GitHubPullRequest>& previous,
+    const std::vector<GitHubPullRequest>& current) {
+  std::set<std::string> urls, repositories, missing;
+  std::map<std::string, int> absent_repositories;
+  for (const auto& item : current) {
+    urls.insert(item.url);
+    repositories.insert(item.repository);
+  }
+  for (const auto& item : previous) {
+    if (!urls.contains(item.url))
+      missing.insert(item.url);
+    if (!repositories.contains(item.repository))
+      ++absent_repositories[item.repository];
+  }
+  if (missing.size() >= 2 &&
+      (missing.size() * 2 >= previous.size() ||
+       std::ranges::any_of(absent_repositories, [](const auto& entry) {
+         return entry.second >= 2;
+       })))
+    return missing;
+  return {};
+}
+
 bool ValidLogin(std::string_view text) {
   return !text.empty() && text.size() <= 39 &&
          std::ranges::all_of(text, [](char c) {
@@ -193,14 +220,25 @@ constexpr char16_t kReadSearch[] =
   const account = document.querySelector('meta[name="user-login"]')?.content || '';
   const main = document.querySelector('main');
   const metadata = new Map();
-  let queryError = false;
+  // GitHub can render a system error alongside some usable rows. Look
+  // only at page status elements, never a matching PR title or comment.
+  let queryError = Array.from(main?.querySelectorAll(
+    'h1,h2,h3,[role="alert"],.flash-error') || []).some(e =>
+      !e.querySelector('a[href*="/pull/"]') &&
+      /^(?:unable to load page|the page is unavailable due to a system error|some results may be incomplete)\b/i
+        .test((e.textContent || '').trim().replace(/\s+/g, ' ')));
+  let resultCount = null;
   for (const script of document.querySelectorAll('script[data-target="react-app.embeddedData"]')) {
     if (!script.textContent || script.textContent.length > 2097152) continue;
     try {
       const data = JSON.parse(script.textContent);
       const route = data.payload?.blackbirdSearchRoute || data.payload;
-      if (route?.type !== 'pullrequests' || !Array.isArray(route.results)) continue;
-      if (route.errors?.length) queryError = true;
+      if (route?.type !== 'pullrequests') continue;
+      if (route.errors?.length || route.incomplete_results || route.timed_out)
+        queryError = true;
+      if (Number.isSafeInteger(route.result_count) && route.result_count >= 0)
+        resultCount = route.result_count;
+      if (!Array.isArray(route.results)) continue;
       for (const result of route.results.slice(0, 100)) {
         const repo = result.repo?.repository;
         if (repo) {
@@ -247,8 +285,9 @@ constexpr char16_t kReadSearch[] =
         (a.textContent || '').trim().replace(/\s+/g, ' ')) ||
       /^single sign-on to see results in\b/i.test(a.getAttribute('aria-label') || '')),
     signed_out: !account && !!document.querySelector('a[href^="/login"], form[action="/session"]'),
-    ready: !queryError && !!main && (unique.size > 0 || empty),
-    total_count: unique.size + (more ? 1 : 0), incomplete_results: false,
+    ready: !!main && (unique.size > 0 || empty),
+    reported_count: resultCount,
+    total_count: unique.size + (more ? 1 : 0), incomplete_results: queryError,
     items: Array.from(unique.values()).slice(0, 100)
   };
 })())JS";
@@ -356,6 +395,9 @@ void GitHubFolder::SetEnabled(std::string_view space, bool enabled) {
     Refresh();
   } else if (!AnyEnabled()) {
     timer_.Stop();
+    provisional_missing_.clear();
+    quick_retry_used_ = false;
+    next_refresh_ = {};
     requested_weeks_.reset();
     StopPage();
     pending_.clear();
@@ -514,14 +556,23 @@ void GitHubFolder::WatchOpenedPR(const std::string& url,
   watches_.push_back({url, space, std::move(tab), std::move(confirmed)});
 }
 
+void GitHubFolder::ScheduleRefresh(bool retry) {
+  // One early retry per failure streak. Persistent outages use the normal
+  // cadence, with a single timer even when the user also refreshes manually.
+  const bool early = retry && !quick_retry_used_;
+  quick_retry_used_ = retry;
+  if (AnyEnabled())
+    timer_.Start(FROM_HERE, base::Minutes(early ? 1 : 5), this,
+                 &GitHubFolder::Refresh);
+}
+
 void GitHubFolder::Refresh() {
   if (loading_ || !AnyEnabled())
     return;
-  if (!timer_.IsRunning())
-    timer_.Start(FROM_HERE, base::Minutes(5), this, &GitHubFolder::Refresh);
   if (base::TimeTicks::Now() < next_refresh_) {
     return;
   }
+  timer_.Stop();
   if (checking_missing_)
     StopPage();
   next_refresh_ = base::TimeTicks::Now() + base::Seconds(30);
@@ -546,8 +597,10 @@ void GitHubFolder::Refresh() {
 void GitHubFolder::Fetch(int stage, int page_number) {
   stage_ = stage;
   page_number_ = page_number;
-  if (page_number == 1)
+  if (page_number == 1) {
     filter_start_count_ = pending_.size();
+    reported_count_ = 0;
+  }
   attempts_ = 0;
   reading_ = false;
   std::string url =
@@ -659,6 +712,19 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
          true);
     return;
   }
+  if (refresh_login_.empty()) {
+    refresh_login_ = *account;
+    if (login_ != *account) {
+      provisional_missing_.clear();
+      org_sign_in_ = false;
+      quick_retry_used_ = false;
+      watches_.clear();
+      expanded_.clear();
+      login_ = *account;
+      items_.clear();
+      SaveSnapshot();
+    }
+  }
   if (!data->FindBool("ready").value_or(false)) {
     if (attempts_ < 4) {
       retry_.Start(FROM_HERE, base::Seconds(1), this, &GitHubFolder::ReadPage);
@@ -670,16 +736,6 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
     return;
   }
   pending_org_sign_in_ |= data->FindBool("org_sign_in").value_or(false);
-  if (refresh_login_.empty()) {
-    refresh_login_ = *account;
-    if (login_ != *account) {
-      watches_.clear();
-      expanded_.clear();
-      login_ = *account;
-      items_.clear();
-      SaveSnapshot();
-    }
-  }
   auto json = base::WriteJson(value);
   bool has_next_page = false;
   if (checking_approvals_) {
@@ -708,6 +764,19 @@ void GitHubFolder::Received(int stage, int page_number, base::Value value) {
     return;
   }
   const size_t filter_count = pending_.size() - filter_start_count_;
+  // Missing pagination controls or overlapping pages must not make a
+  // truncated search look complete. Counts apply to one role at a time.
+  if (auto count = data->FindInt("reported_count"))
+    reported_count_ = std::max(reported_count_, *count);
+  if (!has_next_page && reported_count_ > 0) {
+    std::set<std::string_view> unique;
+    for (size_t i = filter_start_count_; i < pending_.size(); ++i)
+      unique.insert(pending_[i].url);
+    if (static_cast<size_t>(reported_count_) > unique.size()) {
+      Fail("GitHub returned fewer PRs than reported. Last results are kept.");
+      return;
+    }
+  }
   if (filter_count > kMaxResultsPerFilter) {
     pending_.resize(filter_start_count_ + kMaxResultsPerFilter);
     limited_ = true;
@@ -756,8 +825,32 @@ void GitHubFolder::CheckApprovals(int stage) {
 }
 
 void GitHubFolder::FinishRefresh() {
-  items_ = std::move(pending_);
+  // Approval lookups are optional. The decision below concerns the primary
+  // search, even when an approval timeout brought us here.
+  checking_approvals_ = false;
   org_sign_in_ = pending_org_sign_in_;
+  // A new time window is expected to remove rows. Never confirm a drop with
+  // an SSO-limited response or a search truncated by our pagination limit.
+  auto loss = requested_weeks_ ? std::set<std::string>()
+                               : SuspiciousLoss(items_, pending_);
+  const bool restricted = org_sign_in_ || limited_;
+  const bool defer =
+      (!loss.empty() && (restricted || loss != provisional_missing_)) ||
+      (org_sign_in_ && !items_.empty());
+  if (defer) {
+    auto listed = std::move(pending_);
+    Fail(org_sign_in_ ? "Some results need organization sign-in."
+                      : "GitHub may have omitted PRs. Keeping the previous "
+                        "list and retrying.");
+    if (!restricted) {
+      provisional_missing_ = std::move(loss);
+      CheckMissing(listed);
+    }
+    return;
+  }
+  provisional_missing_.clear();
+  ScheduleRefresh(false);
+  items_ = std::move(pending_);
   connected_ = true;
   errored_ = false;
   loading_ = false;
@@ -767,6 +860,11 @@ void GitHubFolder::FinishRefresh() {
                         : "Updated · GitHub search pages checked.";
   SaveSnapshot();
   StopPage();
+  CheckMissing(items_);
+  Changed();
+}
+
+void GitHubFolder::CheckMissing(const std::vector<GitHubPullRequest>& listed) {
   std::erase_if(watches_, [](const Watch& w) {
     if (!w.tab || w.confirmed.IsCancelled())
       return true;
@@ -781,15 +879,14 @@ void GitHubFolder::FinishRefresh() {
     for (const auto& w : watches_) {
       if (missing_.size() == 5)
         break;
-      if (std::ranges::find(items_, w.url, &GitHubPullRequest::url) ==
-              items_.end() &&
+      if (std::ranges::find(listed, w.url, &GitHubPullRequest::url) ==
+              listed.end() &&
           !std::ranges::contains(missing_, w.url))
         missing_.push_back(w.url);
     }
   }
   if (!missing_.empty())
     CheckNextMissing();
-  Changed();
 }
 void GitHubFolder::CheckNextMissing() {
   if (missing_.empty()) {
@@ -811,6 +908,18 @@ void GitHubFolder::CheckedMissing(base::Value value) {
   const auto* url = data ? data->FindString("url") : nullptr;
   if (account && *account == login_ && url && *url == expected_url_.spec()) {
     const bool closed = data->FindBool("closed").value_or(false);
+    if (provisional_missing_.contains(*url)) {
+      // A direct, same-account header is stronger evidence than a search
+      // omission. Keep watching an open tab until the search recovers.
+      if (!closed) {
+        CheckNextMissing();
+        return;
+      }
+      provisional_missing_.erase(*url);
+      std::erase_if(items_, [&](const auto& item) { return item.url == *url; });
+      SaveSnapshot();
+      Changed();
+    }
     // A still-open PR may have been reassigned. Release it to the user.
     std::erase_if(watches_, [&](Watch& w) {
       if (w.url != *url)
@@ -858,11 +967,13 @@ void GitHubFolder::Fail(std::string message,
     FinishRefresh();
     return;
   }
-  if (checking_missing_) {
+  if (checking_missing_ && !clear_account) {
     // A failed status check cannot invalidate the completed search snapshot.
     StopPage();
     return;
   }
+  provisional_missing_.clear();
+  ScheduleRefresh(!clear_account && !org_sign_in_);
   loading_ = false;
   requested_weeks_.reset();
   pending_.clear();

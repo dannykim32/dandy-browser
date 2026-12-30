@@ -97,6 +97,7 @@ class GitHubFolder final : public base::SupportsUserData::Data,
                      base::WeakPtr<content::WebContents> tab,
                      base::OnceClosure confirmed);
   bool CheckingStatusForTesting() const { return checking_missing_; }
+  base::OneShotTimer& RefreshTimerForTesting() { return timer_; }
   void AllowRefreshForTesting() { next_refresh_ = {}; }
   base::CallbackListSubscription Observe(base::RepeatingClosure callback);
   bool error() const { return errored_; }
@@ -120,6 +121,8 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   void ReadPage();
   void CheckApprovals(int stage);
   void FinishRefresh();
+  void ScheduleRefresh(bool retry);
+  void CheckMissing(const std::vector<GitHubPullRequest>& listed);
   void Received(int stage, int page_number, base::Value value);
   void Fail(std::string message,
             bool clear_account = false,
@@ -148,12 +151,16 @@ class GitHubFolder final : public base::SupportsUserData::Data,
   std::vector<std::string> missing_;
   bool checking_missing_ = false;
   bool checking_approvals_ = false;
-  base::RepeatingTimer timer_;
+  // Only consecutive, otherwise complete searches can confirm a mass removal.
+  std::set<std::string> provisional_missing_;
+  bool quick_retry_used_ = false;
+  base::OneShotTimer timer_;
   base::OneShotTimer timeout_, retry_, approval_deadline_;
   base::RepeatingClosureList changed_;
   std::string login_, refresh_login_, message_;
   std::vector<GitHubPullRequest> items_, pending_;
   size_t filter_start_count_ = 0;
+  int reported_count_ = 0;
   bool loading_ = false, limited_ = false, connected_ = false, reading_ = false;
   bool errored_ = false;
   bool needs_sign_in_ = false;

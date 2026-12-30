@@ -62,9 +62,11 @@ The [Chrome and Arc importer](BROWSER_IMPORT.md) reads local profile metadata fo
 
 Adding the GitHub folder enables it for that space. Using the signed-in website session in that space's regular Chromium profile, the browser visits GitHub search pages for open pull requests you authored, are assigned to, or have been asked to review. GitHub receives ordinary website requests and cookies. The browser reads page metadata and PR links; it does not require a personal access token or read cookies into a separate project credential store.
 
-The folder checks at startup, on manual refresh and on a five-minute timer while enabled. It caches the GitHub account name and up to 300 PR links, titles, numbers and author/status fields in that profile's preferences. Disabling the folder stops refreshes but currently leaves the last cached snapshot on disk. A detected sign-out clears the displayed account and cached results. GitHub search may be incomplete, so verify important work on GitHub.
+The folder checks at startup, on manual refresh and about every five minutes while enabled. After a failed or unexpectedly small search it can retry once after a minute. Further failures return to the five-minute schedule. It caches the GitHub account name and up to 300 PR links, titles, numbers and author/status fields in that profile's preferences. Disabling the folder stops refreshes but currently leaves the last cached snapshot on disk. A detected sign-out clears the displayed account and cached results. GitHub search may be incomplete, so verify important work on GitHub.
 
-In builds with automatic PR cleanup, a successful refresh can also load up to five missing PR pages in that profile to confirm their status. GitHub receives those requests like regular page visits and may mark items read. Only tabs opened by this folder in the current session are eligible. Disabling the folder stops tracking them.
+Dandy keeps the last list when GitHub reports incomplete results. If at least two PRs disappear and that removes half the list or an entire repository with multiple PRs, Dandy waits for another complete search to confirm the same omissions. Changing the activity filter intentionally skips this comparison.
+
+After a search, including one with a sudden drop, Dandy can also load up to five missing PR pages in that profile to confirm their status. GitHub receives those requests like regular page visits and may mark items read. Only tabs opened by this folder in the current session are eligible. Disabling the folder stops tracking them.
 
 ## Beta updates on macOS
 

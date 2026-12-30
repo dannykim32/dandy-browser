@@ -60,6 +60,10 @@ Open Settings → Appearance → Space color or Space icon. Press ⌘S to show o
 
 Press ⇧⌘A, find the tab to show beside this page and press ⌥Return to split the view. You can also drag one tab onto the middle of another in the sidebar.
 
+## Why are GitHub pull requests missing?
+
+“PR list may be incomplete” means Dandy is showing saved results while it retries GitHub. Hover over the message for details. If you see “Sign in for work PRs”, complete your organization’s sign-in and refresh the folder. Check the date filter in Pull request settings if older PRs are missing.
+
 ## Find settings
 
 Press ⌘, to open Settings and search by name. The home page links to appearance, model access, privacy and resources, imports and About Dandy.

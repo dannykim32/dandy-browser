@@ -486,12 +486,18 @@ void GitHubFolderView::Refresh() {
     }
   }
   // A folded section still has results, even when all its rows are hidden.
-  message_->SetVisible(!sign_in && !loading && !has_section &&
+  message_->SetVisible(!sign_in && !loading && (stale || !has_section) &&
                        !folder_->needs_org_sign_in());
-  message_->SetText(stale   ? u"Couldn’t refresh"
-                    : count ? u"Assigned PRs hidden in settings"
-                    : weeks ? u"No recent PRs"
-                            : u"No open PRs here");
+  message_->SetTooltipText(stale ? base::UTF8ToUTF16(info + "\nRetrying automatically.")
+                                 : std::u16string());
+  if (stale) {
+    message_->SetText(folder_->items().empty() ? u"Couldn’t refresh"
+                                               : u"PR list may be incomplete");
+  } else {
+    message_->SetText(count ? u"Assigned PRs hidden in settings"
+                      : weeks ? u"No recent PRs"
+                              : u"No open PRs here");
+  }
   message_->SetBackgroundColor(palette_.surface);
   message_->SetEnabledColor(palette_.muted);
   PreferredSizeChanged();

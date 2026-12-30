@@ -330,6 +330,145 @@ IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, SectionsKeepOpenTabsReachable) {
   EXPECT_EQ(tabs, browser()->GetTabStripModel()->count());
 }
 
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       SuddenRepositoryLossIsProvisional) {
+  std::atomic<bool> partial{false};
+  std::atomic<bool> merged{false};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        const auto& url = params->url_request.url;
+        if (url.host() != "github.com")
+          return false;
+        std::string page = PagedPage(7, false);
+        if (url.path() == "/fixture/work/pull/1") {
+          page = "<meta name=user-login content=fixture-user>"
+                 "<div data-component='PageHeader.Description'>"
+                 "<span data-component='StateLabel' data-status='";
+          page += merged ? "pullMerged" : "pullOpen";
+          page += "'></span></div>";
+        } else if (!partial) {
+          page.insert(page.find("</main>"),
+                      "<a href='/fixture/work/pull/1'>One</a>"
+                      "<a href='/fixture/work/pull/2'>Two</a>"
+                      "<a href='/fixture/work/pull/3'>Three</a>");
+        }
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\nCache-Control: no-store\n\n",
+            page, params->client.get());
+        return true;
+      }));
+  auto* profile = browser()->GetProfile();
+  auto* folder = GitHubFolder::ForProfile(profile);
+  auto* root = BrowserView::GetBrowserViewForBrowser(browser());
+  const auto space = SpaceIdentity::GetId(browser());
+  auto& timer = folder->RefreshTimerForTesting();
+  const auto done = [&] {
+    return !folder->loading() && !folder->CheckingStatusForTesting();
+  };
+  const auto cached = [&] {
+    return profile->GetPrefs()->GetDict(kGitHubPref).FindList("cache")->size();
+  };
+  folder->SetEnabled(space, true);
+  ASSERT_TRUE(base::test::RunUntil(done));
+  ASSERT_EQ(4u, folder->items().size());
+  auto* tab = browser()->GetTabStripModel()->GetActiveWebContents();
+  const GURL target("https://github.com/fixture/work/pull/1");
+  ASSERT_TRUE(content::NavigateToURL(tab, target));
+  base::test::TestFuture<void> closed;
+  folder->WatchOpenedPR(target.spec(), space, tab->GetWeakPtr(),
+                        closed.GetCallback());
+  partial = true;
+  folder->AllowRefreshForTesting();
+  folder->Refresh();
+  ASSERT_TRUE(base::test::RunUntil(done));
+  ASSERT_EQ(4u, folder->items().size());
+  EXPECT_EQ(4u, cached());
+  EXPECT_FALSE(closed.IsReady());
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return FindNamed(root, u"PR list may be incomplete");
+  }));
+  EXPECT_EQ(base::Minutes(1), timer.GetCurrentDelay());
+  partial = false;
+  folder->AllowRefreshForTesting();
+  timer.FireNow();
+  ASSERT_TRUE(base::test::RunUntil(done));
+  EXPECT_EQ(4u, cached());
+  EXPECT_FALSE(folder->error());
+  EXPECT_EQ(base::Minutes(5), timer.GetCurrentDelay());
+  EXPECT_TRUE(base::test::RunUntil([&] {
+    return !FindNamed(root, u"PR list may be incomplete");
+  }));
+
+  // A confirmed merge can be removed before the drop is corroborated.
+  partial = true;
+  merged = true;
+  folder->AllowRefreshForTesting();
+  timer.FireNow();
+  ASSERT_TRUE(base::test::RunUntil(done));
+  ASSERT_TRUE(closed.Wait());
+  EXPECT_TRUE(folder->error());
+  EXPECT_EQ(3u, cached());
+  for (const auto& item : folder->items())
+    EXPECT_NE(target.spec(), item.url);
+
+  // Two clean scans can confirm a real batch removal.
+  folder->AllowRefreshForTesting();
+  timer.FireNow();
+  ASSERT_TRUE(base::test::RunUntil(done));
+  EXPECT_FALSE(folder->error());
+  EXPECT_EQ(1u, cached());
+  EXPECT_EQ(7, folder->items().front().number);
+}
+
+IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest,
+                       IncompleteSearchNeverConfirmsRemoval) {
+  std::atomic<int> step{0};
+  content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
+      [&](content::URLLoaderInterceptor::RequestParams* params) {
+        if (params->url_request.url.host() != "github.com")
+          return false;
+        std::string page = PagedPage(step == 0 ? 7 : 8, false);
+        if (step == 1 || step == 2) {
+          page += R"(<script type="application/json"
+                    data-target="react-app.embeddedData">
+                    {"payload":{"type":"pullrequests","results":[],)";
+          page += step == 1 ? R"("incomplete_results":true)"
+                            : R"("result_count":4)";
+          page += "}}</script>";
+        } else if (step == 3) {
+          page.insert(page.find("</main>"), "<h2>Unable to load page.</h2>");
+        } else if (step == 4) {
+          page += "<a href='/orgs/fixture/sso'>Single sign-on to see results "
+                  "in the fixture organization</a>";
+        } else if (step == 5) {
+          page = PagedPage(9, false, "another-user");
+        }
+        content::URLLoaderInterceptor::WriteResponse(
+            "HTTP/1.1 200 OK\nContent-Type: text/html\nCache-Control: no-store\n\n",
+            page, params->client.get());
+        return true;
+      }));
+  GitHubFolder folder(browser()->GetProfile());
+  folder.SetEnabled("fixture", true);
+  auto& timer = folder.RefreshTimerForTesting();
+  ASSERT_TRUE(base::test::RunUntil([&] { return !folder.loading(); }));
+  for (int round : {1, 1, 2, 3, 4, 5}) {
+    step = round;
+    folder.AllowRefreshForTesting();
+    timer.FireNow();
+    ASSERT_TRUE(base::test::RunUntil([&] { return !folder.loading(); }));
+    ASSERT_EQ(1u, folder.items().size());
+    EXPECT_EQ(round < 5 ? 7 : 9, folder.items()[0].number);
+    EXPECT_EQ(round < 5, folder.error());
+    EXPECT_EQ(round == 4, folder.needs_org_sign_in());
+    if (round == 2)
+      EXPECT_EQ(base::Minutes(5), timer.GetCurrentDelay());
+  }
+  EXPECT_EQ("another-user", folder.login());
+  folder.SetEnabled("fixture", false);
+  EXPECT_FALSE(timer.IsRunning());
+}
+
 IN_PROC_BROWSER_TEST_F(GitHubFolderBrowserTest, CachedRowsStayCompactOnError) {
   std::atomic<bool> offline{false};
   content::URLLoaderInterceptor interceptor(base::BindLambdaForTesting(
