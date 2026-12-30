@@ -21,7 +21,7 @@ The Apple Silicon build used disposable profiles and the public Worker. No local
 
 | Check | Observed result |
 | --- | --- |
-| Fresh profile and consent for a different relay | Zero requests to the pinned relay in both runs |
+| Fresh profile and consent for a different relay | Zero requests to the pinned relay or direct Google Safe Browsing endpoint in both runs |
 | First list download | HTTP 200 with all three lists, 4,233,354 bytes in the direct probe, below the 5 MiB limit |
 | First navigation, malware and Incognito | Google's harmless phishing and macOS malware fixtures displayed the warning with attribution. The ordinary index opened |
 | Clean control | No exact match for `example.org/`. Dandy's separate local warning had no Google attribution |
@@ -37,6 +37,15 @@ The live probe reads browser-process request starts in a disposable profile and 
 In a fresh profile, Chromium’s legacy updater attempted a direct v4 threat-list fetch even without a configured Google key. The keyless Mac build now leaves that timer idle when the relay is off. The browser also avoids direct hash lookups if retained lists match after opt-out and restart. Local phishing checks continue. Builds with a separately configured Google key retain Chromium’s own update behavior.
 
 Run `node experiments/first-run-network.mjs "$src" "$app" 370` with the source directory and staged app bundle. The default run covers Chromium’s five-minute initial timer. Use `25 --fast` for a shorter regression check. The test checks browser-process HTTP request starts in an empty headless profile, including both Google’s direct host and Dandy’s relay. It prints host counts and removes the temporary log. It cannot observe Sparkle or other macOS processes.
+
+## Assistant and upgrade checks
+
+The installed assistant reads [current task help](BROWSER_HELP.md) instead of historical release notes. Safe Browsing is a manual setting. Check the packaged guide in a fresh assistant session after upgrading.
+
+Use a Mac with both local CLIs installed. These checks use disposable homes. The first uses Python 3.11 or newer to read the host configuration. The second connects both clients from Settings in the previous app, checks the upgraded app twice, and compares the local adapters, binding, displayed access and expiry, and tool restrictions. Neither invokes a model or reads a vault.
+
+    python3 experiments/connector-upgrade.py "$previous" "$app"
+    node experiments/paired-upgrade.mjs "$src" "$previous" "$app"
 
 ## Reproduce and release
 

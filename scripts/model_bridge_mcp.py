@@ -746,7 +746,7 @@ def guide_schema(name):
 def guide_terms(text):
     words = re.findall(r"[\w]+|[⇧⌘⌥]+[a-z]", text.casefold().replace("_", " "))
     return {word.rstrip("s") if len(word) > 4 else word for word in words
-            if word not in ("how", "have", "setting", "settings", "browser", "where", "does", "what", "the", "with", "this", "that", "can", "and",
+            if word not in ("how", "have", "browser", "where", "does", "what", "the", "with", "this", "that", "can", "and",
                             "dandy", "for", "are", "from", "change", "turn", "set", "my", "to", "do", "in", "is", "a", "i")}
 
 
@@ -756,6 +756,9 @@ def guide_result(name, args):
     terms = guide_terms(args["query"])
     scored = []
     if name == "find_settings":
+        # "Settings" is a destination in help but adds no information when
+        # choosing a control from the Settings catalog.
+        terms.discard("setting")
         for key, (path, alias) in SETTINGS.items():
             # "Space" occurs in many unrelated controls. Let the intent
             # (create, remove, color, icon) decide which one comes first.
