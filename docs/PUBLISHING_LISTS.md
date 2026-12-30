@@ -16,9 +16,9 @@ It does not cover Chromium's networking or signature library. The native tests d
 
 Follow the [personal Mac installation guide](WEEKLY_MAC.md) once. The [installer](../scripts/weekly_mac.py) uses the personal GitHub CLI interactively to create the dedicated public site, grant one deploy key and enable Pages. Its background job has no GitHub CLI login dependency. The [publisher](../scripts/weekly_lists.py) uses an isolated Git directory, a fixed repository, the `pages` branch and [GitHub’s published SSH host key](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints). It pushes only the README, .nojekyll and hosts.txt. GitHub account access alone cannot produce an accepted signature.
 
-## Weekly release
+## Daily refresh
 
-The [calendar job](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html) and its failure handling are described in [the guide](WEEKLY_MAC.md#after-installation). There is no routine manual release step. Each provider must change since the previous release. The scheduled job never accepts a change above the manual review threshold. It checks the local signature and compares the local, Git and deployed copies before signing a new version. An interrupted push retries only the exact signed bytes. It will not force-push or reset the version on a missing repository.
+The [calendar job](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html) and its failure handling are described in [the guide](WEEKLY_MAC.md#after-installation). There is no routine manual release step. After 24 hours the job checks for changes every six hours. Both providers must change since the previous release. An unchanged feed triggers an alert at seven days. The signing key identifier stays `weekly`. The scheduled job never accepts a change above the manual review threshold. It checks the local signature and compares the local, Git and deployed copies before signing a new version. An interrupted push retries only the exact signed bytes. It will not force-push or reset the version on a missing repository.
 
 ## Correct a mistake or recover from key loss
 
@@ -79,7 +79,7 @@ The scheduler runs a private copy of reviewed sources, never code pulled from th
 | 2 | Host | GitHub Pages in a separate repository |
 | 3 | Own domain | Only if one is already maintained |
 | 4 | Who holds the key and the spare | Weekly key on the personal signing Mac, spare on offline storage |
-| 5 | How often to publish | Weekly on the personal Mac. **Phishing sites are often short-lived, so weekly lists will miss many.** A shorter interval would require retesting the change and freshness rules |
+| 5 | How often to publish | At most once a day on the personal Mac when both sources change. Short-lived phishing sites can still be missed. |
 | 6 | Off by default, or ask on first run? | Off by default. Users opt in from Settings |
 
 ## Checking the release channel

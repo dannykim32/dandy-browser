@@ -16,8 +16,8 @@ import site_protection_publish as publisher
 URL = "https://dannykim32.github.io/dandy-lists/hosts.txt"
 REMOTE = "git@github.com:dannykim32/dandy-lists.git"
 BRANCH = "refs/heads/pages"
-# Give a sleeping Mac half a day of slack before the seven-day watch fails.
-INTERVAL = publisher.REFRESH_AFTER - timedelta(hours=12)
+# Refresh daily. The maximum acceptable age is still set by the publisher.
+INTERVAL = timedelta(days=1)
 IDENTITY = "19853483+dannykim32@users.noreply.github.com"
 # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
 KNOWN_HOST = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n"
@@ -82,7 +82,14 @@ def signed_refresh(root, channel, previous, now, sign):
         for name in source.SOURCES:
             digest = re.search(rf"^// {re.escape(name)} SHA256 ([0-9a-f]{{64}})$", table, re.M)[1]
             if f"source: {name} {digest} ".encode() in old:
-                raise ValueError(f"{name} has not changed since the last release. Check for a stale feed")
+                age = now - datetime.fromtimestamp(previous[1], timezone.utc)
+                if age >= publisher.REFRESH_AFTER:
+                    raise ValueError(
+                        f"Published version {previous[0]} reached the "
+                        f"{publisher.REFRESH_AFTER.days}-day freshness limit. "
+                        f"{name} has not changed since publication."
+                    )
+                return None
     version = previous[0] + 1 if previous else 1
     payload = feed.payload(table, version, now)
     signature = sign(payload)
@@ -125,6 +132,8 @@ def sync(root, channel, pages, sign, now, *, first=False):
         if remote != prior:
             raise ValueError("Unexpected remote version. Refusing to overwrite it")
         data = signed_refresh(root, channel, previous, now, sign)
+        if data is None:
+            return f"Waiting for both feeds to change. Kept published version {previous[0]}"
         source.replace_file(pending, data)
     if remote != data:
         pages.push(site, data)

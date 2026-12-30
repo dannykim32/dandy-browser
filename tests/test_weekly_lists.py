@@ -137,7 +137,7 @@ class WeeklyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "explicit"):
             self.sync()
         self.initial()
-        self.now -= timedelta(days=1)
+        self.now -= timedelta(days=6, seconds=1)
         self.assertIn("Verified", self.sync())
         self.assertEqual(self.sign.call_count, 1)
         self.now += timedelta(days=34)
@@ -149,6 +149,47 @@ class WeeklyTests(unittest.TestCase):
         self.assertFalse(self.pending.exists())
         self.assertEqual(subprocess.check_output(["git", "-C", self.remote, "ls-tree", "--name-only",
                                                   "pages"]).splitlines(), [b".nojekyll", b"README.md", b"hosts.txt"])
+
+    def test_daily_boundary(self):
+        self.initial()
+        self.now -= timedelta(days=6, seconds=1)
+        with patch.object(source, "refresh") as refresh:
+            self.assertIn("Verified", self.sync())
+            refresh.assert_not_called()
+        self.now += timedelta(seconds=1)
+        self.assertIn("Pushed", self.sync())
+        self.assertEqual(publisher.read_signed(self.current.read_bytes(), self.channel.keys, self.now)[0], 2)
+        self.assertEqual(self.sign.call_count, 2)
+
+    def test_either_unchanged_provider_waits_then_retries(self):
+        self.initial()
+        self.now -= timedelta(days=6)
+        original = publisher.example_table(self.now).splitlines()
+        fresh = publisher.example_table(self.now, *self.extra)
+        for name in source.SOURCES:
+            with self.subTest(name=name):
+                prefix = f"// {name} SHA256 "
+                digest = next(line for line in original if line.startswith(prefix))
+                candidate = fresh.replace(next(line for line in fresh.splitlines() if line.startswith(prefix)), digest)
+                with patch.object(publisher, "example_table", return_value=candidate), \
+                        patch.object(weekly.Pages, "push") as push:
+                    self.assertIn("Waiting for both feeds", self.sync())
+                    push.assert_not_called()
+                self.assertEqual(self.sign.call_count, 1)
+                self.assertEqual(self.current.read_bytes(), self.served)
+                self.assertFalse(self.pending.exists())
+        self.now += timedelta(hours=6)
+        self.assertIn("Pushed", self.sync())
+        self.assertEqual(self.sign.call_count, 2)
+
+    def test_invalid_feed_is_an_immediate_failure(self):
+        self.initial()
+        self.now -= timedelta(days=6)
+        with patch.object(source, "refresh", side_effect=ValueError("Incomplete provider response")):
+            with self.assertRaisesRegex(ValueError, "Incomplete provider"):
+                self.sync()
+        self.assertEqual(self.sign.call_count, 1)
+        self.assertFalse(self.pending.exists())
 
     def test_remote_changed_or_pages_damaged(self):
         self.initial()
@@ -164,7 +205,10 @@ class WeeklyTests(unittest.TestCase):
     def test_stale_provider_and_large_change_are_held(self):
         self.initial()
         self.extra = []
-        with self.assertRaisesRegex(ValueError, "stale feed"):
+        self.now -= timedelta(seconds=1)
+        self.assertIn("Waiting for both feeds", self.sync())
+        self.now += timedelta(seconds=1)
+        with self.assertRaisesRegex(ValueError, "freshness limit"):
             self.sync()
         self.extra = [f"added{i}.example.org" for i in range(101)]
         with self.assertRaisesRegex(ValueError, "Large list"):

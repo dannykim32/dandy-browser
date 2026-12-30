@@ -1,4 +1,4 @@
-# Dandy weekly publisher for Beta 17
+# Dandy phishing list publisher
 
 Set this up once on the personal signing Mac. Use this kit instead of the earlier manual weekly signing instructions. No Chromium checkout or app signing certificate is needed.
 
@@ -17,7 +17,11 @@ python3 scripts/weekly_mac.py install "/Volumes/Dandy Backup"
 
 ## After installation
 
-The installer requests an immediate background check with `launchctl kickstart` after registration, even if macOS deferred the initial launch. It leaves an already running job alone. A user LaunchAgent runs at login and at 00:17, 06:17, 12:17 and 18:17 local time. It checks the public copy. When the signed list reaches 6½ days, it downloads both sources, checks their intersection, signs and pushes a refresh. The next check verifies the deployed bytes. This gives a sleeping Mac a margin before the seven-day health check. Missed calendar jobs can run on wake. If the Mac is off, the next login catches up. It needs internet access, a logged-in user and an accessible login Keychain. The backup drive stays disconnected.
+The installer requests an immediate background check with `launchctl kickstart` after registration, even if macOS deferred the initial launch. It leaves an already running job alone. A user LaunchAgent runs at login and at 00:17, 06:17, 12:17 and 18:17 local time. It checks the public copy. Once the list is 24 hours old, the job downloads both sources. It signs and pushes their intersection only after both sources change and the checks pass. The next check verifies the deployed bytes.
+
+“Waiting for both feeds to change” is normal. The job keeps the current list and retries on the next check. At seven days an unchanged source triggers a freshness alert. The signing key still uses the name `weekly`. Browser downloads are a separate opt-in.
+
+Missed calendar jobs can run on wake. If the Mac is off, the next login catches up. It needs internet access, a logged-in user and an accessible login Keychain. The backup drive stays disconnected.
 
 The Mac records the last result in `~/.dandy-list-publisher/status.txt` and requests a macOS notification on the first failure in a series. Notifications depend on macOS settings. A powered-off Mac cannot alert you. After the browser channel ships on the default branch, its independent Chromium release watch checks the published list daily. Enable GitHub Actions failure notifications for that workflow. The check is separate from the age of the snapshot bundled in each browser.
 
