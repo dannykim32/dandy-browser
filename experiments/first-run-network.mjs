@@ -8,10 +8,13 @@ import {join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 
-const [src, app, duration = '370'] = process.argv.slice(2);
+const [src, app, duration = '370', option, ...extra] = process.argv.slice(2);
 const seconds = Number(duration);
-assert.ok(src && app && Number.isInteger(seconds) && seconds >= 10 && seconds <= 900,
-    'Usage: node experiments/first-run-network.mjs CHROMIUM_SRC Dandy.app [10-900 seconds]');
+const fast = option === '--fast';
+assert.ok((!option || fast) && extra.length === 0);
+assert.ok(seconds >= (fast ? 25 : 310), 'Allow the full initial list timer to fire');
+assert.ok(src && app && Number.isInteger(seconds) && seconds <= 900,
+    'Usage: node experiments/first-run-network.mjs CHROMIUM_SRC Dandy.app [310-900 seconds] [--fast]');
 const {default: puppeteer} = await import(pathToFileURL(resolve(src,
     'third_party/devtools-frontend/src/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js')));
 const home = await mkdtemp(join(tmpdir(), 'dandy-empty-'));
@@ -21,7 +24,8 @@ try {
   browser = await puppeteer.launch({
     executablePath: resolve(app, 'Contents/MacOS/Dandy'),
     pipe: true, ignoreDefaultArgs: true,
-    args: ['--user-data-dir=' + join(home, 'data'), '--headless', '--use-mock-keychain', '--log-net-log=' + log],
+    args: [...(fast ? ['--safebrowsing-fast-initial-lists-update'] : []),
+           '--user-data-dir=' + join(home, 'data'), '--headless', '--use-mock-keychain', '--log-net-log=' + log],
     env: {HOME: home, CFFIXED_USER_HOME: home, PATH: '/usr/bin:/bin', LANG: 'en_US.UTF-8'},
   });
   const engine = await browser.version();
@@ -42,8 +46,8 @@ try {
     const {hostname} = new URL(e.params.url);
     hosts.set(hostname, (hosts.get(hostname) || 0) + 1);
   }
-  console.log(JSON.stringify({engine, seconds, requestStarts: Object.fromEntries([...hosts].sort())}));
-  for (const host of ['dandy-site-checks.dannykim32.workers.dev', 'dannykim32.github.io',
+  console.log(JSON.stringify({engine, seconds, fast, requestStarts: Object.fromEntries([...hosts].sort())}));
+  for (const host of ['safebrowsing.googleapis.com', 'dandy-site-checks.dannykim32.workers.dev', 'dannykim32.github.io',
     'haveibeenpwned.com', 'api.github.com', 'github.com']) {
     assert.ok(!hosts.has(host), 'Unexpected request to ' + host);
   }

@@ -1,0 +1,32 @@
+diff --git a/components/safe_browsing/core/browser/db/sb_protocol_config.cc b/components/safe_browsing/core/browser/db/sb_protocol_config.cc
+--- a/components/safe_browsing/core/browser/db/sb_protocol_config.cc
++++ b/components/safe_browsing/core/browser/db/sb_protocol_config.cc
+@@ -6,8 +6,11 @@
+ 
+ #include <string>
+ 
++#include "build/branding_buildflags.h"
++#include "build/build_config.h"
+ #include "components/version_info/version_info.h"
+ #include "google_apis/google_api_keys.h"
++#include "personal/google_site_checks.h"
+ 
+ namespace safe_browsing {
+ 
+@@ -26,6 +29,16 @@
+ 
+ SBProtocolConfig GetSBProtocolConfig(const std::string& client_name,
+                                      bool disable_auto_update) {
++#if BUILDFLAG(IS_MAC) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  // A keyless build still schedules legacy list fetches with Chromium's
++  // placeholder key. Leave the updater idle unless the user enabled the
++  // relay. Preserve explicit developer keys and background network policy.
++  if (personal::google_checks::Configured() &&
++      !personal::google_checks::Running() &&
++      !google_apis::HasAPIKeyConfigured()) {
++    disable_auto_update = true;
++  }
++#endif
+   return SBProtocolConfig(client_name, disable_auto_update,
+                           google_apis::GetAPIKey(),
+                           std::string(version_info::GetVersionNumber()));

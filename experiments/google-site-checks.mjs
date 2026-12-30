@@ -43,6 +43,8 @@ async function finish(label) {
   const starts = events.filter(e => e.type === constants.logEventTypes.URL_REQUEST_START_JOB &&
       e.phase === constants.logEventPhase.PHASE_BEGIN);
   assert.ok(starts.length, 'no request events recorded');
+  assert.ok(!starts.some(e => e.params?.url?.startsWith('https://safebrowsing.googleapis.com/')),
+      'Unexpected direct Safe Browsing request in a keyless build');
   const calls = starts.filter(e => e.params?.url?.startsWith(origin + '/'));
   const counts = {lists: 0, matches: 0};
   for (const {params} of calls) {
