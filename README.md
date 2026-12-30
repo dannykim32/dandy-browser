@@ -1,18 +1,18 @@
 # <img src="personal/branding/dandy-128.png" width="40" align="center" alt=""> Dandy Browser
 
-**Share tabs across windows. Give your assistant its own.**
+**Miss Arc’s sidebar? Bring your Spaces, folders and pins to Dandy.**
 
-Dandy is an open-source browser for Mac. Put a spec on one screen and a live preview on the other. Open, close or reorder a tab in either window and both sidebars update. Each window keeps its own selection.
+Dandy is an independent, open-source browser for Mac. [Preview your Arc sidebar or Chrome bookmarks](#bring-your-setup-over) before you import, or start fresh and keep your usual browser as the default.
 
-When a teammate asks **“Can we ship this?”**, open the pull request from the live GitHub folder in your sidebar. You can ask Codex or Claude Code to check the build in a background tab while you review the changes. Connecting an assistant is optional, and you choose which Space it can use.
+**Two windows, one sidebar.** Put a spec on one screen and a live preview on the other. Open, close or reorder a tab in either window and both sidebars update. Each window keeps its own selection.
+
+**A live GitHub folder.** See your pull requests and review requests in the sidebar. If you connect Codex or Claude Code, you can ask it to check a build in its own background tab while you review the changes. You choose which Space it can use.
 
 [**Download Beta 19 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.19/Dandy-Browser-160.0.8195.44-8313573ce2bc-mac-arm64.dmg) · [Watch the demo](#dandy-in-42-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
 
 Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
-**Coming from Chrome or Arc?** Keep using **⌘T** to search and **⌘L** to edit the address. [Bring over your Chrome bookmarks or your Arc sidebar](#bring-your-setup-over), or try Dandy alongside your usual browser.
-
-[**New in Beta 19**](docs/RELEASE_STATUS.md#beta-19) · Keep your PRs in view during GitHub outages, get direct links from a connected assistant and choose whether to add Google Safe Browsing site checks. Press **⌘T** and type `>whats new` for the highlights.
+[**New in Beta 19**](docs/RELEASE_STATUS.md#beta-19) · Keep your PRs in view when GitHub returns partial results, get direct links from a connected assistant and choose whether to add Google Safe Browsing site checks. Press **⌘T** and type `>whats new` for the highlights.
 
 > **Use this beta for non-sensitive browsing.** Check the age of the local phishing list in **Settings → Privacy and resources**. Google site checks are optional and off by default. Live download checks remain unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
 
