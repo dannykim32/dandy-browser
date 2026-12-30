@@ -28,9 +28,9 @@ Open Settings → About Dandy → Check for updates to check for a new browser v
 
 Choose Settings → About Dandy → Report a problem on GitHub. Review the report before posting publicly. Omit private URLs, sign-ins, page content and screenshots with personal details.
 
-## Find a tab
+## Find a tab or search open tabs
 
-Press ⇧⌘A to find a tab or saved pin in this Space by title, site or folder. Select a result and press Return to switch to it or ⌥Return for a split view.
+Press ⇧⌘A to find a tab or search open tabs and pins in this Space by title, site or folder. Select a result and press Return to switch to it or ⌥Return for a split view.
 
 ## Where are my downloads?
 
@@ -55,6 +55,14 @@ Right-click a tab and choose Duplicate to keep an independent copy, or Move to f
 ## Space color and icon
 
 Open Settings → Appearance → Space color or Space icon. Press ⌘S to show or hide the sidebar. Press Control and a number from 1 to 9 to switch Spaces by position.
+
+## Split tabs
+
+Press ⇧⌘A, find the tab to show beside this page and press ⌥Return to split the view. You can also drag one tab onto the middle of another in the sidebar.
+
+## Find settings
+
+Press ⌘, to open Settings and search by name. The home page links to appearance, model access, privacy and resources, imports and About Dandy.
 
 ## Separate sign-ins
 

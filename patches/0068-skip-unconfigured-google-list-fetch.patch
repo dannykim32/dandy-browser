@@ -1,7 +1,7 @@
 diff --git a/components/safe_browsing/core/browser/db/sb_protocol_config.cc b/components/safe_browsing/core/browser/db/sb_protocol_config.cc
 --- a/components/safe_browsing/core/browser/db/sb_protocol_config.cc
 +++ b/components/safe_browsing/core/browser/db/sb_protocol_config.cc
-@@ -6,8 +6,11 @@
+@@ -6,8 +6,23 @@
  
  #include <string>
  
@@ -10,23 +10,67 @@ diff --git a/components/safe_browsing/core/browser/db/sb_protocol_config.cc b/co
  #include "components/version_info/version_info.h"
  #include "google_apis/google_api_keys.h"
 +#include "personal/google_site_checks.h"
++
++namespace personal::google_checks {
++
++bool SkipUnconfiguredRequests() {
++#if BUILDFLAG(IS_MAC) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
++  return Configured() && !Running() && !google_apis::HasAPIKeyConfigured();
++#else
++  return false;
++#endif
++}
++
++}  // namespace personal::google_checks
  
  namespace safe_browsing {
  
-@@ -26,6 +29,16 @@
+@@ -26,6 +41,10 @@
  
  SBProtocolConfig GetSBProtocolConfig(const std::string& client_name,
                                       bool disable_auto_update) {
-+#if BUILDFLAG(IS_MAC) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
-+  // A keyless build still schedules legacy list fetches with Chromium's
-+  // placeholder key. Leave the updater idle unless the user enabled the
-+  // relay. Preserve explicit developer keys and background network policy.
-+  if (personal::google_checks::Configured() &&
-+      !personal::google_checks::Running() &&
-+      !google_apis::HasAPIKeyConfigured()) {
++  // Chromium schedules legacy list fetches even with a placeholder key.
++  if (personal::google_checks::SkipUnconfiguredRequests()) {
 +    disable_auto_update = true;
 +  }
-+#endif
    return SBProtocolConfig(client_name, disable_auto_update,
                            google_apis::GetAPIKey(),
                            std::string(version_info::GetVersionNumber()));
+diff --git a/components/safe_browsing/core/browser/db/v4_get_hash_protocol_manager.cc b/components/safe_browsing/core/browser/db/v4_get_hash_protocol_manager.cc
+--- a/components/safe_browsing/core/browser/db/v4_get_hash_protocol_manager.cc
++++ b/components/safe_browsing/core/browser/db/v4_get_hash_protocol_manager.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "components/safe_browsing/core/browser/db/v4_get_hash_protocol_manager.h"
++#include "personal/google_site_checks.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -292,9 +293,10 @@
+                             prefixes_to_request.empty());
+   base::UmaHistogramBoolean("SafeBrowsing.SBGetHash.CacheHitAllPrefixes",
+                             prefixes_to_request.empty());
+-  if (prefixes_to_request.empty()) {
+-    // 100% cache hits (positive or negative) so we can call the callback right
+-    // away.
++  // After opt-out and restart, previously downloaded prefixes can still
++  // match. Keep cached results without falling back to a direct v4 request.
++  if (prefixes_to_request.empty() ||
++      personal::google_checks::SkipUnconfiguredRequests()) {
+     std::move(callback).Run(cached_full_hash_infos);
+     return;
+   }
+diff --git a/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc b/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc
+--- a/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc
++++ b/components/safe_browsing/core/browser/db/v5_get_hash_protocol_manager.cc
+@@ -175,7 +175,8 @@
+     std::optional<CheckContext> check_context) {
+   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+   CHECK(!full_hash_to_threat_types.empty());
+-  if (personal::google_checks::Withdrawn()) {
++  if (personal::google_checks::Withdrawn() ||
++      personal::google_checks::SkipUnconfiguredRequests()) {
+     CompleteLookup(std::move(callback), OperationOutcome::kNetworkError,
+                    SBThreatType::SB_THREAT_TYPE_SAFE, ThreatMetadata());
+     return;

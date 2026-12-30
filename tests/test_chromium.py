@@ -37,6 +37,9 @@ class CheckoutTests(unittest.TestCase):
             self.assertNotIn("STATUS.md", scope["HELP_DOCUMENTS"])
             for query, hint in (("How do I find a tab in Dandy?", "⇧⌘A"),
                                 ("Where are my downloads?", "⇧⌘J"),
+                                ("find tabs", "⇧⌘A"),
+                                ("search open tabs", "⇧⌘A"),
+                                ("split tabs", "⌥Return"),
                                 ("How do I open a new window?", "⌘N"),
                                 ("Change my space color", "Space color"),
                                 ("Does Dandy have Safe Browsing?", "off by default"),

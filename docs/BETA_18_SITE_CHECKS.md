@@ -34,7 +34,7 @@ The live probe reads browser-process request starts in a disposable profile and 
 
 ## First-run background traffic
 
-In a fresh profile, Chromium’s legacy updater attempted a direct v4 threat-list fetch even without a configured Google key. The keyless Mac build now leaves that timer idle when the relay is off. Local phishing checks continue. Builds with a separately configured Google key retain Chromium’s own update behavior.
+In a fresh profile, Chromium’s legacy updater attempted a direct v4 threat-list fetch even without a configured Google key. The keyless Mac build now leaves that timer idle when the relay is off. The browser also avoids direct hash lookups if retained lists match after opt-out and restart. Local phishing checks continue. Builds with a separately configured Google key retain Chromium’s own update behavior.
 
 Run `node experiments/first-run-network.mjs "$src" "$app" 370` with the source directory and staged app bundle. The default run covers Chromium’s five-minute initial timer. Use `25 --fast` for a shorter regression check. The test checks browser-process HTTP request starts in an empty headless profile, including both Google’s direct host and Dandy’s relay. It prints host counts and removes the temporary log. It cannot observe Sparkle or other macOS processes.
 

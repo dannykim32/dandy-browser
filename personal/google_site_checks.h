@@ -21,6 +21,10 @@ inline std::atomic<bool> lists_loaded{false};
 inline std::atomic<bool> request_failed{false};
 inline std::atomic<bool> lookup_failed{false};
 
+// The protocol configuration owns Chromium API key detection. Use the same
+// decision for list refreshes and hash confirmations on retained lists.
+bool SkipUnconfiguredRequests();
+
 inline bool Running() {
   return session.load() == Session::kRunning;
 }
