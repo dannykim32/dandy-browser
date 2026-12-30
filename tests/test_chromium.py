@@ -32,14 +32,24 @@ class CheckoutTests(unittest.TestCase):
             scope = {"__name__": "test_adapter"}
             exec((resources / "personal_model_bridge_mcp.py").read_text(), scope)
             self.assertEqual(scope["SETTINGS_TERMS"], ["Example setting"])
-            self.assertIn("BETA_13.md", scope["HELP_DOCUMENTS"])
+            self.assertIn("BROWSER_HELP.md", scope["HELP_DOCUMENTS"])
+            self.assertFalse(any(name.startswith("BETA_") for name in scope["HELP_DOCUMENTS"]))
             self.assertNotIn("STATUS.md", scope["HELP_DOCUMENTS"])
             for query, hint in (("How do I find a tab in Dandy?", "⇧⌘A"),
                                 ("Where are my downloads?", "⇧⌘J"),
                                 ("How do I open a new window?", "⌘N"),
-                                ("Change my space color", "Space color")):
+                                ("Change my space color", "Space color"),
+                                ("Does Dandy have Safe Browsing?", "off by default"),
+                                ("Does Dandy scan downloads?", "no live download verdicts"),
+                                ("How do I check for updates?", "About Dandy"),
+                                ("Report a problem", "GitHub"),
+                                ("What does Safe Browsing send?", "hash prefixes"),
+                                ("Can an assistant browse Incognito?", "cannot use Incognito"),
+                                ("How do I get started?", "tour"),
+                                ("Python for model access", "3.9")):
                 matches = scope["guide_result"]("search_help", {"query": query})["matches"]
-                self.assertIn(hint, matches[0]["text"])
+                self.assertIn(hint, matches[0]["text"], query)
+                self.assertNotIn("remains unconfigured", str(matches))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="chromium-test-")

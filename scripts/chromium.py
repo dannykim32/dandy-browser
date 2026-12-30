@@ -44,8 +44,8 @@ def settings_search_terms(grdp):
 
 def install_model_client_resources(root, app, src=None):
     resources = app / "Contents/Resources"
-    guides = ("BETA_13.md", "MODEL_CLIENT_SETUP.md", "PRIVACY_AND_DATA.md",
-              "BROWSER_IMPORT.md", "SMART_TAB_NAMES.md", "BETA_10.md")
+    guides = ("BROWSER_HELP.md", "MODEL_CLIENT_SETUP.md", "PRIVACY_AND_DATA.md",
+              "BROWSER_IMPORT.md", "SMART_TAB_NAMES.md")
     documents = {name: (root / "docs" / name).read_text(encoding="utf-8") for name in guides}
     script = (root / "scripts/model_bridge_mcp.py").read_text(encoding="utf-8")
     source = src if src is not None else Checkout(root).src

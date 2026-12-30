@@ -63,7 +63,7 @@ class ProvenanceTests(unittest.TestCase):
         (root / "scripts/model_bridge_mcp.py").write_text("HELP_DOCUMENTS = {}  # Dandy release guide\n")
         (root / "docs").mkdir()
         (root / "docs/MODEL_CLIENT_SETUP.md").write_text("Model setup fixture\n")
-        for name in ("BETA_13", "PRIVACY_AND_DATA", "BROWSER_IMPORT", "SMART_TAB_NAMES", "BETA_10"):
+        for name in ("BROWSER_HELP", "PRIVACY_AND_DATA", "BROWSER_IMPORT", "SMART_TAB_NAMES"):
             (root / "docs" / (name + ".md")).write_text("Guide fixture")
         (root / "LICENSE").write_text("project license\n")
         (root / "NOTICE.md").write_text("notices\n")

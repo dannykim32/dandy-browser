@@ -198,7 +198,15 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
       </div>
       <div class="guide hr">
         <h2 class="step"><span>2</span>Connect your assistant</h2>
-        <p class="secondary">Connect one app at a time. Settings access is optional and separate from page access.</p>
+        <p class="secondary">Settings access is optional and separate from page access.</p>
+        <details id="setupRequirements">
+          <summary>Setup requirements for this Mac</summary>
+          <p>Install Codex or Claude Code and Python 3.9 or newer.
+            Dandy can also find Codex in the ChatGPT app.</p>
+          <p>If Python is missing, <a href="https://www.python.org/downloads/macos/"
+              target="_blank" rel="noopener noreferrer">get Python for macOS</a>,
+            reopen Dandy and choose Connect again.</p>
+        </details>
       </div>
       ${(['codex', 'claude'] as const).map(host => {
         const name = host === 'codex' ? 'Codex' : 'Claude Code';
@@ -278,9 +286,8 @@ class ModelAccessPage extends CrLitElement implements SettingsPlugin {
             suggestion status and your assistant’s latest edit. Manage adds Space edits and
             background Settings shortcuts. You can undo the latest edit under Recent changes.</p>
           <p>Reconnect older installations and start a new chat to get the latest tools.</p>
-          <p>Dandy sets up a local MCP server. Install Python 3.9 or newer and
-            the Codex or Claude Code command line tool on this Mac. If the tools
-            are missing, restart the assistant and open a new chat.</p>
+          <p>Dandy sets up a local MCP server. If the tools are missing,
+            restart the assistant and open a new chat.</p>
           <p>Sign in directly on websites. Your assistant may ask for approval.
             Use Revoke above to stop access early. Revoking access cannot recall
             data already sent to your assistant.</p>

@@ -746,7 +746,7 @@ def guide_schema(name):
 def guide_terms(text):
     words = re.findall(r"[\w]+|[⇧⌘⌥]+[a-z]", text.casefold().replace("_", " "))
     return {word.rstrip("s") if len(word) > 4 else word for word in words
-            if word not in ("how", "setting", "settings", "browser", "where", "does", "what", "the", "with", "this", "that", "can", "and",
+            if word not in ("how", "have", "setting", "settings", "browser", "where", "does", "what", "the", "with", "this", "that", "can", "and",
                             "dandy", "for", "are", "from", "change", "turn", "set", "my", "to", "do", "in", "is", "a", "i")}
 
 
@@ -784,7 +784,12 @@ def guide_result(name, args):
                 hits = terms & guide_terms(paragraph)
                 if not hits and not (paragraph and (terms & guide_terms(section))):
                     continue
-                score = 4 * len(hits) + 3 * len(terms & guide_terms(section))
+                heading = guide_terms(section)
+                heading_hits = terms & heading
+                score = 4 * len(hits) + 3 * len(heading_hits)
+                # Prefer a complete task heading over incidental prose matches.
+                if terms and heading_hits == terms:
+                    score += 4 * len(terms) + (2 if terms == heading else 0)
                 scored.append((score, {"guide": source, "section": section[:100], "text": paragraph[:480]}))
     return {"matches": [r for _, r in sorted(scored, key=lambda pair: -pair[0])[:3]]}
 

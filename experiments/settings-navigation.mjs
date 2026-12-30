@@ -46,6 +46,18 @@ async function checkSettings(browser, width) {
         await checkControl(page, control);
       }
     }
+    if (path === '/modelAccess') {
+      const requirements = await checkControl(page, 'setupRequirements');
+      const summary = await requirements.$('summary');
+      await summary.click();
+      assert(await requirements.evaluate(el => {
+        const link = el.querySelector('a');
+        return el.open && el.textContent.includes('Python 3.9') &&
+          link.href === 'https://www.python.org/downloads/macos/' &&
+          link.relList.contains('noreferrer') && link.getBoundingClientRect().right <= innerWidth;
+      }));
+      for (const id of ['codex', 'claude']) await checkControl(page, id);
+    }
     if (path === '/help') {
       await checkControl(page, 'dandyBuild');
       await checkControl(page, 'reportDandy');

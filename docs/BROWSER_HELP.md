@@ -1,0 +1,73 @@
+# Dandy help
+
+## How do I get started?
+
+On New Tab, choose “Why switch to Dandy? Take the tour” to try Spaces, privacy controls and assistant tabs. Preview a Chrome or Arc import in Settings → Profile and Spaces before saving. Connecting an assistant is optional.
+
+## Does Dandy have Google Safe Browsing?
+
+Google Safe Browsing site checks are off by default. In Settings → Privacy and resources → Google Safe Browsing site checks, read the notice, enable the switch and restart Dandy. Look for “Lists loaded”. This choice covers all profiles, including Incognito, and respects each profile’s Safe Browsing setting. Turning it off stops new relay requests immediately.
+
+## What does Google Safe Browsing send?
+
+Dandy downloads threat lists. For a possible match, Dandy sends short hash prefixes through its Cloudflare relay for confirmation by Google. A prefix can reveal a site. The relay sees IP addresses and timing. These checks exclude full addresses, cookies, credentials, form contents and files. A failed lookup can leave a page unchecked.
+
+## Does Dandy scan downloads?
+
+Dandy has no live download verdicts. Google Safe Browsing site checks can warn about a destination, but they do not establish that a downloaded file is safe.
+
+## Local phishing protection
+
+Dandy checks exact hostnames against a separate local phishing list. Check its age in Settings → Privacy and resources. Automatic signed list updates are optional and off by default. Turning off automatic app updates also pauses these list updates.
+
+## Check for updates
+
+Open Settings → About Dandy → Check for updates to check for a new browser version. You can also choose Check for updates from Space options (…).
+
+## Report a problem
+
+Choose Settings → About Dandy → Report a problem on GitHub. Review the report before posting publicly. Omit private URLs, sign-ins, page content and screenshots with personal details.
+
+## Find a tab
+
+Press ⇧⌘A to find a tab or saved pin in this Space by title, site or folder. Select a result and press Return to switch to it or ⌥Return for a split view.
+
+## Where are my downloads?
+
+Press ⇧⌘J or choose Downloads at the bottom right of the sidebar. The shortcut works with the sidebar hidden.
+
+## Search or edit the address
+
+Press ⌘T for an empty search field or ⌘L to copy or edit the current address. Type > for commands. History and bookmark matches come from this profile. Online search suggestions are optional under Settings → Privacy and resources.
+
+## Open a new window
+
+Press ⌘N to open a second window in the same Space. Both share tabs, pins and folders. Each window selects its own page. Two views of one page have separate forms and scroll positions. Switching away can lose an unsaved draft. With two main windows open, ⌘N reveals an existing one.
+
+## Blank window or quick lookup
+
+Press ⌃⌘N for independent tabs with the same sign-ins, ⌥⌘N for a quick lookup or ⇧⌘N for Incognito. Press ⌘O in a quick lookup to open the result in a Space.
+
+## Duplicate or move a tab
+
+Right-click a tab and choose Duplicate to keep an independent copy, or Move to for a Space or folder. Press ⌘D to pin a page. Closing a pinned tab keeps its link.
+
+## Space color and icon
+
+Open Settings → Appearance → Space color or Space icon. Press ⌘S to show or hide the sidebar. Press Control and a number from 1 to 9 to switch Spaces by position.
+
+## Separate sign-ins
+
+Spaces sharing a profile share sign-ins. Use separate profiles for separate accounts. Choose New space in Space options (…) to review the profile choice.
+
+## Connect Codex or Claude Code
+
+Open Settings → Model access in the Space you want to share. Choose Page actions, click Connect beside your assistant and start a new chat. Browse in assistant tabs lets the assistant work in that Space in the background. Review access here and choose Revoke to end it early.
+
+## Can an assistant browse Incognito?
+
+Dandy’s model connection works in a regular profile. It cannot use Incognito tabs. Current-page access needs the paired Space selected. Assistant tabs can stay in the background while that Space remains open.
+
+## Python for model access
+
+The connector needs Python 3.9 or newer and a local assistant app or CLI. If Python is missing, open Settings → Model access → Setup requirements for this Mac. Follow the Python download link, install it, reopen Dandy and retry Connect. Everyday browsing works without Python.
