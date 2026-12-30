@@ -24,8 +24,8 @@ SidebarMoveMenu::SidebarMoveMenu(ui::SimpleMenuModel::Delegate* delegate,
   for (const auto& space : WorkspaceController::Get().Spaces()) {
     const bool local = space.id == here;
     if (!local &&
-        (!allow_transfer ||
-         space.profile_directory != profile->GetPath().BaseName().value()))
+        (!allow_transfer || space.profile_directory !=
+                                profile->GetPath().BaseName().AsUTF8Unsafe()))
       continue;
     OrganizationModel other;
     if (!local &&

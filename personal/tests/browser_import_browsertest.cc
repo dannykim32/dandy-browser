@@ -397,7 +397,8 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, ChromeSessionAndHistory) {
     return active && SpaceIdentity::GetId(active) == imported.id;
   }));
   auto* profile = controller.presented_browser()->GetProfile();
-  ASSERT_EQ(imported.profile_directory, profile->GetPath().BaseName().value());
+  ASSERT_EQ(imported.profile_directory,
+            profile->GetPath().BaseName().AsUTF8Unsafe());
   EXPECT_TRUE(HasImportedIcon(profile));
   OrganizationModel restored;
   ASSERT_TRUE(
@@ -445,7 +446,7 @@ IN_PROC_BROWSER_TEST_F(BrowserImportTest, PRE_ImportedSpacesPersist) {
   EXPECT_EQ(result.Get(), spaces[before.size()].id);
   EXPECT_EQ(spaces.back().profile_directory,
             spaces[before.size()].profile_directory);
-  EXPECT_NE(browser()->GetProfile()->GetPath().BaseName().value(),
+  EXPECT_NE(browser()->GetProfile()->GetPath().BaseName().AsUTF8Unsafe(),
             spaces.back().profile_directory);
   EXPECT_FALSE(browser()
                    ->GetProfile()

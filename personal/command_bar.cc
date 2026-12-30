@@ -45,6 +45,7 @@
 #include "personal/shell_style.h"
 #include "personal/split_view.h"
 #include "personal/workspace.h"
+#include "ui/base/accelerators/accelerator.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/dialog_button.mojom.h"
@@ -827,16 +828,23 @@ CommandBar::CommandBar(BrowserWindowInterface* browser,
     button->SetFocusRingCornerRadius(7);
     return button;
   };
+  const auto find_key =
+      ui::Accelerator(ui::VKEY_A,
+                      ui::EF_SHIFT_DOWN | ui::EF_PLATFORM_ACCELERATOR)
+          .GetShortcutText();
   find_tabs_ = control(
-      width >= 380 ? u"Find tabs  ⇧⌘A" : u"Find tabs",
+      width >= 380 ? u"Find tabs  " + find_key : u"Find tabs",
       u"Find tabs in this Space",
       base::BindRepeating(&CommandBar::ShowFinder, weak_factory_.GetWeakPtr()));
-  find_tabs_->SetTooltipText(u"Find tabs in this Space (⇧⌘A)");
+  find_tabs_->SetTooltipText(u"Find tabs in this Space (" + find_key + u")");
   find_tabs_->GetViewAccessibility().SetName(u"Find tabs in this Space");
-  split_selected_ = control(width >= 440 ? u"Split beside  ⌥ Return" : u"Split",
-                            u"Split with current tab",
-                            base::BindRepeating(&CommandBar::SplitSelected,
-                                                weak_factory_.GetWeakPtr()));
+  const auto split_key =
+      ui::Accelerator(ui::VKEY_RETURN, ui::EF_ALT_DOWN).GetShortcutText();
+  split_selected_ =
+      control(width >= 440 ? u"Split beside  " + split_key : u"Split",
+              u"Split with current tab",
+              base::BindRepeating(&CommandBar::SplitSelected,
+                                  weak_factory_.GetWeakPtr()));
   previous_ = control(u"←", u"Previous results",
                       base::BindRepeating(&CommandBar::ChangeResultPage,
                                           weak_factory_.GetWeakPtr(), false));
@@ -1381,8 +1389,9 @@ bool CommandBar::HandleKeyEvent(views::Textfield*, const ui::KeyEvent& event) {
   if (query_->IsIMEComposing())
     return false;
   // While this bubble owns focus, the normal window accelerator may not run.
-  if (scope_ && event.IsCommandDown() && !event.IsControlDown() &&
-      !event.IsAltDown()) {
+  constexpr int kModifiers = ui::EF_COMMAND_DOWN | ui::EF_CONTROL_DOWN |
+                             ui::EF_ALT_DOWN | ui::EF_ALTGR_DOWN;
+  if (scope_ && (event.flags() & kModifiers) == ui::EF_PLATFORM_ACCELERATOR) {
     if (event.key_code() == ui::VKEY_A && event.IsShiftDown()) {
       return Refocus(Mode::kFindTabs);
     }

@@ -64,6 +64,7 @@
 #include "personal/github_folder.h"
 #include "personal/identity.h"
 #include "personal/model_frame_snapshot.h"
+#include "personal/profile_directory.h"
 #include "ui/base/base_window.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/display/screen.h"
@@ -239,7 +240,7 @@ bool WorkspaceController::PublishImportedSpaces(
   if (shutting_down_ || !profile || !profile->IsRegularProfile() ||
       spaces.empty())
     return false;
-  auto directory = profile->GetPath().BaseName().value();
+  auto directory = profile->GetPath().BaseName().AsUTF8Unsafe();
   const auto& catalog = g_browser_process->local_state()->GetDict(kSpacesPref);
   for (const auto [id, entry] : catalog) {
     if (entry.is_dict() && entry.GetDict().FindString("profile") &&
@@ -476,9 +477,12 @@ std::vector<Space> WorkspaceController::Spaces() {
     const auto* directory = dict->FindString("profile");
     if (!name || !directory || !IsValidSpaceName(*name))
       continue;
-    base::FilePath relative(*directory);
+    if (!IsProfileDirectoryComponent(*directory) ||
+        !base::IsStringUTF8(*directory))
+      continue;
+    const auto relative = base::FilePath::FromUTF8Unsafe(*directory);
     if (relative.IsAbsolute() || relative.ReferencesParent() ||
-        relative.BaseName() != relative || directory->empty())
+        relative.BaseName() != relative)
       continue;
     auto path = manager->user_data_dir().Append(relative);
     if (!manager->GetProfileAttributesStorage().GetProfileAttributesWithPath(
@@ -540,7 +544,8 @@ std::vector<Space> WorkspaceController::Spaces() {
 }
 Space WorkspaceController::SpaceForBrowser(BrowserWindowInterface* browser) {
   const auto id = SpaceIdentity::GetId(browser);
-  const auto directory = browser->GetProfile()->GetPath().BaseName().value();
+  const auto directory =
+      browser->GetProfile()->GetPath().BaseName().AsUTF8Unsafe();
   for (const auto& space : Spaces())
     if (space.id == id && space.profile_directory == directory)
       return space;
@@ -548,7 +553,7 @@ Space WorkspaceController::SpaceForBrowser(BrowserWindowInterface* browser) {
           "", ""};
 }
 std::string WorkspaceController::AccountName(BrowserWindowInterface* browser) {
-  if (browser->GetProfile()->GetPath().BaseName().value() == "Default")
+  if (browser->GetProfile()->GetPath().BaseName().AsUTF8Unsafe() == "Default")
     return "Personal";
   auto* entry =
       g_browser_process->profile_manager()
@@ -1118,7 +1123,7 @@ void WorkspaceController::SelectInternal(
       const auto destination = std::ranges::find_if(
           spaces, [&](const Space& space) { return space.id == id; });
       if (destination == spaces.end() ||
-          found->GetProfile()->GetPath().BaseName().value() !=
+          found->GetProfile()->GetPath().BaseName().AsUTF8Unsafe() !=
               destination->profile_directory) {
         error_ = "This space is unavailable.";
         return finish(false);
@@ -1146,7 +1151,7 @@ void WorkspaceController::SelectInternal(
       continue;
     auto* manager = g_browser_process->profile_manager();
     manager->LoadProfileByPath(
-        manager->user_data_dir().Append(space.profile_directory), false,
+        manager->user_data_dir().AppendUTF8(space.profile_directory), false,
         base::BindOnce(
             [](WorkspaceController* self, uint64_t expected, Space target,
                std::optional<GURL> url,
@@ -1180,7 +1185,7 @@ BrowserWindowInterface* WorkspaceController::OpenSpace(
   if (!current())
     return nullptr;
   if (!profile || !profile->IsRegularProfile() ||
-      profile->GetPath().BaseName().value() != space.profile_directory ||
+      profile->GetPath().BaseName().AsUTF8Unsafe() != space.profile_directory ||
       GetBrowserWindowCreationStatusForProfile(*profile) !=
           BrowserWindowInterface::CreationStatus::kOk) {
     error_ = "The space profile could not be opened.";
@@ -1288,7 +1293,7 @@ void WorkspaceController::Create(BrowserWindowInterface* source,
               "", ""};
   if (!isolated) {
     space.profile_directory =
-        source->GetProfile()->GetPath().BaseName().value();
+        source->GetProfile()->GetPath().BaseName().AsUTF8Unsafe();
     SaveSpace(space);
     OpenSpace(space, source->GetProfile());
     return;
@@ -1304,7 +1309,8 @@ void WorkspaceController::Create(BrowserWindowInterface* source,
               self->changed_.Notify();
               return;
             }
-            created.profile_directory = profile->GetPath().BaseName().value();
+            created.profile_directory =
+                profile->GetPath().BaseName().AsUTF8Unsafe();
             SaveSpace(created);
             if (self->operation_ == expected)
               self->OpenSpace(created, profile);
@@ -1384,7 +1390,8 @@ std::string WorkspaceController::CheckSpaceDeletion(
   if (auto error = EmptySpaceError(browser, expected_id); !error.empty())
     return error;
   const auto spaces = Spaces();
-  const auto directory = browser->GetProfile()->GetPath().BaseName().value();
+  const auto directory =
+      browser->GetProfile()->GetPath().BaseName().AsUTF8Unsafe();
   const auto target = std::ranges::find_if(spaces, [&](const Space& space) {
     return space.id != expected_id && space.profile_directory == directory;
   });

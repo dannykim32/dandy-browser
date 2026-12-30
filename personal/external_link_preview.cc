@@ -390,7 +390,7 @@ bool OpenPreview(Profile* profile,
   std::optional<size_t> selected;
   for (size_t index = 0; index < spaces.size(); ++index) {
     if (spaces[index].profile_directory !=
-        profile->GetPath().BaseName().value())
+        profile->GetPath().BaseName().AsUTF8Unsafe())
       continue;
     if (!selected)
       selected = index;

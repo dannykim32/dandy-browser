@@ -26,6 +26,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/timer/timer.h"
 #include "base/uuid.h"
+#include "build/build_config.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/browser_process.h"
@@ -153,6 +154,10 @@ constexpr int kHighlightsRevision = 19;
 constexpr char kHighlightsSeen[] = "personal.whats_new_seen";
 constexpr int kOtherWindowFirst = 2000;
 constexpr int kOtherWindowEnd = 3000;
+// Mac-only aliases rely on Command and Control being different keys.
+// On Windows retain Ctrl+N, Ctrl+S, Ctrl+digits and Ctrl+Shift+/- for
+// New Window, Save, tab selection and zoom.
+constexpr bool kMacShortcuts = BUILDFLAG(IS_MAC);
 constexpr int kSpaceModifiers = ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN;
 ui::Accelerator SpaceAccelerator(size_t index) {
   return ui::Accelerator(static_cast<ui::KeyboardCode>(ui::VKEY_1 + index),
@@ -332,7 +337,8 @@ class Sidebar final : public views::View,
     // Chromium's first-run sentinel handles restarts. A populated catalog
     // also excludes upgrades, later windows and profile switches in this run.
     if (first_run::IsChromeFirstRun() && UseShell(browser_) &&
-        browser_->GetProfile()->GetPath().BaseName().value() == "Default" &&
+        browser_->GetProfile()->GetPath().BaseName().AsUTF8Unsafe() ==
+            "Default" &&
         WorkspaceController::Get().Spaces().empty()) {
       AddWelcome(contents);
     }
@@ -371,7 +377,8 @@ class Sidebar final : public views::View,
         u"Undo last sidebar organization edit");
     undo_organization_->SetVisible(false);
     empty_saved_ = contents->AddChildView(std::make_unique<views::Label>(
-        u"⌘D to pin · Right-click a tab for Favorites"));
+        PinTabAccelerator().GetShortcutText() +
+        u" to pin · Right-click a tab for Favorites"));
     empty_saved_->SetMultiLine(true);
     empty_saved_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     empty_saved_->SetBorder(
@@ -424,7 +431,11 @@ class Sidebar final : public views::View,
         u"＋ New tab",
         base::BindRepeating(&Sidebar::NewTab, base::Unretained(this))));
     new_tab_->SetLabelStyle(views::style::STYLE_BODY_2_MEDIUM);
-    new_tab_->SetTooltipText(u"New tab (⌘T)");
+    new_tab_->SetTooltipText(
+        u"New tab (" +
+        ui::Accelerator(ui::VKEY_T, ui::EF_PLATFORM_ACCELERATOR)
+            .GetShortcutText() +
+        u")");
     status_ = AddChildView(std::make_unique<views::Label>());
     status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
     status_->SetMultiLine(true);
@@ -488,7 +499,8 @@ class Sidebar final : public views::View,
     downloads_->SetMinSize(gfx::Size(34, 34));
     downloads_->SetMaxSize(gfx::Size(34, 34));
     downloads_->GetViewAccessibility().SetName(u"Downloads");
-    downloads_->SetTooltipText(u"Show downloads (⇧⌘J)");
+    downloads_->SetTooltipText(kMacShortcuts ? u"Show downloads (⇧⌘J)"
+                                             : u"Show downloads (Ctrl+J)");
     recent_tabs_ = std::make_unique<RecentTabNavigation>(
         browser_, this,
         base::BindRepeating(&Sidebar::RecentTitle, base::Unretained(this)));
@@ -526,11 +538,13 @@ class Sidebar final : public views::View,
           &Sidebar::QueueRefresh, weak_factory_.GetWeakPtr()));
     AddAccelerator(ui::Accelerator(ui::VKEY_L, ui::EF_CONTROL_DOWN));
     AddAccelerator(SidebarAccelerator());
-    AddAccelerator(ArcSidebarAccelerator());
-    AddAccelerator(BlankWindowAccelerator());
+    if constexpr (kMacShortcuts) {
+      AddAccelerator(ArcSidebarAccelerator());
+      AddAccelerator(BlankWindowAccelerator());
+      AddAccelerator(AddSplitAccelerator());
+      AddAccelerator(CloseSplitAccelerator());
+    }
     AddAccelerator(QuickWindowAccelerator());
-    AddAccelerator(AddSplitAccelerator());
-    AddAccelerator(CloseSplitAccelerator());
     for (size_t i = 0; i < 2; ++i)
       AddAccelerator(SplitPaneAccelerator(i));
     AddAccelerator(CycleSplitAccelerator(false));
@@ -549,7 +563,8 @@ class Sidebar final : public views::View,
     AddAccelerator(LastSidebarItemAccelerator(true));
     for (size_t i = 0; i < 9; ++i) {
       AddAccelerator(SpaceAccelerator(i));
-      AddAccelerator(ArcSpaceAccelerator(i));
+      if constexpr (kMacShortcuts)
+        AddAccelerator(ArcSpaceAccelerator(i));
     }
     Refresh();
     recent_tabs_->RecordActiveTab();
@@ -563,13 +578,15 @@ class Sidebar final : public views::View,
     views::View::AddedToWidget();
     // Option-N can be consumed as a composition key by the first responder.
     // Reserve this exact chord only while the Space sidebar is attached.
-    GetFocusManager()->RegisterAccelerator(
-        TildeAccelerator(), ui::AcceleratorManager::kHighPriority, this);
+    if constexpr (kMacShortcuts)
+      GetFocusManager()->RegisterAccelerator(
+          TildeAccelerator(), ui::AcceleratorManager::kHighPriority, this);
     RestoreModelPairings(browser_);
     QueueRefresh();
   }
   void RemovedFromWidget() override {
-    GetFocusManager()->UnregisterAccelerator(TildeAccelerator(), this);
+    if constexpr (kMacShortcuts)
+      GetFocusManager()->UnregisterAccelerator(TildeAccelerator(), this);
     if (recent_tabs_)
       recent_tabs_->Finish();
     views::View::RemovedFromWidget();
@@ -591,26 +608,30 @@ class Sidebar final : public views::View,
       ShowCommandBar(CommandBar::Mode::kEditAddress);
       return true;
     }
-    if (accelerator == BlankWindowAccelerator() ||
-        accelerator == QuickWindowAccelerator() ||
-        (accelerator == TildeAccelerator() && IsQuickLookupDeadKey(browser_))) {
-      RunCommandBarAction(accelerator == BlankWindowAccelerator()
-                              ? CommandBarAction::kBlankWindow
-                              : CommandBarAction::kQuickWindow);
+    if (accelerator == QuickWindowAccelerator() ||
+        (kMacShortcuts && accelerator == TildeAccelerator() &&
+         IsQuickLookupDeadKey(browser_))) {
+      RunCommandBarAction(CommandBarAction::kQuickWindow);
       return true;
     }
     if (accelerator == SidebarAccelerator() ||
-        accelerator == ArcSidebarAccelerator()) {
+        (kMacShortcuts && accelerator == ArcSidebarAccelerator())) {
       ToggleSidebar();
       return true;
     }
-    if (accelerator == AddSplitAccelerator()) {
-      AddSplitView(browser_);
-      return true;
-    }
-    if (accelerator == CloseSplitAccelerator()) {
-      CloseActiveSplitPane(browser_);
-      return true;
+    if constexpr (kMacShortcuts) {
+      if (accelerator == BlankWindowAccelerator()) {
+        RunCommandBarAction(CommandBarAction::kBlankWindow);
+        return true;
+      }
+      if (accelerator == AddSplitAccelerator()) {
+        AddSplitView(browser_);
+        return true;
+      }
+      if (accelerator == CloseSplitAccelerator()) {
+        CloseActiveSplitPane(browser_);
+        return true;
+      }
     }
     for (size_t i = 0; i < 2; ++i)
       if (accelerator == SplitPaneAccelerator(i)) {
@@ -652,7 +673,7 @@ class Sidebar final : public views::View,
     const auto spaces = WorkspaceController::Get().Spaces();
     for (size_t i = 0; i < spaces.size() && i < 9; ++i) {
       if (accelerator == SpaceAccelerator(i) ||
-          accelerator == ArcSpaceAccelerator(i)) {
+          (kMacShortcuts && accelerator == ArcSpaceAccelerator(i))) {
         SelectSpace(spaces[i].id);
         return true;
       }
@@ -673,13 +694,14 @@ class Sidebar final : public views::View,
   }
   bool GetAcceleratorForCommandId(int command,
                                   ui::Accelerator* accelerator) const override {
-    if (command == kQuickLookup || command == kBlankWindow) {
+    if (command == kQuickLookup || (kMacShortcuts && command == kBlankWindow)) {
       *accelerator = command == kQuickLookup ? QuickWindowAccelerator()
                                              : BlankWindowAccelerator();
       return true;
     }
     if (command == 13) {
-      *accelerator = ArcSidebarAccelerator();
+      *accelerator =
+          kMacShortcuts ? ArcSidebarAccelerator() : SidebarAccelerator();
       return true;
     }
     if (command >= 1000 && command < 1009) {
@@ -2467,7 +2489,9 @@ class Sidebar final : public views::View,
               SpaceVectorIcon(space), SpaceInk(space, palette_.surface), 18));
       auto tooltip = base::UTF8ToUTF16(space.DisplayName());
       if (index < 9)
-        tooltip += u" · " + ArcSpaceAccelerator(index).GetShortcutText();
+        tooltip += u" · " + (kMacShortcuts ? ArcSpaceAccelerator(index)
+                                           : SpaceAccelerator(index))
+                                .GetShortcutText();
       button->SetTooltipText(tooltip);
       button->GetViewAccessibility().SetName(
           base::UTF8ToUTF16(space.DisplayName()));
@@ -2531,10 +2555,12 @@ class Sidebar final : public views::View,
         ui::ImageModel::FromVectorIcon(kDownloadIcon, palette_.muted, 19));
     downloads_->SetEnabled(chrome::IsCommandEnabled(browser_, IDC_SHOW_DOWNLOADS));
     clear_temporary_->SetText(temporary_clear_->can_undo() ? u"Undo" : u"Clear");
+    const auto clear_key = ClearTemporaryAccelerator().GetShortcutText();
     clear_temporary_->SetTooltipText(
         temporary_clear_->can_undo()
-            ? u"Undo clear of Temporary tabs · ⇧⌘K"
-            : u"Clear eligible Temporary tabs · ⇧⌘K (Undo for 20 seconds)");
+            ? u"Undo clear of Temporary tabs · " + clear_key
+            : u"Clear eligible Temporary tabs · " + clear_key +
+                  u" (Undo for 20 seconds)");
     clear_temporary_->GetViewAccessibility().SetName(
         temporary_clear_->can_undo() ? u"Undo clear of Temporary tabs"
                                      : u"Clear Temporary tabs");
@@ -3360,7 +3386,7 @@ class Sidebar final : public views::View,
     const auto at = std::ranges::find(spaces, target.space, &Space::id);
     if (at == spaces.end() ||
         at->profile_directory !=
-            browser_->GetProfile()->GetPath().BaseName().value())
+            browser_->GetProfile()->GetPath().BaseName().AsUTF8Unsafe())
       return;
     WorkspaceController::Get().SelectForMove(
         at->id, base::BindOnce(&Sidebar::FinishTransfer,

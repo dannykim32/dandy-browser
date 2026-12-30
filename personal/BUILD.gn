@@ -456,6 +456,7 @@ source_set("identity") {
 
 source_set("workspace") {
   sources = [
+    "profile_directory.h",
     "workspace.cc",
     "workspace.h",
     "workspace_mac.mm",

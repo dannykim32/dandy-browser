@@ -672,7 +672,8 @@ class Lease {
   std::string SpaceHint() const {
     for (const auto& space : WorkspaceController::Get().Spaces()) {
       if (space.id == space_ &&
-          space.profile_directory == profile_->GetPath().BaseName().value()) {
+          space.profile_directory ==
+              profile_->GetPath().BaseName().AsUTF8Unsafe()) {
         return "Ask the user to select the paired Space “" +
                space.DisplayName() +
                "” in a regular Dandy window, then retry. No Space was "

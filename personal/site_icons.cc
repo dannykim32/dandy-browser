@@ -45,7 +45,8 @@ bool Allowed(Profile* profile, const std::string& space) {
   for (const auto& s : WorkspaceController::Get().Spaces()) {
     if (s.id == space)
       return s.fetch_site_icons &&
-             s.profile_directory == profile->GetPath().BaseName().value();
+             s.profile_directory ==
+                 profile->GetPath().BaseName().AsUTF8Unsafe();
   }
   return false;
 }

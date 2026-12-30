@@ -59,7 +59,7 @@ ShellPalette Palette(BrowserWindowInterface* browser, bool dark) {
   // The native toolbar follows system appearance. Keep a separate mint
   // default for other profiles, even when a user renames their Space.
   if (theme.empty() &&
-      browser->GetProfile()->GetPath().BaseName().value() == "Default") {
+      browser->GetProfile()->GetPath().BaseName().AsUTF8Unsafe() == "Default") {
     return dark ? ShellPalette{0xff10231f, 0xffeefff9, 0xffb6d8cd,
                                0xff26584b, 0xff1b3932, 0xffffd36a}
                 : ShellPalette{0xffe1eee7, 0xff102d26, 0xff3b5e54,

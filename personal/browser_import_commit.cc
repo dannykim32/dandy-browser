@@ -67,8 +67,9 @@ void Populate(Plan plan,
       std::move(done).Run({});
       return;
     }
-    spaces.push_back({id, entry.name, profile->GetPath().BaseName().value(),
-                      entry.theme, ""});
+    spaces.push_back({id, entry.name,
+                      profile->GetPath().BaseName().AsUTF8Unsafe(), entry.theme,
+                      ""});
   }
   for (const auto [key, value] : plan.settings) {
     auto* pref = prefs->FindPreference(key);
