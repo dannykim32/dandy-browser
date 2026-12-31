@@ -51,6 +51,11 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, TourIsLocalAndReversible) {
         if (!current.offsetHeight || document.querySelector('main').offsetHeight ||
             document.querySelectorAll('section:target').length !== 1)
           return false;
+        if (id === 'assistants') {
+          const choice = current.querySelector('a[href="chrome://settings/defaultBrowser"]');
+          if (!choice?.offsetHeight || !current.querySelector('nav a[href="#home"]'))
+            return false;
+        }
         current.querySelector('summary').click();
         if (!current.querySelector('details').open) return false;
         current.querySelector('summary').click();

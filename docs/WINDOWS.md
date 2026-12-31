@@ -96,6 +96,12 @@ In a disposable English-language Windows desktop, extract a trusted preview and 
 
 The script sends keyboard shortcuts to a new browser process, with a foreground process check before each sequence. It checks mirror creation and closure, creates a second Space, switches twice, closes the last window and repeats the switches after a restart. A clean run prints three PASS lines. On failure inspect the disposable guest before removing it. The script leaves the temporary profile in place and never force-closes a browser.
 
+### Native windows
+
+Regular Windows 11 windows use the system title bar, caption controls and resize borders. Windows handles snapping. Fullscreen removes the frame. On Windows 11 22H2 and later the title bar requests Mica. The OS chooses the material and can render a solid background. Private windows, standalone windows, popups and web apps retain Chromium's existing frame.
+
+The packaged app uses its registered taskbar identity. **Ctrl+T → >tour** offers to open Windows Settings for the installed app. Only the user can choose **Set default**. Portable builds omit this option. See [the Windows regression guide](WINDOWS_REGRESSION.md) to test these paths.
+
 ### Results on Windows Server 2025 x64
 
 Chromium 160.0.8195.44 passed six organization checks and 188 session tests on a component build. On a fresh VM, the standalone preview passed the five packaged checks, both local page loads, the desktop script and a six-minute open-window check. Its default profile used `Dandy Dev`. The temporary launcher left the regular profile directories alone and the default HTTPS handler stayed unchanged.
@@ -105,6 +111,8 @@ The Windows build enables the Chromium network sandbox by default, subject to th
 The server desktop exercised Split View across Space changes, a loopback page and form, a file download with a content check, the Downloads view, pinned tabs after restart, opening and closing Incognito, and native window controls. This leaves hardware rendering and notifications on client Windows to verify. One direct executable launch took more than 30 seconds to finish shutting down. Further runs exited normally in under a second. Repeat on a physical PC before relying on shutdown timing.
 
 ### Results on Windows 11 Enterprise x64
+
+The native-frame build passed five offline programs and two headless launches on a fresh-profile rerun using the [MSIX regression kit](WINDOWS_REGRESSION.md). The first attempt stalled on a blank page for more than eight minutes and was stopped. The emulated guest logged a network-service restart and GPU and model backend errors. We could not establish a cause. A separate visible run showed the native Snap Layouts flyout when hovering over Maximize. The short restored window required scrolling in the welcome panel. At 800 × 600 maximized, Start fresh was fully visible and worked. Repeat on a cold Windows 11 device with hardware graphics before public distribution.
 
 The emulated evaluation guest ran the same private ZIP on an 800 × 600 desktop. All five programs and both headless loads passed. In a fresh visible window, Start fresh dismissed the welcome panel, the sample link opened, text entry worked and Ctrl+L selected the full address. Ctrl+N opened another window in the same Space. Selecting the original tab there loaded a separate view with an empty field. Closing the second window left the first window’s draft intact. The draft is local to its page, so this check does not imply draft syncing or persistence across restarts.
 

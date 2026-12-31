@@ -16,6 +16,12 @@
 #include "content/public/browser/web_ui_data_source.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 
+#if BUILDFLAG(IS_WIN)
+#include "base/strings/escape.h"
+#include "base/strings/utf_string_conversions.h"
+#include "personal/package_identity_win.h"
+#endif
+
 namespace personal {
 namespace {
 #if BUILDFLAG(IS_WIN)
@@ -39,12 +45,14 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <article aria-label="Dandy tour">
 <header><strong>Dandy</strong><a href="#home">Back to New Tab</a></header>
 <section id="spaces" tabindex="-1">
-<small>Windows development preview</small>
+<small>Windows preview</small>
 <h2>Keep two pages in view.</h2>
 <p>Open two pages. Drag one tab onto the other in the sidebar to see them side by side.</p>
 <p>Keep related tabs in a Space. Use the icons at the bottom of the sidebar to switch Spaces.</p>
 <p>Type <kbd>&gt;</kbd> after <kbd>Ctrl + T</kbd> to find commands like Space color and New folder.</p>
-<p>This build is for testing with sample data. Updates and assistant connections are unavailable.</p>
+<p>Use sample data in this preview. Assistant connections are unavailable.</p>
+<!--default-choice-->
+<nav><a href="#home">Finish tour ✓</a></nav>
 </section></article></body></html>)HTML";
 #else
 constexpr std::string_view kHtml = R"HTML(<!doctype html>
@@ -136,6 +144,11 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 
 <p>Dandy can return just the relevant controls and text. Claude Code completed 12 of 12 tasks with each connector across three chats. We counted browser requests and replies, excluding the rest of the conversation. Results vary by task.</p>
 <p>We tested Dandy Beta 12 with connector 0.7.1 and agent-browser 0.45.1 on Chrome. Both left the four requested result tabs open in each chat.</p></details>
+<div class="choice">
+<h3>Open links in Dandy?</h3>
+<p>Choose Dandy to open links from email and other apps. You can change this later.</p>
+<a href="chrome://settings/defaultBrowser">Make Dandy my default <span aria-hidden="true">→</span></a>
+</div>
 <nav><a href="#privacy">← Privacy</a><a href="#home">Finish tour ✓</a></nav>
 </section>
 </article>
@@ -232,6 +245,25 @@ figure div:first-of-type::after { width: 19.46%; background: #9ae6c2; }
 }
 )CSS";
 
+std::string StartPageHtml() {
+  std::string page(kHtml);
+#if BUILDFLAG(IS_WIN)
+  const auto id = PackageAppId();
+  if (!id.empty()) {
+    constexpr std::string_view slot = "<!--default-choice-->";
+    const auto escaped = base::EscapeQueryParamValue(base::WideToUTF8(id), false);
+    page.replace(page.find(slot), slot.size(),
+                 R"HTML(<div class="choice">
+<h3>Open links in Dandy?</h3>
+<p>In Windows Settings, choose <b>Set default</b> to open links from email and other apps in Dandy.</p>
+<a href="ms-settings:defaultapps?registeredAUMID=)HTML" +
+                     escaped + R"HTML(">Make Dandy my default <span aria-hidden="true">→</span></a>
+</div>)HTML");
+  }
+#endif
+  return page;
+}
+
 std::string_view ResourcePath(const std::string& path) {
   // WebUI may include the fragment on a direct load or a restored tour tab.
   return std::string_view(path).substr(0, path.find_first_of("?#"));
@@ -253,7 +285,8 @@ void ConfigureStartPage(Profile* profile, content::WebUIDataSource* source) {
           [](const std::string& path,
              content::WebUIDataSource::GotDataCallback callback) {
             std::string body(
-                ResourcePath(path) == "personal-start.css" ? kCss : kHtml);
+                ResourcePath(path) == "personal-start.css" ? std::string(kCss)
+                                                           : StartPageHtml());
             std::move(callback).Run(
                 base::MakeRefCounted<base::RefCountedString>(std::move(body)));
           }));

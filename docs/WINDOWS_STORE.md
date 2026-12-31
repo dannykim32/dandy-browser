@@ -83,4 +83,8 @@ On a disposable Windows Server 2025 x64 desktop a standard user installed 1.0.1.
 
 With test profiles, Chrome and Arc imports left the seven synthetic source files unchanged. A 1024 × 768 display exposed clipped import dialogs. We switched to Chromium's browser-modal host and rebuilt. An in-place update to 1.0.3.0 preserved the imported Chrome pin and both Arc Spaces. All three import dialogs fit inside the work area. Windows blocked both downgrade attempts.
 
-These are lab versions with disposable signing. The Windows 11 emulator exercised the earlier ZIP only. Store servicing, physical hardware and real sites still need separate checks.
+These are lab versions with disposable signing. The Windows 11 emulator runs the browser extracted from the verified Store layout without Store activation. Store servicing, physical hardware and real sites still need separate checks.
+
+The frame build passed both desktop runs on the server. The lab upgrade retained the pin and both Spaces and left HTTP and HTTPS unchanged. The packaged taskbar ID matched the registration. Dragging the title and bottom corner, maximizing, restoring, snapping left with Win+Left and entering and exiting fullscreen all worked. DWM reported the requested main-window material. The server rendered a solid title bar.
+
+[Repeatable VM checks](WINDOWS_REGRESSION.md) cover browser restarts and lab package servicing.

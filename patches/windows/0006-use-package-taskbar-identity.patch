@@ -1,0 +1,26 @@
+diff --git a/chrome/browser/ui/views/frame/browser_window_property_manager_win.cc b/chrome/browser/ui/views/frame/browser_window_property_manager_win.cc
+--- a/chrome/browser/ui/views/frame/browser_window_property_manager_win.cc
++++ b/chrome/browser/ui/views/frame/browser_window_property_manager_win.cc
+@@ -23,4 +23,5 @@
+ #include "components/prefs/pref_service.h"
+ #include "extensions/browser/extension_registry.h"
++#include "personal/package_identity_win.h"
+ #include "ui/base/win/shell.h"
+ #include "ui/views/win/hwnd_util.h"
+@@ -53,4 +54,16 @@
+   const BrowserWindowInterface* browser = view_->browser();
+   Profile* profile = const_cast<Profile*>(browser->GetProfile());
++
++  // Explorer cannot read a profile icon through MSIX file virtualization.
++  // Let the package registration supply the icon and relaunch target. Keep
++  // Chromium's distinct app identities for PWAs and unpackaged builds.
++  if (browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL ||
++      browser->GetType() == BrowserWindowInterface::Type::TYPE_POPUP) {
++    const auto package_id = personal::PackageAppId();
++    if (!package_id.empty()) {
++      ui::win::SetAppDetailsForWindow(package_id, {}, 0, {}, {}, hwnd_);
++      return;
++    }
++  }
+ 
+   // Set the app user model id for this application to that of the application

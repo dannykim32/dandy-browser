@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Dandy offline browser check</title>
+<label for="sample">Sample</label><input id="sample" autocomplete="off">
+<output id="result">Not run</output>
+<script>
+document.currentScript.remove();
+const field = document.getElementById("sample");
+field.focus();
+field.value = "Example";
+field.setSelectionRange(1, 4);
+if (field.value.slice(field.selectionStart, field.selectionEnd) !== "xam") {
+  throw new Error("Selection failed");
+}
+const key = "dandy-regression";
+const first = location.search === "?first";
+const value = localStorage.getItem(key);
+if (first && value === null) {
+  localStorage.setItem(key, "saved");
+  document.getElementById("result").textContent = "DANDY_INITIAL_OK";
+} else if (!first && value === "saved") {
+  localStorage.removeItem(key);
+  document.getElementById("result").textContent = "DANDY_RESTART_OK";
+}
+</script>
+</html>
