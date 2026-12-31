@@ -689,7 +689,10 @@ source_set("browser_import") {
       "browser_import_win.cc",
       "windows_import_paths.h",
     ]
-    deps += [ "//ui/views" ]
+    deps += [
+      "//components/constrained_window",
+      "//ui/views",
+    ]
   }
 }
 

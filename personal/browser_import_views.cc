@@ -14,6 +14,7 @@
 #include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "components/constrained_window/constrained_window_views.h"
 #include "personal/workspace.h"
 #include "ui/base/base_window.h"
 #include "ui/base/interaction/element_identifier.h"
@@ -22,7 +23,6 @@
 #include "ui/base/models/simple_combobox_model.h"
 #include "ui/views/bubble/bubble_dialog_model_host.h"
 #include "ui/views/widget/widget.h"
-#include "ui/views/window/dialog_delegate.h"
 
 namespace personal::migration {
 namespace {
@@ -61,8 +61,9 @@ void Present(Owner owner, std::unique_ptr<ui::DialogModel> model) {
   auto host = views::BubbleDialogModelHost::CreateModal(
       std::move(model), ui::mojom::ModalType::kWindow);
   host->set_fixed_width(440);
-  views::DialogDelegate::CreateDialogWidget(std::move(host), window,
-                                            parent->GetNativeView())
+  // The browser host positions the dialog relative to this window and
+  // tracks moves. A bare widget can straddle the desktop origin on Windows.
+  constrained_window::CreateBrowserModalDialogViews(std::move(host), window)
       ->Show();
 }
 
