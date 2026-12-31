@@ -1,0 +1,42 @@
+diff --git a/chrome/install_static/chromium_install_modes.h b/chrome/install_static/chromium_install_modes.h
+--- a/chrome/install_static/chromium_install_modes.h
++++ b/chrome/install_static/chromium_install_modes.h
+@@ -22,5 +22,9 @@
+ // The brand-specific product name to be included as a component of the install
+ // and user data directory paths.
++#if defined(COMPONENT_BUILD)
+ inline constexpr wchar_t kProductPathName[] = L"Dandy Dev";
++#else
++inline constexpr wchar_t kProductPathName[] = L"Dandy Browser";
++#endif
+ 
+ // The brand-specific safe browsing client name.
+@@ -55,13 +59,20 @@
+         .app_guid =
+             L"",  // Empty app_guid since no integration with Google Update.
+-        .base_app_name = L"Dandy Dev",              // A distinct base_app_name.
+-        .base_app_id = L"DandyDev",                // A distinct base_app_id.
+-        .browser_prog_id_prefix = L"DandyDevHTM",  // Browser ProgID prefix.
+-        .browser_prog_id_description =
+-            L"Dandy Dev HTML Document",  // Browser ProgID description.
++        .base_app_name = kProductPathName,
++#if defined(COMPONENT_BUILD)
++        .base_app_id = L"DandyDev",
++        .browser_prog_id_prefix = L"DandyDevHTM",
++        .browser_prog_id_description = L"Dandy Dev HTML Document",
+         .direct_launch_url_scheme = "dandy-dev",
+-        .pdf_prog_id_prefix = L"DandyDevPDF",  // PDF ProgID prefix.
+-        .pdf_prog_id_description =
+-            L"Dandy Dev PDF Document",  // PDF ProgID description.
++        .pdf_prog_id_prefix = L"DandyDevPDF",
++        .pdf_prog_id_description = L"Dandy Dev PDF Document",
++#else
++        .base_app_id = L"DandyBrowser",
++        .browser_prog_id_prefix = L"DandyBrowserHTM",
++        .browser_prog_id_description = L"Dandy Browser HTML Document",
++        .direct_launch_url_scheme = "dandy-browser",
++        .pdf_prog_id_prefix = L"DandyBrowserPDF",
++        .pdf_prog_id_description = L"Dandy Browser PDF Document",
++#endif
+         .active_setup_guid =
+             L"{7D2B3E1D-D096-4594-9D8F-A6667F12E0AC}",  // Active Setup

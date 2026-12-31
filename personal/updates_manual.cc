@@ -6,8 +6,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "components/version_info/version_info.h"
 
-// Windows development builds have no trusted binary update channel. Hide
-// the update controls and never request the Sparkle feed or run an installer.
+// Windows packages are serviced outside Dandy. Never request the Mac feed.
 namespace personal::updates {
 base::CallbackListSubscription Observe(base::RepeatingClosure) {
   return {};
@@ -22,8 +21,12 @@ std::u16string RestartLabel() {
   return {};
 }
 std::u16string InstalledBuild() {
-  return base::UTF8ToUTF16(version_info::GetVersionNumber()) +
-         u" (Windows development)";
+#if defined(COMPONENT_BUILD)
+  constexpr char16_t kLabel[] = u" (Windows development)";
+#else
+  constexpr char16_t kLabel[] = u" (Windows)";
+#endif
+  return base::UTF8ToUTF16(version_info::GetVersionNumber()) + kLabel;
 }
 bool Automatic() {
   return false;

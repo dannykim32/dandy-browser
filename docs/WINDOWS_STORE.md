@@ -43,6 +43,15 @@ python3 scripts/windows/stage_msix.py .build/windows/Dandy-Preview-x64.zip .buil
 
 5. The packer checks the SDK signature and compares each payload entry with the layout by SHA-256 before writing the final file. Check the transfer against the original layout separately. Record the output digest and inspect the identity. This command produces an unsigned package. A lab signature is for a disposable VM only. Never install a lab certificate on a tester's PC. For a public candidate use the Store identity and submit through Partner Center only after owner approval. Do not attach the unsigned MSIX to a GitHub release.
 
+6. Copy the unsigned MSIX back to the staging machine. Verify it against the **original** local layout and the same identity file. Use the SHA-256 printed by the SDK packaging script on Windows.
+
+```sh
+python3 scripts/windows/verify_msix.py Dandy.msix .build/windows/Layout \
+  --sha256 "$PACKAGED_SHA256" --version 1.0.1.0 --store-identity "$IDENTITY_FILE"
+```
+
+The comparison covers every file and the exact intended manifest before submission. A Store-signed download has different metadata. Test that download separately.
+
 ## Standard user acceptance
 
 - On a fresh supported Windows 11 x64 machine, install from the private Store audience. Leave Windows protections on. A block or publisher mismatch is a stop condition. No developer tools, Azure account or admin access should be needed to run Dandy.
@@ -66,7 +75,7 @@ Dandy is a desktop web browser for Windows 11 x64. It uses the full-trust capabi
 
 ### Before submitting this text
 
-Confirm the first-run labels, test the shortcuts with a Store-delivered build and use only verified Windows screenshots. Replace development identifiers and the Windows development label before the first audience build. Keep the profile path stable after that build. Review the Windows data flows separately from the Mac feature list, including any network requests, limits of protection and the effect of uninstalling.
+Confirm the first-run labels, test the shortcuts with a Store-delivered build and use only verified Windows screenshots. Confirm the standalone Windows label and the Dandy Browser profile path. Component builds retain their separate Dandy Dev identity. Keep the profile path stable after that build. Review the Windows data flows separately from the Mac feature list, including any network requests, limits of protection and the effect of uninstalling.
 
 ## Lab evidence on December 31, 2026
 

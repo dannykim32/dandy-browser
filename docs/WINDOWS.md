@@ -116,7 +116,7 @@ Use the [Store packaging and test guide](WINDOWS_STORE.md) for installer builds.
 
 ## Before offering a Windows download
 
-- Launch only on a disposable Windows user account with synthetic data. Confirm the ZIP uses `Dandy Dev` and the installed app uses its package-local profile, and existing Chromium profiles and file associations are unchanged. Keep the sandbox and OS protections enabled.
+- Launch only on a disposable Windows user account with synthetic data. Confirm component builds use `Dandy Dev`, standalone builds use `Dandy Browser` and the installed app uses package-local storage. Existing Chromium profiles and file associations must stay unchanged. Keep the sandbox and OS protections enabled.
 - Verify the frame, tab switching, Ctrl shortcuts, split view, Space changes during modal dialogs, quick lookup, extension popups, and actual Chrome and Arc imports. Validate Windows Arc storage and sidebar formats against an export with no personal data.
 - Verify URL handling, settings and site protection on Windows. The development build uses Chromium's normal external-link handling. The macOS assistant transport, Sparkle updater and macOS-only settings are excluded.
 - Validate the production Store identity, permissions, signing and update recovery before distribution. Do not run the stock Chromium installer or register the preview as a default browser.

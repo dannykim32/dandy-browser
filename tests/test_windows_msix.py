@@ -88,3 +88,39 @@ class WindowsPackage(unittest.TestCase):
                     msix.stage(src, hashlib.sha256(src.read_bytes()).hexdigest(),
                                dest, msix.LAB, "1.0.0.0")
             self.assertFalse(dest.exists())
+
+    def test_returned_store_package_must_match_local_inputs(self):
+        import verify_msix
+
+        data = dict(Name="12345.Dandy", Publisher="CN=Example", DisplayName="Dandy",
+                    PublisherDisplayName="Example")
+        version = "1.0.0.0"
+        with tempfile.TemporaryDirectory() as folder:
+            layout = Path(folder) / "Layout"
+            layout.mkdir()
+            xml = msix.manifest(msix.store_identity(data), version)
+            (layout / "AppxManifest.xml").write_bytes(xml.encode())
+            (layout / "test.txt").write_bytes(b"original")
+            package = Path(folder) / "Store.msix"
+
+            def archive(extra=False):
+                with zipfile.ZipFile(package, "w") as z:
+                    for file in layout.iterdir():
+                        z.write(file, file.name)
+                    z.writestr("AppxBlockMap.xml", b"")
+                    z.writestr("[Content_Types].xml", b"")
+                    if extra:
+                        z.writestr("unexpected", b"")
+                return hashlib.sha256(package.read_bytes()).hexdigest()
+
+            digest = archive()
+            self.assertEqual(verify_msix.verify(package, layout, data, version, digest.upper()), 2)
+            with self.assertRaisesRegex(ValueError, "digest"):
+                verify_msix.verify(package, layout, data, version, "0" * 64)
+            with self.assertRaisesRegex(ValueError, "identity"):
+                verify_msix.verify(package, layout, dict(data, Name="Other.App"), version, digest)
+            (layout / "test.txt").write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "Payload"):
+                verify_msix.verify(package, layout, data, version, digest)
+            with self.assertRaisesRegex(ValueError, "entries"):
+                verify_msix.verify(package, layout, data, version, archive(extra=True))
