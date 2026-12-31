@@ -24,6 +24,7 @@
 #include "base/time/time.h"
 #include "base/uuid.h"
 #include "base/values.h"
+#include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/lifetime/application_lifetime_desktop.h"
 #include "chrome/browser/lifetime/termination_notification.h"
@@ -1483,6 +1484,34 @@ void WorkspaceController::OnBrowserClosed(BrowserWindowInterface* browser) {
     other_window_.reset();
     RememberPresentedSpace();
   }
+#if BUILDFLAG(IS_WIN)
+  // An unselected Space has a hidden native window. Once the user closes
+  // the last visible window, leaving only those windows alive makes the
+  // next launch reuse a process with no presented Space. Wait for the
+  // close notification to unwind and recheck for newly opened windows.
+  if (!presented_ && !closing_all_ && !shutting_down_) {
+    auto close_if_idle = [](WorkspaceController* self) {
+      if (self->presented_ || self->closing_all_ || self->shutting_down_ ||
+          self->window_request_ || self->joining_ || self->other_window_)
+        return;
+      bool only_parked = false;
+      GlobalBrowserCollection::GetInstance()->ForEach(
+          [&](BrowserWindowInterface* candidate) {
+            auto* window = candidate->GetWindow();
+            only_parked = Eligible(candidate) && window &&
+                          !candidate->IsDeleteScheduled() &&
+                          !window->IsMinimized() && !window->IsVisible() &&
+                          !SpaceIdentity::GetId(candidate).empty();
+            return only_parked;
+          });
+      // Chromium still owns beforeunload and download cancellation.
+      if (only_parked)
+        chrome::CloseAllBrowsers();
+    };
+    base::SequencedTaskRunner::GetCurrentDefault()->PostNonNestableTask(
+        FROM_HERE, base::BindOnce(close_if_idle, base::Unretained(this)));
+  }
+#endif
 }
 void WorkspaceController::OnBrowserActivated(BrowserWindowInterface* browser) {
   if (joining_ || !Eligible(browser) || !browser->GetWindow()->IsVisible()) {

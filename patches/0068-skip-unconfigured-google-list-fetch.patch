@@ -1,7 +1,7 @@
 diff --git a/components/safe_browsing/core/browser/db/sb_protocol_config.cc b/components/safe_browsing/core/browser/db/sb_protocol_config.cc
 --- a/components/safe_browsing/core/browser/db/sb_protocol_config.cc
 +++ b/components/safe_browsing/core/browser/db/sb_protocol_config.cc
-@@ -6,8 +6,23 @@
+@@ -6,8 +6,28 @@
  
  #include <string>
  
@@ -12,6 +12,11 @@ diff --git a/components/safe_browsing/core/browser/db/sb_protocol_config.cc b/co
 +#include "personal/google_site_checks.h"
 +
 +namespace personal::google_checks {
++
++std::atomic<Session> session{Session::kOff};
++std::atomic<bool> lists_loaded{false};
++std::atomic<bool> request_failed{false};
++std::atomic<bool> lookup_failed{false};
 +
 +bool SkipUnconfiguredRequests() {
 +#if BUILDFLAG(IS_MAC) && !BUILDFLAG(GOOGLE_CHROME_BRANDING)
@@ -25,7 +30,7 @@ diff --git a/components/safe_browsing/core/browser/db/sb_protocol_config.cc b/co
  
  namespace safe_browsing {
  
-@@ -26,6 +41,10 @@
+@@ -26,6 +46,10 @@
  
  SBProtocolConfig GetSBProtocolConfig(const std::string& client_name,
                                       bool disable_auto_update) {

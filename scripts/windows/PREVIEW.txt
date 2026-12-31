@@ -1,0 +1,22 @@
+Dandy for Windows x64
+Private test build
+
+This preview is unsigned. Use a disposable Windows account and sample data.
+If Windows blocks a file, leave its protection enabled and report the message.
+There is no installer, automatic updater or assistant connection in this build.
+
+Extract the whole ZIP to a new folder you own on NTFS. Keep the files
+together. Run the scripts as a standard user. They give Chromium's two
+sandbox file capabilities read and execute access to the Dandy runtime
+folder. They do not change permissions on your profile.
+
+1. Open Smoke-Test.cmd. Look for the message that both test pages loaded.
+2. Open Start-Dandy.cmd. Each launch uses a new test profile.
+3. Click "Open a second page" and type in the text field.
+4. Try Ctrl+L to edit the address, Ctrl+T to search, and Ctrl+J for Downloads.
+5. Close Dandy when you finish. Remove the disposable account or VM to
+   discard its profile and test files. Removing this folder alone leaves
+   temporary data in the Windows user account.
+
+For issues, record the Windows version, the step that failed, and the message.
+Keep credentials and browsing data out of reports.

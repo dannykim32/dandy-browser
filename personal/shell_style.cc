@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "build/build_config.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/ui_features.h"
@@ -110,6 +111,8 @@ views::ProposedLayout ShellToolbarLayout::CalculateProposedLayout(
   layout.host_size = gfx::Size(width, kShellToolbarHeight);
   const auto& c = controls_;
   const bool collapsed = browser_view_->GetProperty(kShellCollapsedKey);
+  // Windows caption buttons live above the rail in the native frame.
+  constexpr bool kSeparateCaption = BUILDFLAG(IS_WIN);
   const bool show_actions =
       c.actions && c.actions->GetPreferredSize().width() > 0;
   const bool show_media = c.media && c.media->GetVisible();
@@ -131,8 +134,9 @@ views::ProposedLayout ShellToolbarLayout::CalculateProposedLayout(
     bool visible = false;
     if (child == c.toggle) {
       visible = true;
-      bounds = collapsed ? gfx::Rect((kCollapsedWidth - 32) / 2, 48, 32, 32)
-                         : gfx::Rect(94, 10, 28, 32);
+      bounds = collapsed ? gfx::Rect((kCollapsedWidth - 32) / 2,
+                                     kSeparateCaption ? 10 : 48, 32, 32)
+                         : gfx::Rect(kSeparateCaption ? 10 : 94, 10, 28, 32);
     } else if (child == c.media) {
       // Keep the media controller's visibility state when the rail is
       // collapsed.
@@ -143,13 +147,13 @@ views::ProposedLayout ShellToolbarLayout::CalculateProposedLayout(
     } else if (!collapsed) {
       if (child == c.back) {
         visible = true;
-        bounds = gfx::Rect(126, 10, 28, 32);
+        bounds = gfx::Rect(kSeparateCaption ? 50 : 126, 10, 28, 32);
       } else if (child == c.forward) {
         visible = true;
-        bounds = gfx::Rect(154, 10, 28, 32);
+        bounds = gfx::Rect(kSeparateCaption ? 88 : 154, 10, 28, 32);
       } else if (child == c.reload) {
         visible = true;
-        bounds = gfx::Rect(182, 10, 28, 32);
+        bounds = gfx::Rect(kSeparateCaption ? 126 : 182, 10, 28, 32);
       } else if (child == c.menu) {
         visible = true;
         bounds = gfx::Rect(238, 10, 28, 32);

@@ -42,7 +42,7 @@ def validate_sdk(archive, arch):
 class WindowsCheckout(Checkout):
     target_os = "win"
 
-    def __init__(self, arch, root=ROOT):
+    def __init__(self, arch, root=ROOT, *, standalone=False):
         if arch not in ARCHES:
             raise SetupError("Choose x64 or arm64.")
         # Never inherit CHROMIUM_WORKSPACE, even if the caller is in a Mac build shell.
@@ -52,9 +52,12 @@ class WindowsCheckout(Checkout):
             raise SetupError("The Windows workspace must not redirect to another checkout.")
         if self.src.is_symlink():
             raise SetupError("Refusing to modify a linked source directory.")
+        if standalone and arch != "x64":
+            raise SetupError("The standalone Windows preview requires x64.")
         self.arch = arch
-        self.out = f"out/DandyWin{arch}"
-        self.config_file = self.root / "config" / f"win-{arch}.gn"
+        self.variant = arch + ("-preview" if standalone else "")
+        self.out = f"out/DandyWin{self.variant}"
+        self.config_file = self.root / "config" / f"win-{self.variant}.gn"
         self.patches += sorted((self.root / "patches/windows").glob("*.patch"))
         if self.patches[-1].parent.name != "windows":
             raise SetupError("Missing Windows identity patch.")
@@ -62,7 +65,7 @@ class WindowsCheckout(Checkout):
         self.env["DEPOT_TOOLS_WIN_TOOLCHAIN"] = "1"
 
     def configuration_stamp(self):
-        return self.workspace / f".configured-win-{self.arch}"
+        return self.workspace / f".configured-win-{self.variant}"
 
     def set_sdk(self, archive):
         archive = archive.expanduser().resolve()
@@ -93,24 +96,33 @@ class WindowsCheckout(Checkout):
             raise SetupError("Unexpected GN overrides. Review the Windows build configuration.")
         self.verify_patches()
         self.install_overlay()
+        # Each Blink generator starts its own pool sized to the host CPU.
+        # Queue these actions one at a time before parallel C++ compilation.
+        if jobs > 1:
+            run(self.depot / "autoninja", "-C", self.out, "-j", "1",
+                "third_party/blink/renderer/bindings:generate_bindings_all",
+                cwd=self.src, env=self.env)
         targets = ["personal:organization", "personal:browser_import", "personal:sidebar"]
         if target == "browser":
             targets = ["chrome"]
+        elif target == "tests":
+            targets = ["personal:organization_prefs_tests", "personal:personal_session_unit_tests"]
         run(self.depot / "autoninja", "-C", self.out, "-j", str(jobs), *targets,
             cwd=self.src, env=self.env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("step", choices=("doctor", "fetch", "configure", "components", "browser"))
+    parser.add_argument("step", choices=("doctor", "fetch", "configure", "components", "browser", "tests"))
     parser.add_argument("--arch", choices=ARCHES, default="x64")
+    parser.add_argument("--standalone", action="store_true", help="Use the separate x64 preview output.")
     parser.add_argument("--sdk", type=Path, help="Private SDK package outside this checkout")
     parser.add_argument("-j", type=int, default=6)
     args = parser.parse_args()
     if args.j < 1:
         parser.error("Use at least one build job.")
     try:
-        checkout = WindowsCheckout(args.arch)
+        checkout = WindowsCheckout(args.arch, standalone=args.standalone)
         if args.step == "fetch":
             checkout.fetch()
             return 0

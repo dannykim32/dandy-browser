@@ -1,0 +1,20 @@
+diff --git a/chrome/app/chrome_exe.rc b/chrome/app/chrome_exe.rc
+--- a/chrome/app/chrome_exe.rc
++++ b/chrome/app/chrome_exe.rc
+@@ -57,5 +57,5 @@
+ IDR_MAINFRAME           ICON       "theme\\google_chrome\\google_chrome_for_testing\\win\\chrome.ico"
+ #else
+-IDR_MAINFRAME           ICON       "theme\\chromium\\win\\chromium.ico"
++IDR_MAINFRAME           ICON       "..\\..\\personal\\branding\\dandy.ico"
+ #endif
+ 
+diff --git a/chrome/app/chrome_dll.rc b/chrome/app/chrome_dll.rc
+--- a/chrome/app/chrome_dll.rc
++++ b/chrome/app/chrome_dll.rc
+@@ -175,5 +175,5 @@
+ IDR_MAINFRAME       ICON                        "theme\google_chrome\google_chrome_for_testing\win\chrome.ico"
+ #else
+-IDR_MAINFRAME       ICON                        "theme\chromium\win\chromium.ico"
++IDR_MAINFRAME       ICON                        "..\..\personal\branding\dandy.ico"
+ #endif
+ 

@@ -16,10 +16,10 @@ inline constexpr char kPreference[] = "personal.google_site_checks.origin";
 // Browser process only. The database protocol is chosen before profile startup.
 // Withdrawal blocks new network operations even before the next restart.
 enum class Session { kOff, kRunning, kWithdrawn };
-inline std::atomic<Session> session{Session::kOff};
-inline std::atomic<bool> lists_loaded{false};
-inline std::atomic<bool> request_failed{false};
-inline std::atomic<bool> lookup_failed{false};
+extern std::atomic<Session> session;
+extern std::atomic<bool> lists_loaded;
+extern std::atomic<bool> request_failed;
+extern std::atomic<bool> lookup_failed;
 
 // The protocol configuration owns Chromium API key detection. Use the same
 // decision for list refreshes and hash confirmations on retained lists.

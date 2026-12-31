@@ -1,0 +1,47 @@
+diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
+--- a/chrome/browser/ui/views/frame/BUILD.gn
++++ b/chrome/browser/ui/views/frame/BUILD.gn
+@@ -1799,6 +1799,7 @@
+     public_deps = [ ":browser_frame_view_win" ]
+ 
+     deps = [
++      "//personal:shell_style",
+       ":browser_caption_button_container_win",
+       ":browser_view_header",
+       ":frame",
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_win.cc b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
+--- a/chrome/browser/ui/views/frame/browser_frame_view_win.cc
++++ b/chrome/browser/ui/views/frame/browser_frame_view_win.cc
+@@ -37,6 +37,7 @@
+ #include "chrome/browser/web_applications/web_app_provider.h"
+ #include "chrome/browser/win/titlebar_config.h"
+ #include "content/public/browser/web_contents.h"
++#include "personal/shell_style.h"
+ #include "skia/ext/image_operations.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+@@ -166,6 +167,12 @@
+ }
+ 
+ int BrowserFrameViewWin::GetTopInset(bool restored) const {
++  // The sidebar shell paints the full client area. Keep native drag and
++  // caption hit targets above it, including when the sidebar is collapsed.
++  if (personal::UseShell(GetBrowserView()->browser()) &&
++      GetBrowserView()->ShouldDrawVerticalTabStrip()) {
++    return TitlebarHeight(restored);
++  }
+   if (GetBrowserView()->GetTabStripVisible()) {
+     return TopAreaHeight(restored);
+   }
+@@ -541,6 +548,11 @@
+ int BrowserFrameViewWin::TitlebarMaximizedVisualHeight() const {
+   int maximized_height =
+       display::win::GetScreenWin()->GetSystemMetricsInDIP(SM_CYCAPTION);
++  // Dandy's two-row sidebar toolbar is unrelated to the caption height.
++  if (personal::UseShell(GetBrowserView()->browser()) &&
++      GetBrowserView()->ShouldDrawVerticalTabStrip()) {
++    return std::max(32, maximized_height);
++  }
+   // Adding 2 dip of vertical padding puts at least 1 dip of space on the top
+   // and bottom of the element.
+   constexpr int kVerticalPadding = 2;
