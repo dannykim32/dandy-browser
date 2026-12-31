@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the source pin with Google's live macOS ARM Stable release feed.
+"""Compare the source pin with Google's live Stable release feed.
 
 This is a read-only maintenance prompt, not an updater or a security advisory
 assessment. It never changes the lock file, checkout, browser, or profile.
@@ -101,26 +101,44 @@ def main(argv=None):
         "--include-staged", action="store_true",
         help="Also return 2 for newer partial rollouts that need early review",
     )
+    parser.add_argument(
+        "--windows-x64", action="store_true",
+        help="Check Windows x64 Stable and flag a pin ahead of full rollout for review",
+    )
     args = parser.parse_args(argv)
     try:
         info = json.loads((ROOT / "chromium.lock.json").read_text())["chromium"]
         pin = info["version"]
         version_parts(pin)
+        platform = "win64" if args.windows_x64 else info["platform"]
         if args.snapshot:
             feed = json.loads(args.snapshot.read_text())
         else:
-            validate_source(info["release_source"], info["platform"], info["channel"])
-            feed = fetch_feed(info["release_source"])
+            url = info["release_source"]
+            if args.windows_x64:
+                url = url.replace(f"/platforms/{info['platform']}/", "/platforms/win64/")
+            validate_source(url, platform, "stable" if args.windows_x64 else info["channel"])
+            feed = fetch_feed(url)
         result = summarize(pin, feed)
+        if args.windows_x64:
+            prefix = "chrome/platforms/win64/channels/stable/versions/"
+            for item in feed["releases"]:
+                name = item.get("name")
+                if not isinstance(name, str) or not name.startswith(prefix + item["version"] + "/releases/"):
+                    raise ValueError("Unexpected platform or version in Windows feed")
     except (KeyError, OSError, ValueError, TypeError, json.JSONDecodeError) as error:
         print(f"Release check unavailable: {error}", file=sys.stderr)
         return 1
     print(f"Pinned Chromium: {result['pinned']}")
-    print(f"Latest fully rolled, pinnable macOS Stable: {result['latest_fully_rolled']}")
+    label = "Windows x64" if args.windows_x64 else "macOS"
+    print(f"Latest fully rolled, pinnable {label} Stable: {result['latest_fully_rolled']}")
     if result["newer_staged"]:
         print(f"Newer live version (not fully rolled and pinnable): {result['latest_live']}")
     if result["behind_fully_rolled"]:
         print("UPDATE NEEDED: review and repin Chromium before a broader release.")
+        return 2
+    if args.windows_x64 and result["latest_fully_rolled"] != pin:
+        print("REVIEW NEEDED: the Windows pin is ahead of the fully rolled release.")
         return 2
     if args.include_staged and version_parts(result["latest_live"]) > version_parts(pin):
         print("REVIEW NEEDED: check release notes for security fixes before waiting for full rollout.")

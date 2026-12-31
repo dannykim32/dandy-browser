@@ -1,6 +1,6 @@
 # Windows development
 
-Dandy for Windows is in development. The [Windows workflow](../.github/workflows/windows-components.yml) runs five standalone programs on both x64 and ARM64. An Apple Silicon Mac builds the x64 browser. A standard user on Windows Server 2025 has exercised both headless and desktop launches. The same standalone ZIP also passed a smoke test on emulated Windows 11 Enterprise x64. Physical Windows 11 testing is pending. There is no Windows installer.
+Dandy for Windows is in development. The [Windows workflow](../.github/workflows/windows-components.yml) runs five standalone programs on both x64 and ARM64. An Apple Silicon Mac builds the x64 browser. A standard user on Windows Server 2025 has exercised both headless and desktop launches. The same standalone ZIP also passed a smoke test on emulated Windows 11 Enterprise x64. The [MSIX installer](WINDOWS_STORE.md) is under test in a disposable VM. Physical Windows 11 testing and Store certification are pending. There is no public Windows download.
 
 ## What runs on Windows today
 
@@ -110,9 +110,13 @@ The emulated evaluation guest ran the same private ZIP on an 800 × 600 desktop.
 
 After closing the last window, processes remained for over three minutes and exited on their own within five minutes. The guest recorded a normal exit. Use a physical PC to evaluate responsiveness. The emulator translates x64 code on an ARM host.
 
+## Packaged Windows app
+
+Use the [Store packaging and test guide](WINDOWS_STORE.md) for installer builds. The private ZIP and the installed app have different data paths. Windows redirected the installed app's local data to its package folder on the test VM. Updating in place preserved the profile. **Uninstalling deleted it.** Export anything you need before removing an installation.
+
 ## Before offering a Windows download
 
-- Launch only on a disposable Windows user account with synthetic data. Confirm that the default profile root is under `Dandy Dev`, and existing Chromium profiles and file associations are unchanged. Keep the sandbox and OS protections enabled.
+- Launch only on a disposable Windows user account with synthetic data. Confirm the ZIP uses `Dandy Dev` and the installed app uses its package-local profile, and existing Chromium profiles and file associations are unchanged. Keep the sandbox and OS protections enabled.
 - Verify the frame, tab switching, Ctrl shortcuts, split view, Space changes during modal dialogs, quick lookup, extension popups, and actual Chrome and Arc imports. Validate Windows Arc storage and sidebar formats against an export with no personal data.
 - Verify URL handling, settings and site protection on Windows. The development build uses Chromium's normal external-link handling. The macOS assistant transport, Sparkle updater and macOS-only settings are excluded.
-- Finish Windows-specific install and service identities, permission handling, signing and update recovery before distribution. Do not run the stock Chromium installer or register the preview as a default browser.
+- Validate the production Store identity, permissions, signing and update recovery before distribution. Do not run the stock Chromium installer or register the preview as a default browser.

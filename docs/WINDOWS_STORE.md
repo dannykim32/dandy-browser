@@ -1,0 +1,77 @@
+# Windows Store packaging and release checks
+
+Dandy for Windows is a private x64 test build. The public Mac release, its Sparkle feed and its signing keys are separate. Never offer the lab package or its temporary certificate as a download.
+
+## Distribution choice
+
+Use a packaged Win32 app (MSIX) for the first Windows Store submission. The [Microsoft Store signs the submitted package](https://learn.microsoft.com/windows/msix/package/sign-msix-package-guide) and manages delivery. The normal in-place upgrade is important. Uninstalling this package removed the test profile in the lab. Tell testers to update in place and to export anything they need before uninstalling.
+
+The manifest declares full trust because the existing desktop executable needs a normal user process, including Chromium's subprocesses, local user data, profile imports and file dialogs. It does not request elevation or install a service. HTTP, HTTPS, HTML and HTM are user-selectable associations. Chromium receives the shell value as one argument. Do not set a default for the user.
+
+## Owner setup
+
+Use [individual developer registration](https://learn.microsoft.com/windows/apps/publish/whats-new-individual-developer) if eligible. Complete verification on Microsoft's site. Reserve a product name in Partner Center and select the packaged MSIX path. Copy the public fields from [Product identity](https://learn.microsoft.com/windows/apps/publish/view-app-identity-details) into a local file outside source control. Use the exact reserved display name.
+
+```json
+{
+  "Name": "the assigned Package/Identity/Name",
+  "Publisher": "CN=the assigned Package/Identity/Publisher value",
+  "PublisherDisplayName": "the assigned Package/Properties/PublisherDisplayName",
+  "DisplayName": "Dandy Browser"
+}
+```
+
+The Publisher string already includes CN=. Copy it once. The account owner keeps passwords, identity documents and recovery codes. Choose a private audience for initial qualification. Review the [Store policies](https://learn.microsoft.com/windows/uwp/publish/store-policies) on web browsers, signing, app updates, permissions and privacy before submission.
+
+## Prepare the package
+
+1. Follow [Windows development](WINDOWS.md) to cross-build the standalone ZIP. Record the reviewed Git revision and SHA-256. Use the SHA-256 from the build record, independent of the transferred archive.
+2. Run the release watch against Windows. Exit 1 means the check could not run. Exit 2 requires review of the pin and the Windows rollout. Verify security advisories separately. Do not downgrade an engine to clear a version warning.
+3. Stage on the Mac from the pinned tree. Use a new folder for each layout. A lab build omits `--store-identity`. The Store version must increase with each submission and the fourth number must be zero.
+
+```sh
+python3 scripts/check_upstream_release.py --windows-x64 --include-staged
+python3 scripts/windows/stage_msix.py .build/windows/Dandy-Preview-x64.zip .build/windows/Layout \
+  --sha256 "$REVIEWED_SHA256" --version 1.0.1.0 --store-identity "$IDENTITY_FILE"
+```
+
+4. Transfer the reviewed layout to a private Windows build machine. Keep it in a fresh directory. Include licenses and assets. Keep private SDK files, test launchers, profiles and debugging tools out of the payload. In PowerShell, supply the full path of the SDK's x64 MakeAppx.exe and an unused output path.
+
+```powershell
+.\scripts\windows\pack-msix.ps1 -Layout C:\Build\Layout -MakeAppx $sdkTool -Output C:\Build\Dandy.msix
+```
+
+5. The packer checks the SDK signature and compares each payload entry with the layout by SHA-256 before writing the final file. Check the transfer against the original layout separately. Record the output digest and inspect the identity. This command produces an unsigned package. A lab signature is for a disposable VM only. Never install a lab certificate on a tester's PC. For a public candidate use the Store identity and submit through Partner Center only after owner approval. Do not attach the unsigned MSIX to a GitHub release.
+
+## Standard user acceptance
+
+- On a fresh supported Windows 11 x64 machine, install from the private Store audience. Leave Windows protections on. A block or publisher mismatch is a stop condition. No developer tools, Azure account or admin access should be needed to run Dandy.
+- Keep the current browser as default. Check Start, taskbar identity, resize, high DPI, keyboard navigation and web link handling. Open [the offline checklist](../scripts/windows/physical-check.html) with Ctrl+O. Use sample text only. The copy button returns only five outcomes.
+- With disposable data, try Chrome and Arc imports, an extension toolbar popup, profile isolation and a download. Review protection settings against the actual Windows build. Confirm no Mac-only assistant or updater claims.
+- Create a second Space and pin a page. Install a newer version over the first. Verify both Spaces, the pin, settings and default handler. Check launches after a restart. Confirm that an older package cannot replace the new one through a normal install. Rehearse a forward recovery with a higher-version build containing a known-good fix. A rejected downgrade alone does not prove recovery.
+- Uninstall only in a disposable account. Check user data removal, registrations and the prior browser. Install again and check for a clean profile.
+
+## Submission notes
+
+Explain the full-trust capability and optional import flow to reviewers. Supply the privacy policy, release-specific limitations, support contact, screenshots captured from the Windows build, and test instructions that need no personal sign-in. Verify the actual distribution rights for the final binaries, the license bundle, package name, public publisher label and Store certification report. Keep the Windows listing private until all gates pass.
+
+## Draft for private Store reviewers
+
+Dandy is a desktop web browser for Windows 11 x64. It uses the full-trust capability to launch its Win32 browser process and Chromium subprocesses, open local files that the user chooses and read local browser profiles during optional imports. Installation requires no browser account. Users can leave their default browser unchanged.
+
+1. Open Dandy from Start. Choose **Start fresh** and skip imports.
+2. Press **Ctrl+T** to open a page. Press **Ctrl+D** to pin it. Create a Space using **+** in the sidebar and return to the first Space.
+3. Press **Ctrl+N**. Pick different tabs in each window. Close the second window and reopen the app. Check that the pin is still available.
+4. To inspect migration without copying data, use **Ctrl+T**, type `>import` and select the import command. Choose a browser with a disposable profile. Review the proposed import and press **Esc**. Leave all personal profiles untouched.
+
+### Before submitting this text
+
+Confirm the first-run labels, test the shortcuts with a Store-delivered build and use only verified Windows screenshots. Replace development identifiers and the Windows development label before the first audience build. Keep the profile path stable after that build. Review the Windows data flows separately from the Mac feature list, including any network requests, limits of protection and the effect of uninstalling.
+
+## Lab evidence on December 31, 2026
+
+On a disposable Windows Server 2025 x64 desktop a standard user installed 1.0.1.0, pinned a page, created a second Space and updated to 1.0.2.0 with the same browser payload. Both the pin and Space persisted. The HTTPS default remained Edge. Targeted Windows activation preserved a loopback HTTP query and opened a local HTML path containing spaces. The network service showed its sandbox. Uninstall removed the package's local profile, and reinstall started fresh.
+
+With test profiles, Chrome and Arc imports left the seven synthetic source files unchanged. A 1024 × 768 display exposed clipped import dialogs. We switched to Chromium's browser-modal host and rebuilt. An in-place update to 1.0.3.0 preserved the imported Chrome pin and both Arc Spaces. All three import dialogs fit inside the work area. Windows blocked both downgrade attempts.
+
+These are lab versions with disposable signing. The Windows 11 emulator exercised the earlier ZIP only. Store servicing, physical hardware and real sites still need separate checks.

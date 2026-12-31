@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Dandy · Windows 11 check</title>
+<style>
+:root{color-scheme:light;--ink:#173833;--line:#ccdcd4;--accent:#176448}
+*{box-sizing:border-box}
+body{margin:0;background:#f6f8f4;color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:740px;margin:auto;padding:clamp(18px,5vw,48px) 20px}
+header,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{color:var(--accent);font-size:14px;font-weight:650}
+strong{font:600 24px Georgia,serif;letter-spacing:-1px}
+h1{font:normal clamp(31px,5vw,44px)/1.12 Georgia,serif;letter-spacing:-1px;margin:22px 0 8px}
+p{margin:6px 0;color:#42645c}
+progress{width:100%;height:8px;accent-color:var(--accent);display:block;margin:20px 0}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:15px 0;min-width:0}
+legend{float:left;font-weight:650;width:100%;margin-bottom:3px;padding:0}
+fieldset p{clear:both}
+button,input,textarea{font:inherit}
+label{display:inline-flex;align-items:center;min-height:36px;gap:6px;margin-right:16px}
+input{accent-color:var(--accent);margin:0}
+input[type=text],textarea{border:1px solid #9ab5ab;color:var(--ink);background:white;padding:7px 11px;border-radius:6px;width:100%}
+button{color:white;background:var(--accent);cursor:pointer;border:0;border-radius:7px;padding:9px 18px}
+textarea{margin-top:12px;resize:vertical;font-size:14px}
+kbd{font:600 14px ui-monospace,monospace;color:var(--ink)}
+#message{font-size:14px}
+@media(forced-colors:active){button{border:1px solid}}
+</style>
+<main>
+<header><strong>Dandy</strong><span>Windows 11 · x64</span></header>
+<h1>Does Dandy feel right on this PC?</h1>
+<p>Open this file in the test build with <kbd>Ctrl+O</kbd>. Use sample data only. The checklist sends nothing and resets on reload. Mark anything you skip as untested.</p>
+<progress id="progress" value="0" max="5" aria-label="Checks completed"></progress>
+<div id="checks"></div>
+<footer><button type="button" id="copy">Copy results</button><span id="message" role="status"></span></footer>
+<textarea aria-label="Results to share" id="report" rows="6" readonly></textarea>
+</main>
+<script>
+const rows = [
+  ["Spaces and restart", "Try this before marking results. Press Ctrl+D to pin the page. Use + at the bottom of the sidebar to create a Space. Switch back, quit and reopen Dandy. Is the pin still there? Open it to finish these checks."],
+  ["Window controls", "Maximize and restore. Resize the window. Are the sidebar, address field and close button visible and clickable at your usual display scale?"],
+  ["Typing and shortcuts", "Type Friday below. Press Ctrl+L and then Esc. Did the full address appear on one line, with Friday still here afterward?"],
+  ["Two windows", "Press Ctrl+N, then pick this tab in the second window. Close that window. Did the original keep your text? The second copy can have an empty field."],
+  ["Display and scrolling", "Scroll this page, press F11 twice and try moving the window to another monitor if available. Is the text clear with no blank areas or flicker?"]
+];
+const get = id => document.getElementById(id);
+const state = rows.map(() => "untested");
+function refresh(){
+  const count = state.filter(v=>v!=="untested").length;
+  get("progress").value=count;
+  get("message").textContent=count+" of "+rows.length+" tested";
+  get("report").value=["Dandy Windows · manual checks",...rows.map(([title],i)=>title+" — "+state[i])].join("\n");
+}
+rows.forEach(([title,description],i)=>{
+  const group=document.createElement("fieldset");
+  const legend=document.createElement("legend");
+  legend.textContent=(i+1)+". "+title;
+  const help=document.createElement("p");
+  help.textContent=description;
+  group.append(legend,help);
+  if(title==='Typing and shortcuts'){
+    const field=document.createElement("input");
+    field.type="text";field.autocomplete="off";field.placeholder="Friday";field.setAttribute("aria-label","Sample text");
+    group.append(field);
+  }
+  for(const choice of ["Pass","Issue","Untested"]){
+    const label=document.createElement("label");
+    const radio=document.createElement("input");
+    radio.type="radio";radio.name="item"+i;radio.checked=choice==="Untested";
+    radio.onchange=()=>{state[i]=choice.toLowerCase();refresh()};
+    label.append(radio,choice);group.append(label);
+  }
+  get("checks").append(group);
+});
+get("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText(get("report").value);get("message").textContent="Copied. Only the five results are included."}
+  catch{get("report").select();get("message").textContent="Press Ctrl+C to copy the selected results."}
+};
+refresh();
+</script>
+</html>

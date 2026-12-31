@@ -1,9 +1,10 @@
 """Check release selection and fail-closed handling with synthetic feed data."""
 
-import sys
-from unittest import mock
+import json
 from pathlib import Path
+import sys
 import unittest
+from unittest import mock
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -58,6 +59,22 @@ class UpstreamReleaseTests(unittest.TestCase):
             upstream.summarize("157.0.8103.79", {
                 "releases": [release("158.0.8127.37", 0.005, False)],
             })
+
+    def test_windows_channel_and_early_candidate(self):
+        pin = json.loads((upstream.ROOT / "chromium.lock.json").read_text())["chromium"]["version"]
+
+        def record(v, fraction=1):
+            return dict(release(v, fraction, fraction == 1),
+                        name=f"chrome/platforms/win64/channels/stable/versions/{v}/releases/12")
+
+        with mock.patch.object(upstream, "fetch_feed") as fetch:
+            fetch.return_value = {"releases": [record(pin, 0.1), record("1.2.3.4")]}
+            self.assertEqual(upstream.main(["--windows-x64"]), 2)
+            self.assertIn("/platforms/win64/", fetch.call_args.args[0])
+            fetch.return_value = {"releases": [record(pin)]}
+            self.assertEqual(upstream.main(["--windows-x64"]), 0)
+            fetch.return_value["releases"][0]["name"] = "chrome/platforms/mac_arm64/"
+            self.assertEqual(upstream.main(["--windows-x64"]), 1)
 
     def test_rejects_unexpected_feed_destination(self):
         with self.assertRaisesRegex(ValueError, "release_source"):
