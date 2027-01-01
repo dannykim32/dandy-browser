@@ -177,7 +177,7 @@ Mac Beta 3 and later support automatic updates. For a manual check, choose **Spa
 
 [Report a bug](https://github.com/dannykim32/dandy-browser/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/dannykim32/dandy-browser/issues/new?template=feature_request.yml) · [Report a security problem privately](SECURITY.md)
 
-GitHub issues are public. Use a sample page and remove personal details from screenshots.
+GitHub issues are public. Include your Dandy version, use a sample page and remove personal details from screenshots.
 
 ## Inside Dandy
 
@@ -191,9 +191,7 @@ Dandy is an independent project by [Danny Kim](https://github.com/dannykim32), b
 | Can finding a tab send your query to a search engine? | [Command bar](personal/command_bar.cc) | [The local finder never searches the web](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/command_bar_browsertest.cc#L1112) |
 | What happens when you switch Spaces during an assistant task? | [Space and profile checks](personal/model_pairing.cc#L632-L671) | [The assistant stays in its authorized Space](https://github.com/dannykim32/dandy-browser/blob/8c14dcd064b55f857a3a8d1872e854a26554d75e/personal/tests/model_bridge_browsertest.cc#L1215) |
 
-Found a bug? Include your Dandy beta number if you know it. Open the [issue form](https://github.com/dannykim32/dandy-browser/issues/new/choose). Reports are public. Leave out account details and private links. [Report security issues privately](SECURITY.md).
-
-[Architecture](docs/ARCHITECTURE.md) · [macOS build guide](docs/BUILD.md) · [Contribute](CONTRIBUTING.md)
+[Architecture](docs/ARCHITECTURE.md) · [macOS build guide](docs/BUILD.md) · [Windows build guide](docs/WINDOWS.md) · [Contribute](CONTRIBUTING.md)
 
 Dandy supports signed updates. I publish the [Chromium patch review process](SECURITY.md#chromium-patch-review). There’s no guaranteed patch schedule.
 

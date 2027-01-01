@@ -61,3 +61,25 @@ On an unlocked Windows 11 desktop, restore a regular Dandy window. Drag it by th
 On Windows 11 22H2 and later, Dandy requests the [Mica system backdrop](https://learn.microsoft.com/en-us/windows/apps/develop/ui/system-backdrops) for regular window frames. Check light and dark mode, high contrast and disabled transparency on hardware. Windows may supply a solid surface on a VM or remote display. Page content stays opaque. Check snap and restore at 100% and 150% scaling, including across monitors.
 
 In an installed test package, open **Ctrl+T → >tour → Make Dandy my default**. Approve opening Settings once. Verify that Windows opens Default apps for the lab package. Close Settings without choosing Set default and verify that HTTP and HTTPS still open as before. The portable ZIP has no registration and omits the link.
+
+## Forward recovery drill
+
+Use a disposable desktop with a standard test user and the lab identity above. Produce lab3.msix (1.0.3.0) using the outgoing browser files from lab1. Produce lab4.msix (1.0.4.0) using the candidate files from lab2. Sign all four with the same lab certificate. The lab versions only establish ordering.
+
+```powershell
+.\scripts\windows\test-desktop.ps1 -LabFixtures $fixtures -DisposableVM -Recovery
+```
+
+The test updates in place twice more. It verifies every installed browser file against the matching original package, relaunches, switches Spaces, checks the pin and both profiles' exit state, and checks the Windows defaults. It removes only the lab installation on success. Use this to rehearse recovery without a package downgrade or uninstall. An actual fix still needs a higher Store version, current engine protections, certification and a delivery check.
+
+## Local phishing warning
+
+On a disposable test PC with the standalone package extracted and sandbox permissions prepared, run the following command from a standard PowerShell session.
+
+```powershell
+.\scripts\windows\test-site-protection.ps1 -Layout $layout
+```
+
+This uses a fresh temporary profile and a reserved test hostname. It checks the warning page and looks for unexpected list or relay host contacts in the startup network log. The script removes its profile and log. The reserved address works even if a real list has expired. Verify list freshness separately.
+
+For an opt-in functional test, keep the initial switch off, verify the local list date in **About Dandy**, then use the switch to permit a real download. Allow the [initial delay](../personal/site_protection_policy.h) of 60 to 360 seconds plus the 60-second network timeout. Closing the browser during that delay can defer the first request. Verify the last successful check and the saved list after restarting. Turn downloads off and confirm the choice persists. This test requires network access and discloses the VM’s IP address to the host.
