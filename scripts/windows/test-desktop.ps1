@@ -128,6 +128,30 @@ function Test-DefaultOffer([bool]$Registered) {
     Write-Output "PASS tour checked and dismissed, registered=$Registered"
 }
 
+function Test-StartupPromotions {
+    # Exercise real AppsFolder activation without suppressing browser prompts.
+    # Require a populated accessibility tree, not just an empty FindAll result.
+    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $buttons = [Windows.Automation.PropertyCondition]::new(
+        [Windows.Automation.AutomationElement]::ControlTypeProperty,
+        [Windows.Automation.ControlType]::Button)
+    foreach ($sample in 1..3) {
+        Start-Sleep -Seconds 2
+        $window = Get-PreviewWindow
+        if (!$window) { throw 'Lost the installed Dandy window.' }
+        $rootElement = [Windows.Automation.AutomationElement]::FromHandle($window)
+        $names = @($rootElement.FindAll([Windows.Automation.TreeScope]::Descendants, $buttons) |
+            ForEach-Object { $_.Current.Name })
+        if ($names -match 'Pin Chromium|Make Chromium .*default') {
+            throw 'Unexpected Chromium promotion on installed startup.'
+        }
+    }
+    if (!($names -match 'New tab|Reload|Back|Forward')) {
+        throw 'Could not inspect Dandy toolbar buttons.'
+    }
+    Write-Output 'PASS installed startup without Chromium promotions'
+}
+
 function Close-Preview {
     Send-PreviewKey '%{F4}'
     if (!$browser.WaitForExit(90000)) { throw 'Hidden Space kept Dandy running.' }
@@ -216,6 +240,7 @@ foreach ($round in 1, 2) {
             $browser = Start-Process -FilePath $exe -ArgumentList $flags -PassThru
         }
         $null = Wait-PreviewTitle '*Dandy'
+        if ($LabFixtures) { Test-StartupPromotions }
     }
     Send-PreviewKey '^%1'
     $null = Wait-PreviewTitle '*Personal*Dandy'
@@ -226,5 +251,10 @@ foreach ($round in 1, 2) {
 }
 if ($LabFixtures) {
     Invoke-LabPhase Check
+    # Some promotions only run after a previous launch of this version.
+    $browser = Start-InstalledLab
+    $null = Wait-PreviewTitle '*Dandy'
+    Test-StartupPromotions
+    Close-Preview
     Invoke-LabPhase Remove
 }

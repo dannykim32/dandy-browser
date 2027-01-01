@@ -83,8 +83,16 @@ On a disposable Windows Server 2025 x64 desktop a standard user installed 1.0.1.
 
 With test profiles, Chrome and Arc imports left the seven synthetic source files unchanged. A 1024 × 768 display exposed clipped import dialogs. We switched to Chromium's browser-modal host and rebuilt. An in-place update to 1.0.3.0 preserved the imported Chrome pin and both Arc Spaces. All three import dialogs fit inside the work area. Windows blocked both downgrade attempts.
 
-These are lab versions with disposable signing. The Windows 11 emulator runs the browser extracted from the verified Store layout without Store activation. Store servicing, physical hardware and real sites still need separate checks.
+These are lab versions with disposable signing. That run used files extracted from the verified Store layout. The [private Store install](WINDOWS.md#private-store-installation) was a separate Windows 11 test. Keep the first Store installation intact for the update check.
 
 The frame build passed both desktop runs on the server. The lab upgrade retained the pin and both Spaces and left HTTP and HTTPS unchanged. The packaged taskbar ID matched the registration. Dragging the title and bottom corner, maximizing, restoring, snapping left with Win+Left and entering and exiting fullscreen all worked. DWM reported the requested main-window material. The server rendered a solid title bar.
 
 [Repeatable VM checks](WINDOWS_REGRESSION.md) cover browser restarts and lab package servicing.
+
+## Private Windows update candidate 1.0.1.0
+
+The Store submission targets x64. Compared with the 1.0.0.0 layout, only the version in the manifest and the browser DLL changed. The Windows build skips automatic Chromium taskbar, default-browser and PDF promotions. Dandy's tour still offers default-browser setup.
+
+The disposable Windows Server 2025 x64 test used the outgoing and incoming browser files with a separate lab identity and lab version numbers. Five native checks, first launch and restart passed. The desktop run covered installation, resize, maximize, restore, the optional tour offer, two windows, a second Space, upgrade, rejection of a downgrade, a saved pin and clean exits. The HTTP and HTTPS defaults stayed unchanged. On both launches after the update, the accessibility checks and a visual review showed no Chromium promotion.
+
+The next test is a private Store update on the existing Windows 11 guest. Keep the 1.0.0.0 installation. Record its package family, default browser, Spaces and pin. Update through Microsoft Store and verify the same family, Store signature, version 1.0.1.0, retained data and repeated clean launches. A lab update cannot establish that Store delivery works.

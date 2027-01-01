@@ -22,9 +22,11 @@ Require exit code zero and the final VERIFIED line with the first 12 characters 
 
 ## Check packaged installation and update
 
-Use a clean disposable VM. Prepare two signed lab fixtures with the same browser payload, name Dandy.BrowserLab, publisher CN=Dandy Browser Disposable QA, versions 1.0.1.0 and 1.0.2.0, named lab1.msix and lab2.msix. Use [lab layouts](WINDOWS_STORE.md#prepare-the-package) without a Store identity. Only trust disposable signing material inside that test VM. Never import a QA certificate on a tester's personal PC. Keep the VM offline for browser tests.
+Start with a clean disposable VM. Finish Windows first-sign-in dialogs, including the diagnostic data choice, before starting desktop automation. A system prompt can cover a responsive Dandy window and cause a foreground title timeout. Check the foreground window before diagnosing a startup hang.
 
-Use an unlocked English Windows desktop. Finish Windows setup first. Make sure the clipboard is empty, leave the keyboard alone and run from non-elevated PowerShell. Put both packages in the fixture folder.
+Use the outgoing browser payload for lab1 and the candidate for lab2. Using the same payload twice only exercises packaging. Prepare two signed lab fixtures with name Dandy.BrowserLab, publisher CN=Dandy Browser Disposable QA, versions 1.0.1.0 and 1.0.2.0, named lab1.msix and lab2.msix. Use [lab layouts](WINDOWS_STORE.md#prepare-the-package) without a Store identity. Only trust disposable signing material inside that test VM. Never import a QA certificate on a tester's personal PC. Keep the VM offline for browser tests.
+
+Use an unlocked English Windows desktop. Make sure the clipboard is empty, leave the keyboard alone and run from non-elevated PowerShell. Put both packages in the fixture folder.
 
 ```powershell
 $fixtures = 'C:\DandyQA'
@@ -32,7 +34,7 @@ Copy-Item .\scripts\windows\preview\* -Destination $fixtures
 .\scripts\windows\test-desktop.ps1 -LabFixtures $fixtures -DisposableVM
 ```
 
-The desktop test installs the first package, opens and pins the demo, resizes the window twice, maximizes and restores it, checks the tour offer, exercises a second window, creates a Space, switches between both Spaces and closes the app. It upgrades, checks persisted state, relaunches, checks both Spaces again and removes the lab installation. It uses the clipboard for a file URI and the local tour text. If the wrong process owns the front window, the runner stops sending keys. Investigate a failure in place, then restart from a clean snapshot.
+The desktop test installs the first package, opens and pins the demo, resizes the window twice, maximizes and restores it, checks the tour offer, exercises a second window, creates a Space, switches between both Spaces and closes the app. It upgrades, checks persisted state, relaunches, checks both Spaces again and removes the lab installation. On the first two installed launches after the upgrade, it checks for an unwanted “Pin Chromium” or default-browser prompt. Run on an English desktop so it can verify that the toolbar is accessible. It uses the clipboard for a file URI and the local tour text. If the wrong process owns the front window, the runner stops sending keys. Investigate a failure in place, then restart from a clean snapshot.
 
 For a phased run with screenshots or firewall setup between steps, use the following sequence instead. The script rejects other identities, a preexisting lab installation, a different fixture directory, unexpected package state and HTTP or HTTPS default changes.
 

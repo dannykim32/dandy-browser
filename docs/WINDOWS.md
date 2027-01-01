@@ -1,6 +1,6 @@
 # Windows development
 
-Dandy for Windows is in development. The [Windows workflow](../.github/workflows/windows-components.yml) runs five standalone programs on both x64 and ARM64. An Apple Silicon Mac builds the x64 browser. A standard user on Windows Server 2025 has exercised both headless and desktop launches. The same standalone ZIP also passed a smoke test on emulated Windows 11 Enterprise x64. The [MSIX installer](WINDOWS_STORE.md) is under test in a disposable VM. Physical Windows 11 testing and Store certification are pending. There is no public Windows download.
+Dandy for Windows is in development. The [Windows workflow](../.github/workflows/windows-components.yml) runs five standalone programs on both x64 and ARM64. An Apple Silicon Mac builds the x64 browser. A standard user on Windows Server 2025 has exercised both headless and desktop launches. The same standalone ZIP also passed a smoke test on emulated Windows 11 Enterprise x64. The first [MSIX package](WINDOWS_STORE.md) passed Microsoft Store certification and a private Windows 11 x64 install. The Store update is a separate check. Testing so far used VMs. There is no public Windows download.
 
 ## What runs on Windows today
 
@@ -121,6 +121,12 @@ After closing the last window, processes remained for over three minutes and exi
 ## Packaged Windows app
 
 Use the [Store packaging and test guide](WINDOWS_STORE.md) for installer builds. The private ZIP and the installed app have different data paths. Windows redirected the installed app's local data to its package folder on the test VM. Updating in place preserved the profile. **Uninstalling deleted it.** Export anything you need before removing an installation.
+
+### Private Store installation
+
+Version 1.0.0.0 installed from the Microsoft Store on the emulated Windows 11 x64 guest. The Store and Start menu both launched Dandy. An HTTPS page pinned in one session reopened after a clean exit. The third launch showed Chromium’s taskbar promotion. Windows builds now skip the automatic default-browser, PDF and taskbar promotions. The tour still offers to open Windows default-app settings.
+
+Two earlier headless checks stalled under load. An idle rerun completed all eight probes. Keep tracking startup under load. The result doesn't establish a cause or predict physical hardware performance.
 
 ## Before offering a Windows download
 

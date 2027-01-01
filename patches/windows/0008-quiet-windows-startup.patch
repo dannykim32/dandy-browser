@@ -1,0 +1,26 @@
+diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
+--- a/chrome/browser/ui/startup/infobar_utils.cc
++++ b/chrome/browser/ui/startup/infobar_utils.cc
+@@ -320,7 +320,11 @@
+ #endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+ 
++  // Dandy offers default-browser setup in its tour. Skip the automatic
++  // default, pin and PDF promotion chain on Windows, including both arms of
++  // the pin experiment. Keep the warnings and session recovery above.
++#if !BUILDFLAG(IS_WIN)
+   // The default browser prompt should only be shown after the first run.
+   if (is_first_run == chrome::startup::IsFirstRun::kNo) {
+-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_MAC)
+     if (base::FeatureList::IsEnabled(features::kSeparateDefaultAndPinPrompt)) {
+       const int seed = features::kSeparateDefaultAndPinPromptRandSeed.Get();
+@@ -360,6 +364,7 @@
+     // Purely default browser path since it's non mac/windows.
+     ShowDefaultBrowserPrompt(profile, base::DoNothing());
+-#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
+-  }
++#endif  // BUILDFLAG(IS_MAC)
++  }
++#endif  // !BUILDFLAG(IS_WIN)
+ #endif  // !BUILDFLAG(IS_CHROMEOS) && !BUILDFLAG(IS_ANDROID)
+ }
