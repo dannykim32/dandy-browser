@@ -3,8 +3,9 @@
 # Lab packages only. Use a fresh, disposable standard-user VM for each run.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Check','Remove')][string]$Phase,
+    [Parameter(Mandatory)][ValidateSet('Install','Upgrade','Recover','Check','Remove')][string]$Phase,
     [Parameter(Mandatory)][string]$Fixtures,
+    [ValidateSet(2,3,4)][int]$Revision = 2,
     [Parameter(Mandatory)][switch]$DisposableVM
 )
 $ErrorActionPreference = 'Stop'
@@ -34,6 +35,30 @@ function Assert-Fixture($path, $version) {
         }
     } finally { $zip.Dispose() }
 }
+# Compare the actual installed code and resources with the known baseline.
+# Manifest version, signature and block map necessarily differ on recovery.
+function Assert-Payload($package, $baseline) {
+    $prefix = $package.InstallLocation + '\'
+    $files = @(Get-ChildItem -LiteralPath ($prefix + 'Dandy') -Recurse -File)
+    $zip = [IO.Compression.ZipFile]::OpenRead($baseline)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $entries = @($zip.Entries | Where-Object { $_.FullName -like 'Dandy/*' -and $_.Name })
+        if (!$entries.Count -or $entries.Count -ne $files.Count) { throw 'Different payload file count.' }
+        foreach ($file in $files) {
+            $name = $file.FullName.Substring($prefix.Length).Replace('\','/')
+            $entry = $zip.GetEntry($name)
+            if (!$entry) { throw "Missing baseline for $name" }
+            $stream = $entry.Open()
+            try { $expected = [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-','') }
+            finally { $stream.Dispose() }
+            if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne $expected) {
+                throw "Recovery mismatch for $name"
+            }
+        }
+        "PASS recovered $($files.Count) files from $baseline"
+    } finally { $zip.Dispose(); $hash.Dispose() }
+}
 function Get-Defaults {
     $base = 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations'
     return (@(foreach ($scheme in 'http','https') {
@@ -59,7 +84,11 @@ if ($Phase -eq 'Install') {
     $state = Get-Content -LiteralPath $record -Raw | ConvertFrom-Json
     $defaults = $state.defaults
     if ($state.root -ne $root -or (Get-Defaults) -ne $defaults) { throw 'Fixture or default changed.' }
-    $expected = if ($Phase -eq 'Upgrade') { '1.0.1.0' } else { '1.0.2.0' }
+    $current = if ($Phase -eq 'Upgrade') { 1 } elseif ($Phase -eq 'Recover') {
+        if ($Revision -lt 3) { throw 'Specify the forward recovery revision.' }
+        $Revision - 1
+    } else { $Revision }
+    $expected = "1.0.$current.0"
     $app = Confirm-Installed $expected
     if ($app.PackageFamilyName -ne $state.family) { throw 'Unexpected package family.' }
     if ($Phase -eq 'Check') {
@@ -81,6 +110,16 @@ if ($Phase -eq 'Install') {
             }
             "PASS clean exit for $name"
         }
+    } elseif ($Phase -eq 'Recover') {
+        $baseline = $Revision - 2
+        $reference = Join-Path $root "lab$baseline.msix"
+        $repair = Join-Path $root "lab$Revision.msix"
+        Assert-Fixture $reference "1.0.$baseline.0"
+        Assert-Fixture $repair "1.0.$Revision.0"
+        Add-AppxPackage -Path $repair
+        $app = Confirm-Installed "1.0.$Revision.0"
+        if ($app.PackageFamilyName -ne $state.family) { throw 'Family changed on recovery.' }
+        Assert-Payload $app $reference
     } elseif ($Phase -eq 'Upgrade') {
         Assert-Fixture $old '1.0.1.0'
         Assert-Fixture $new '1.0.2.0'

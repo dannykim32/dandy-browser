@@ -5,7 +5,8 @@
 param(
     [Parameter(Mandatory,ParameterSetName='Zip')][string]$Preview,
     [Parameter(Mandatory,ParameterSetName='Lab')][string]$LabFixtures,
-    [Parameter(Mandatory,ParameterSetName='Lab')][switch]$DisposableVM
+    [Parameter(Mandatory,ParameterSetName='Lab')][switch]$DisposableVM,
+    [Parameter(ParameterSetName='Lab')][switch]$Recovery
 )
 
 $ErrorActionPreference = 'Stop'
@@ -153,8 +154,10 @@ function Test-StartupPromotions {
 }
 
 function Close-Preview {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
     Send-PreviewKey '%{F4}'
     if (!$browser.WaitForExit(90000)) { throw 'Hidden Space kept Dandy running.' }
+    Write-Output "Window close to process exit $($timer.ElapsedMilliseconds) ms"
     if ($null -ne $browser.ExitCode -and $browser.ExitCode -ne 0) { throw "Exit code $($browser.ExitCode)" }
     if (Get-ChildItem -LiteralPath $profile -Recurse -File -Filter '*.dmp') {
         throw 'Crash dump found in the test profile.'
@@ -166,8 +169,8 @@ function Close-Preview {
     }
 }
 
-function Invoke-LabPhase($phase) {
-    & (Join-Path $PSScriptRoot 'test-msix.ps1') -Phase $phase -Fixtures $root -DisposableVM:$DisposableVM
+function Invoke-LabPhase($phase, $revision = 2) {
+    & (Join-Path $PSScriptRoot 'test-msix.ps1') -Phase $phase -Revision $revision -Fixtures $root -DisposableVM:$DisposableVM
 }
 
 function Start-InstalledLab {
@@ -256,5 +259,21 @@ if ($LabFixtures) {
     $null = Wait-PreviewTitle '*Dandy'
     Test-StartupPromotions
     Close-Preview
-    Invoke-LabPhase Remove
+    $last = 2
+    if ($Recovery) {
+        foreach ($last in 3, 4) {
+            Invoke-LabPhase Recover $last
+            Invoke-LabPhase Check $last
+            $browser = Start-InstalledLab
+            $null = Wait-PreviewTitle '*Dandy'
+            if ($last -eq 4) { Test-StartupPromotions }
+            Send-PreviewKey '^%1'
+            $null = Wait-PreviewTitle '*Personal*Dandy'
+            Send-PreviewKey '^%2'
+            $null = Wait-PreviewTitle '*Studio*Dandy'
+            Close-Preview
+            Invoke-LabPhase Check $last
+        }
+    }
+    Invoke-LabPhase Remove $last
 }
