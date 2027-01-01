@@ -48,9 +48,11 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <small>Windows preview</small>
 <h2>Keep two pages in view.</h2>
 <p>Open two pages. Drag one tab onto the other in the sidebar to see them side by side.</p>
-<p>Keep related tabs in a Space. Use the icons at the bottom of the sidebar to switch Spaces.</p>
-<p>Type <kbd>&gt;</kbd> after <kbd>Ctrl + T</kbd> to find commands like Space color and New folder.</p>
-<p>Use sample data in this preview. Assistant connections are unavailable.</p>
+<p>A Space is a set of tabs. Use the <b>+</b> at the bottom of the sidebar to create one for another project.</p>
+<p><b>Ctrl + N</b> opens a second window with the same tabs. Pick a different page in each window.</p>
+<details><summary>Find a command or send feedback</summary>
+<p>Press <kbd>Ctrl + T</kbd> and type <kbd>&gt;</kbd> followed by a command like <b>Space color</b> or <b>Report a problem</b>. GitHub reports are public.</p></details>
+<p>Try this beta with non-sensitive pages. Assistant connections are available on Mac only.</p>
 <!--default-choice-->
 <nav><a href="#home">Finish tour ✓</a></nav>
 </section></article></body></html>)HTML";

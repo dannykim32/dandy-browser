@@ -263,7 +263,11 @@ const std::array kActions = {
                      u"bookmarks migrate", raw_ref(vector_icons::kFolderOpenIcon),
                      [](const ActionContext& c) { return c.writable; }},
     ActionDefinition{CommandBarAction::kAbout, u"About Dandy and updates",
+#if BUILDFLAG(IS_WIN)
+                     u"version build automatic updates check for updates help privacy and resources phishing list protection",
+#else
                      u"version build automatic updates check for updates help",
+#endif
                      raw_ref(vector_icons::kRefreshIcon),
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kWhatsNew, u"What’s new in Dandy",

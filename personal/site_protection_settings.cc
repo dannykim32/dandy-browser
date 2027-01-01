@@ -6,6 +6,7 @@
 
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "build/build_config.h"
 #include "base/time/time.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
@@ -34,11 +35,12 @@ const char* Name(protection::Automatic state) {
   }
 }
 
+#if BUILDFLAG(IS_MAC)
 bool GoogleChecksRequested() {
   return google_checks::Agreed(
       g_browser_process->local_state()->GetString(google_checks::kPreference));
 }
-
+#endif
 base::DictValue Status(content::WebUI* ui) {
   const auto status = SiteProtectionStatus();
   base::DictValue result;
@@ -65,6 +67,7 @@ base::DictValue Status(content::WebUI* ui) {
     result.Set("checked",
                automatic.checked.InMillisecondsFSinceUnixEpoch());
   }
+#if BUILDFLAG(IS_MAC)
   if (google_checks::Configured()) {
     result.Set("googleOrigin", google_checks::kOrigin);
     result.Set("googleRequested", GoogleChecksRequested());
@@ -75,6 +78,7 @@ base::DictValue Status(content::WebUI* ui) {
     result.Set("googleProfile", safe_browsing::IsSafeBrowsingEnabled(
                                     *Profile::FromWebUI(ui)->GetPrefs()));
   }
+#endif
   return result;
 }
 }  // namespace
@@ -91,10 +95,12 @@ void SiteProtectionSettings::RegisterMessages() {
       "dandyUnwatchSiteProtection",
       base::BindRepeating(&SiteProtectionSettings::Unwatch,
                           base::Unretained(this)));
+#if BUILDFLAG(IS_MAC)
   web_ui()->RegisterMessageCallback(
       "dandySetGoogleChecks",
       base::BindRepeating(&SiteProtectionSettings::SetGoogleChecks,
                           base::Unretained(this)));
+#endif
   web_ui()->RegisterMessageCallback(
       "dandySetAutomaticSiteProtection",
       base::BindRepeating(&SiteProtectionSettings::SetAutomatic,
@@ -125,6 +131,7 @@ void SiteProtectionSettings::SetAutomatic(const base::ListValue& args) {
   protection::SetAutomatic(args[0].GetBool());
 }
 
+#if BUILDFLAG(IS_MAC)
 void SiteProtectionSettings::SetGoogleChecks(const base::ListValue& args) {
   if (!IsJavascriptAllowed() || !google_checks::Configured() ||
       args.size() != 1 || !args[0].is_bool()) {
@@ -138,7 +145,7 @@ void SiteProtectionSettings::SetGoogleChecks(const base::ListValue& args) {
       google_checks::kPreference, on ? google_checks::kOrigin : "");
   Send();
 }
-
+#endif
 void SiteProtectionSettings::Stop() {
   changed_ = {};
   automatic_changed_ = {};
@@ -148,8 +155,12 @@ void SiteProtectionSettings::Stop() {
 void SiteProtectionSettings::Schedule() {
   const auto change = TimeUntilSiteProtectionChange();
   // Only poll while this Settings page is visible and a relay is pinned.
-  const base::TimeDelta refresh =
-      google_checks::Configured() ? base::Seconds(5) : kLongestWait;
+  base::TimeDelta refresh = kLongestWait;
+#if BUILDFLAG(IS_MAC)
+  if (google_checks::Configured()) {
+    refresh = base::Seconds(5);
+  }
+#endif
   timer_.Start(FROM_HERE,
                base::Time::Now() +
                    std::min(change.value_or(refresh), refresh),

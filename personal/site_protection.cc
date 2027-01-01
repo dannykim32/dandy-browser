@@ -11,6 +11,7 @@
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
+#include "build/build_config.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/escape.h"
@@ -90,7 +91,11 @@ constexpr char kReportedReason[] =
 constexpr char kTestReason[] =
     "This is Dandy’s test address, not a reported site. This warning appears "
     "even if the phishing list is out of date. Check the list under Settings → "
+#if BUILDFLAG(IS_WIN)
+    "About Dandy.";
+#else
     "Privacy and resources.";
+#endif
 
 enum class Match { kNone, kReported, kTest };
 

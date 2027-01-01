@@ -1,0 +1,49 @@
+diff --git a/chrome/browser/resources/settings/about_page/about_page.html.ts b/chrome/browser/resources/settings/about_page/about_page.html.ts
+--- a/chrome/browser/resources/settings/about_page/about_page.html.ts
++++ b/chrome/browser/resources/settings/about_page/about_page.html.ts
+@@ -91,7 +91,13 @@
+         ` : ''}
+       ` : ''}
+ </if>
+-<if expr="not is_macosx">
++<if expr="is_win">
++      <div class="heading" id="dandyBuild">$i18n{dandyWindowsBuild}</div>
++      <div class="secondary">Chromium $i18n{aboutBrowserVersion}</div>
++      <a href="ms-windows-store://downloadsandupdates"
++          target="_blank" rel="noopener noreferrer">Open Microsoft Store updates</a>
++</if>
++<if expr="not is_macosx and not is_win">
+       <div class="secondary">$i18n{aboutBrowserVersion}</div>
+ </if>
+     </div>
+diff --git a/chrome/browser/ui/webui/settings/BUILD.gn b/chrome/browser/ui/webui/settings/BUILD.gn
+--- a/chrome/browser/ui/webui/settings/BUILD.gn
++++ b/chrome/browser/ui/webui/settings/BUILD.gn
+@@ -410,6 +410,7 @@
+ 
+   if (is_win) {
+     sources += [ "settings_utils_win.cc" ]
++    deps += [ "//personal:updates" ]
+     deps += [ "//chrome/browser/win" ]
+   }
+ 
+diff --git a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -8,6 +8,8 @@
+ #include <optional>
+ #include <string>
+ #include <string_view>
++
++#include "personal/updates.h"
+ 
+ #include "base/check_deref.h"
+ #include "base/command_line.h"
+@@ -352,6 +354,7 @@
+ 
+   std::u16string browser_version = VersionUI::GetAnnotatedVersionStringForUi();
+ 
++  html_source->AddString("dandyWindowsBuild", personal::updates::InstalledBuild());
+   html_source->AddString("aboutBrowserVersion", browser_version);
+   html_source->AddString(
+       "aboutProductCopyright",
