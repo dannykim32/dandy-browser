@@ -1,6 +1,8 @@
 # Dandy Browser for Windows · privacy notice
 
-This notice covers the private Windows 11 x64 preview, version 1.0.0.0.
+This notice covers Dandy Browser 1.0.x for Windows 11 x64, including Microsoft Store previews. Updated January 1, 2027.
+
+Dandy stores your browser profile on this PC. You can start fresh, leave your existing browser as the default and decide later whether to import anything. The Windows beta has no assistant connection. The [Mac privacy guide](https://github.com/dannykim32/dandy-browser/blob/codex/dandy-beta-1/docs/PRIVACY_AND_DATA.md) covers that feature separately.
 
 ## What stays on the PC
 
@@ -20,4 +22,4 @@ Spaces that share a profile also share sign-ins, history and some other data. A 
 
 Use Settings to inspect browsing data, choose a search engine, manage site permissions and control privacy features. Use History, Downloads, the password manager and extension controls to view or remove entries. Disable optional features to stop future requests. Clearing local data cannot retract information already sent. Sites and service providers control their own retention. Normal local data persists until cleared, expired, evicted or removed with the profile. Closing private windows leaves downloaded files and saved bookmarks. Removing a download record does not delete the file.
 
-Export data you need before uninstalling. Removing the Windows package can erase its browser profiles. For help, [request a private contact channel](https://github.com/dannykim32/dandy-browser/issues) without including personal information.
+**Update in place through Microsoft Store.** Export data you need before uninstalling. Removing the Windows package can erase its browser profiles. For help, [open a support request](https://github.com/dannykim32/dandy-browser/issues/new/choose) without personal information. For a privacy concern, [request private contact](https://github.com/dannykim32/dandy-browser/issues/new?title=Private%20contact%20requested) with the title alone. For security problems, follow the [private reporting instructions](https://github.com/dannykim32/dandy-browser/security/policy).
