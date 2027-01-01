@@ -1,0 +1,25 @@
+name: Suggest a feature
+description: Tell us what you want to do in Dandy.
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Omit private URLs, personal details and account information.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where would you use this?
+      options:
+        - Both platforms
+        - Windows
+        - Mac
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: A short example helps us understand what gets in your way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make that easier?

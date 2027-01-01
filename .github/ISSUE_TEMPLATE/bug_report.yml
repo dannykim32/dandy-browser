@@ -10,15 +10,15 @@ body:
     id: browser_version
     attributes:
       label: Dandy version or build number
-      description: Find the build number in Space options → Report a problem, or enter your beta number.
-      placeholder: e.g. Beta 17 or 8195.44.17
+      description: On Windows, use Settings → Apps → Installed apps → Dandy Browser → Advanced options. On Mac, enter your beta number or About Dandy version.
+      placeholder: e.g. Mac Beta 19 or Windows 1.0.1.0
     validations:
       required: true
   - type: input
-    id: macos_version
+    id: platform
     attributes:
-      label: macOS version
-      placeholder: e.g. macOS version and Apple Silicon model; no serial number needed
+      label: Operating system and version
+      placeholder: e.g. Windows 11 x64 or macOS 15 on Apple Silicon
     validations:
       required: true
   - type: textarea

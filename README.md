@@ -1,33 +1,42 @@
 # <img src="personal/branding/dandy-128.png" width="40" align="center" alt=""> Dandy Browser
 
-**Miss Arc’s sidebar? Bring your Spaces, folders and pins to Dandy.**
+**One sidebar across two windows. A different page on each screen.**
 
-Dandy is an independent, open-source browser for Mac. [Preview your Arc sidebar or Chrome bookmarks](#bring-your-setup-over) before you import, or start fresh and keep your usual browser as the default.
+Read a spec on one screen and check the work on the other. Open a tab in either window and both sidebars update. Each window keeps its own selection. Dandy is an independent, open-source browser for Mac and Windows.
 
-**Two windows, one sidebar.** Put a spec on one screen and a live preview on the other. Open, close or reorder a tab in either window and both sidebars update. Each window keeps its own selection.
+If you liked Arc’s sidebar, you’ll recognize Spaces, pins and folders. If you use Chrome, try the same address and new tab shortcuts you already know. Start fresh alongside your usual browser. No browser sign-up.
 
-**A live GitHub folder.** See your pull requests and review requests in the sidebar. If you connect Codex or Claude Code, you can ask it to check a build in its own background tab while you review the changes. You choose which Space it can use.
+| Platform | Get Dandy | Updates |
+| --- | --- | --- |
+| Mac · Apple Silicon · macOS 13+ | [Download Beta 19](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.19/Dandy-Browser-160.0.8195.44-8313573ce2bc-mac-arm64.dmg) · signed and notarized | About Dandy |
+| Windows 11 · x64 | [Private Store preview](docs/WINDOWS_STORE.md) · invitation required | Microsoft Store |
 
-[**Download Beta 19 for Mac**](https://github.com/dannykim32/dandy-browser/releases/download/v0.1.0-beta.19/Dandy-Browser-160.0.8195.44-8313573ce2bc-mac-arm64.dmg) · [Watch the demo](#dandy-in-42-seconds) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Read the source](#inside-dandy)
+[Watch the demo](#watch-dandy) · [Try it in a minute](#try-it-in-a-minute) · [Compare browsers](#how-dandy-compares) · [Mac privacy](docs/PRIVACY_AND_DATA.md) · [Windows privacy](docs/WINDOWS_PRIVACY.md)
 
-Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
+> **Use these betas for non-sensitive browsing.** The latest [engine maintenance](docs/ENGINE_MAINTENANCE.md) is still in testing. Live download checks are unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
 
-[**New in Beta 19**](docs/RELEASE_STATUS.md#beta-19) · Keep your PRs in view when GitHub returns partial results, get direct links from a connected assistant and choose whether to add Google Safe Browsing site checks. Press **⌘T** and type `>whats new` for the highlights.
-
-> **Use this beta for non-sensitive browsing.** Check the age of the local phishing list in **Settings → Privacy and resources**. Google site checks are optional and off by default. Live download checks remain unavailable. [Release notes and limits](docs/RELEASE_STATUS.md#before-using-dandy)
-
-## Dandy in 42 seconds
+## Watch Dandy
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/dannykim32/dandy-browser/4c1af8a8ec6c911c09e31e8d8914f68006145bef/Dandy-Cover.png">
-  <img src="https://raw.githubusercontent.com/dannykim32/dandy-browser/4c1af8a8ec6c911c09e31e8d8914f68006145bef/Dandy-Demo.webp" width="570" alt="Dandy pairs a release checklist with a preview, switches to Personal and shows how an assistant can check the build in Work.">
+  <source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/dannykim32/dandy-browser/a66db83101363884c9dc0a1857d0f61199b62f84/Dandy-Cover.png">
+  <img src="https://raw.githubusercontent.com/dannykim32/dandy-browser/a66db83101363884c9dc0a1857d0f61199b62f84/Dandy-Demo.webp" width="570" alt="Dandy pairs a release checklist with a preview, switches to Personal and shows how an assistant can check the build in Work.">
 </picture>
 
-[Download the full-resolution MP4](https://raw.githubusercontent.com/dannykim32/dandy-browser/4c1af8a8ec6c911c09e31e8d8914f68006145bef/Dandy-Browser.mp4) · [Try the shortcuts](#shortcuts-and-updates) · [How we measured browser tokens](docs/BETA_12.md#claude-code-on-signed-in-sites)
+[Download the full-resolution MP4](https://raw.githubusercontent.com/dannykim32/dandy-browser/a66db83101363884c9dc0a1857d0f61199b62f84/Dandy-Browser.mp4) · [Try the shortcuts](#shortcuts-and-updates) · [How we measured browser tokens](docs/BETA_12.md#claude-code-on-signed-in-sites)
 
-*The demo uses Beta 14 and sample pages. The release check shows a real result from Dandy’s local connector. The comparison uses separate Claude Code trials.*
+*This 48-second demo uses fictional projects, Mac captures from Beta 14 and a Beta 17 development build, and a Windows preview running in a VM. The assistant result comes from a separate local connector run.*
+
+## Try it in a minute
+
+1. On Mac, drag Dandy into Applications. On Windows, launch the installed app from Start. Choose **Start fresh**. Keep your usual browser as the default.
+2. Open two public pages. Pin your reference page with **⌘D** on Mac or **Ctrl+D** on Windows.
+3. Press **⌘N** or **Ctrl+N**. Pick the other page in the second window. Open a third page and watch both sidebars update.
+
+A Space holds your tabs and folders. Use a separate profile when you also want separate sign-ins. **Uninstalling the Windows app can erase your local profile.** Update in place through the Store.
 
 ## What you can do differently
+
+The ⌘ shortcuts below are for Mac. On Windows, use **Ctrl+T** for search and commands, **Ctrl+L** to edit the address and **Ctrl+J** for Downloads. Assistant connections are currently Mac-only.
 
 **See who’s waiting for a review.** Choose **Space options (···) → Add GitHub PR folder…**. Dandy separates your own GitHub pull requests from requests for your review. Group by repository or sort by **Longest review wait**. The clock starts when Dandy first sees a request. Merged and closed pull requests drop out on refresh.
 
@@ -41,17 +50,13 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 **Search locally as you type.** Dandy suggests pages from your history and bookmarks. By default, it leaves remote suggestions and page preloading off and blocks third-party cookies. [Privacy controls](docs/PRIVACY_AND_DATA.md#privacy-and-resources)
 
-## Try it in a minute
-
-1. Drag **Dandy** into **Applications** and choose **Start fresh**. Leave your default browser alone.
-2. Open two public pages in the same Space. Press **⇧⌘A** and type a word from the other page’s title. Press **⌥Return** to see them side by side. [Tab search](docs/BETA_13.md#find-a-tab-in-this-space) stays local.
-3. Press **⌘N** to open a second window in the same Space. Open a third page there and watch it appear in both sidebars.
-
-Open the tour on **New Tab** or press **⌘T** and type `>tour`.
+Open the tour on **New Tab**, or type `>tour` in the command bar.
 
 ### Choose your site protection
 
-Dandy checks for known phishing sites on your Mac using a built-in list. **Settings → Privacy and resources** shows how old the list is. Each list expires 30 days after collection.
+**Windows.** The private 1.0.1.0 release has no Dandy site checks. The 1.0.2.0 candidate adds local phishing warnings and an optional signed list download in **Settings → About Dandy**. Windows does not have the Mac relay for Google site checks.
+
+**Mac.** Dandy checks for known phishing sites using a built-in list. **Settings → Privacy and resources** shows how old the list is. Each list expires 30 days after collection.
 
 - **Keep the list current.** Turn on [automatic list updates](docs/PRIVACY_AND_DATA.md#automatic-phishing-list-updates) to get signed updates between releases. Everyone downloads the same file. The request leaves out the sites you visit.
 - **Add Google warnings.** Beta 19 adds [optional checks](docs/BETA_18_SITE_CHECKS.md) for phishing, malware and unwanted software. For possible matches, Dandy’s relay forwards a short fingerprint to Google. It can sometimes identify the site.
@@ -60,7 +65,9 @@ Both options are off by default. You can change them independently.
 
 ### Bring your setup over
 
-Choose **Space options (…) → Import from Chrome or Arc…** to preview a local profile before importing. Each import creates a fresh profile. You’ll sign in again and reinstall the extensions you want.
+The table describes Mac imports. Windows import testing has used sample profiles. Keep your original browser and data until you have checked the result.
+
+On Mac, choose **Space options (…) → Import from Chrome or Arc…** to preview a local profile before importing. Each import creates a fresh profile. You’ll sign in again and reinstall the extensions you want.
 
 | Coming from | What you can bring |
 | --- | --- |
@@ -71,6 +78,8 @@ Choose **Space options (…) → Import from Chrome or Arc…** to preview a loc
 Dandy has no cross-device sync, and this build omits H.264, AAC and Widevine. [Check what transfers](docs/BROWSER_IMPORT.md#where-things-go) · [Evaluate Dandy with your own assistant](docs/SHOULD_I_SWITCH.md)
 
 ## Optional help from Codex or Claude Code
+
+**Mac only.** Windows builds do not include the assistant connection.
 
 Ask your assistant to check a dashboard in Work while you read in Personal. With **Browse in assistant tabs**, Dandy gives it a background tab in the Space you authorized. Leave that Space open. You can switch away.
 
@@ -94,6 +103,8 @@ In a [signed-in Grafana test](docs/RELEASE_STATUS.md#release-checks), Dandy retu
 </details>
 
 ## How Dandy compares
+
+These measurements come from Mac builds. We haven’t run the same comparisons on Windows.
 
 **12 out of 12 on both tools. Dandy used 81% fewer browser tokens.** Dandy’s built-in MCP server can return a specific table row, heading or button. We gave Claude Code the same signed-in tasks through two browser tools and checked the answers against the pages.
 
@@ -136,10 +147,10 @@ We ran the [Firefox comparison](docs/BETA_13.md#what-reached-the-other-site) sep
 
 ## Shortcuts and updates
 
-[Install and update](docs/PUBLIC_RELEASE.md) · [Troubleshooting](docs/RELEASE_STATUS.md)
+[Install and update on Mac](docs/PUBLIC_RELEASE.md) · [Troubleshooting](docs/RELEASE_STATUS.md)
 
 <details>
-<summary>Keyboard shortcuts and update instructions</summary>
+<summary>Mac shortcuts and update instructions</summary>
 
 | Shortcut | Action |
 | --- | --- |
@@ -158,9 +169,15 @@ We ran the [Firefox comparison](docs/BETA_13.md#what-reached-the-other-site) sep
 
 Right-click a tab to **Move to** a Space or folder, add it to **Favorites** or **Duplicate** it. Clear Temporary tabs in the current Space and undo the batch within 20 seconds.
 
-Beta 3 and later support automatic updates. For a manual check, choose **Space options (…) → Check for updates…**. Beta 16 and 17 can show “error code 0” in About because that screen checks for Chromium updates separately. Beta 1 and 2 require a new DMG.
+Mac Beta 3 and later support automatic updates. For a manual check, choose **Space options (…) → Check for updates…**. Beta 16 and 17 can show “error code 0” in About because that screen checks for Chromium updates separately. Beta 1 and 2 require a new DMG.
 
 </details>
+
+## Send feedback
+
+[Report a bug](https://github.com/dannykim32/dandy-browser/issues/new?template=bug_report.yml) · [Suggest a feature](https://github.com/dannykim32/dandy-browser/issues/new?template=feature_request.yml) · [Report a security problem privately](SECURITY.md)
+
+GitHub issues are public. Use a sample page and remove personal details from screenshots.
 
 ## Inside Dandy
 

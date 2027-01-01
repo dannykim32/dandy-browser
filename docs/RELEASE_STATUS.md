@@ -1,5 +1,9 @@
 # Dandy Browser release status
 
+## Current distribution
+
+Mac Beta 19 is public. Windows 11 x64 is in [private Microsoft Store testing](WINDOWS_STORE.md). The [engine maintenance patch](ENGINE_MAINTENANCE.md) is in qualification for both platforms. It is absent from Mac Beta 19 and Windows 1.0.1.0.
+
 ## Beta 19
 
 [Beta 19](https://github.com/dannykim32/dandy-browser/releases/tag/v0.1.0-beta.19) is signed and notarized for Apple Silicon Macs running macOS 13 or later. Build `8195.44.19` uses Chromium `160.0.8195.44`. Upgrade directly from Beta 17 using **Space options (…) → Check for updates…**. Beta 18 was an internal candidate.

@@ -1,6 +1,6 @@
 # Windows development
 
-Dandy for Windows is in development. The [Windows workflow](../.github/workflows/windows-components.yml) runs five standalone programs on both x64 and ARM64. An Apple Silicon Mac builds the x64 browser. A standard user on Windows Server 2025 has exercised both headless and desktop launches. The same standalone ZIP also passed a smoke test on emulated Windows 11 Enterprise x64. The first [MSIX package](WINDOWS_STORE.md) passed Microsoft Store certification and a private Windows 11 x64 install. The Store update is a separate check. Testing so far used VMs. There is no public Windows download.
+Dandy for Windows is in development. The [Windows workflow](../.github/workflows/windows-components.yml) runs five standalone programs on both x64 and ARM64. An Apple Silicon Mac builds the x64 browser. A standard user on Windows Server 2025 has exercised both headless and desktop launches. The same standalone ZIP also passed a smoke test on emulated Windows 11 Enterprise x64. The first [MSIX package](WINDOWS_STORE.md) passed Microsoft Store certification and a private Windows 11 x64 install. The private Store also delivered the 1.0.0.0 → 1.0.1.0 update. See the [Windows privacy notice](WINDOWS_PRIVACY.md). Testing so far used VMs. There is no public Windows download.
 
 ## What runs on Windows today
 
@@ -125,6 +125,8 @@ Use the [Store packaging and test guide](WINDOWS_STORE.md) for installer builds.
 ### Private Store installation
 
 Version 1.0.0.0 installed from the Microsoft Store on the emulated Windows 11 x64 guest. The Store and Start menu both launched Dandy. An HTTPS page pinned in one session reopened after a clean exit. The third launch showed Chromium’s taskbar promotion. Windows builds now skip the automatic default-browser, PDF and taskbar promotions. The tour still offers to open Windows default-app settings.
+
+The same guest received the Store-signed 1.0.1.0 package in place. It retained an HTTPS pin, package family and both Windows defaults. The second Space in this test was created **after** the upgrade and survived subsequent launches. Across three launches we saw no Chromium promotion. The first shutdown took up to about five minutes to reach zero processes on emulated x64, with shorter waits on later runs. No forced exit was required. See the [native x64 recovery tests](WINDOWS_STORE.md#forward-recovery) for comparison.
 
 Two earlier headless checks stalled under load. An idle rerun completed all eight probes. Keep tracking startup under load. The result doesn't establish a cause or predict physical hardware performance.
 
