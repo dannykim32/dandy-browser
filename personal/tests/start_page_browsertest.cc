@@ -1,5 +1,8 @@
 // Copyright 2026 Dandy Browser Authors.
 // SPDX-License-Identifier: MPL-2.0
+#include <string>
+#include <utility>
+
 #include "base/command_line.h"
 #include "base/test/run_until.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -48,6 +51,8 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, TourIsLocalAndReversible) {
       for (const id of ['spaces', 'privacy', 'assistants', 'privacy', 'spaces']) {
         await follow(current.querySelector('a[href="#' + id + '"]'));
         current = document.getElementById(id);
+        if (id === 'privacy' && (!current.innerText.includes('off by default') ||
+            !current.innerText.includes('Google Safe Browsing'))) return false;
         if (!current.offsetHeight || document.querySelector('main').offsetHeight ||
             document.querySelectorAll('section:target').length !== 1)
           return false;
@@ -82,6 +87,12 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
     document.images.length === 1 &&
         document.querySelector('.mark img[src="dandy.svg"]').naturalWidth > 0
   )JS"));
+  EXPECT_EQ(true, content::EvalJs(contents, R"JS(
+    !document.querySelector('main a[href*="modelAccess"], main [autofocus]') &&
+        !document.querySelector('main').innerText.match(/assistant|Codex|Claude/) &&
+        document.querySelectorAll('article[aria-label="Dandy tour"] section').length === 3 &&
+        !document.querySelector('article button, article form')
+  )JS"));
   EXPECT_EQ(0, content::EvalJs(contents, "document.scripts.length"));
   EXPECT_EQ(0, content::EvalJs(
                    contents,
@@ -110,18 +121,34 @@ IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, StaticPageAndSpaceWindowLabels) {
             view->GetAccessibleWindowTitle().find(u"Reading"));
 }
 
-IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, SetupLinkOpensModelAccess) {
+IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, CustomizeOpensAppearance) {
   ASSERT_TRUE(
       ui_test_utils::NavigateToURL(browser(), GURL("chrome://newtab/")));
   auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
   content::TestNavigationObserver observer(contents);
   ASSERT_TRUE(content::ExecJs(contents, R"JS(
     [...document.querySelectorAll('main a')].find(
-        link => link.textContent.includes('Codex or Claude Code')).click();
+        link => link.textContent.includes('Customize Dandy')).click();
   )JS"));
   observer.Wait();
   EXPECT_EQ(contents->GetLastCommittedURL(),
-            GURL("chrome://settings/modelAccess"));
+            GURL("chrome://settings/appearance"));
+}
+
+IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, OptionalTourLinksOpenSettings) {
+  for (const auto& [step, target] :
+       {std::pair{"privacy", "efficiency"}, std::pair{"assistants", "modelAccess"}}) {
+    ASSERT_TRUE(ui_test_utils::NavigateToURL(
+        browser(), GURL(std::string("chrome://new-tab-page/#") + step)));
+    auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+    content::TestNavigationObserver observer(contents);
+    ASSERT_TRUE(content::ExecJs(contents, content::JsReplace(
+        "document.querySelector('#' + $1 + ' a[href^=\"chrome://settings/\"]').click()",
+        step)));
+    observer.Wait();
+    EXPECT_EQ(contents->GetLastCommittedURL(),
+              GURL(std::string("chrome://settings/") + target));
+  }
 }
 
 IN_PROC_BROWSER_TEST_F(StartPageBrowserTest, UpstreamNewTabFocusesAddress) {

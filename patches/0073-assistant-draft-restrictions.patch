@@ -1,0 +1,20 @@
+--- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
+@@ -1405,6 +1405,17 @@
+   // needed printing and other modes.
+   SerializeScreenReaderAttributes(node_data);
+ 
++  // Keep Chromium's ordinary accessibility semantics. Dandy requests just
++  // the additional draft restriction on its own disposable frame snapshot.
++  if (is_snapshot &&
++      accessibility_mode.has_mode(personal::kModelDraftRestrictions) &&
++      node_data->role == ax::mojom::blink::Role::kTextField &&
++      node_data->HasState(ax::mojom::blink::State::kRichlyEditable) &&
++      node_data->GetRestriction() == ax::mojom::blink::Restriction::kNone &&
++      ModelDraftRestricted(*this)) {
++    node_data->SetRestriction(ax::mojom::blink::Restriction::kReadOnly);
++  }
++
+   if (accessibility_mode.has_mode(ui::AXMode::kPDFPrinting)) {
+     // Return early. None of the following attributes are needed for PDFs.
+     return;

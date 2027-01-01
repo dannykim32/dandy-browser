@@ -334,7 +334,7 @@ class Sidebar final : public views::View,
     if (first_run::IsChromeFirstRun() && UseShell(browser_) &&
         browser_->GetProfile()->GetPath().BaseName().value() == "Default" &&
         WorkspaceController::Get().Spaces().empty()) {
-      AddWelcome(contents);
+      AddBetaNotice(contents);
     }
     auto* pinned_heading_row =
         contents->AddChildView(std::make_unique<views::View>());
@@ -1111,78 +1111,32 @@ class Sidebar final : public views::View,
     if (auto* shell = BrowserView::GetBrowserViewForBrowser(browser_))
       SetShellCollapsed(shell, !shell->GetProperty(kShellCollapsedKey));
   }
-  void AddWelcome(views::View* contents) {
-    welcome_ = contents->AddChildView(std::make_unique<views::View>());
-    welcome_->SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(8, 9), 8));
-    welcome_->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
-    welcome_->GetViewAccessibility().SetName(u"Browser setup");
-    welcome_title_ = welcome_->AddChildView(
-        std::make_unique<views::Label>(u"Welcome to Dandy"));
-    welcome_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    welcome_title_->SetFontList(
-        gfx::FontList().DeriveWithSizeDelta(4).DeriveWithWeight(
-            gfx::Font::Weight::SEMIBOLD));
-    welcome_detail_ = welcome_->AddChildView(std::make_unique<views::Label>(
-        u"Try this beta on non-sensitive pages. Live download checks are "
-        u"unavailable. Imports leave passwords and sign-ins behind."));
-    welcome_detail_->SetFontList(gfx::FontList().DeriveWithSizeDelta(1));
-    welcome_detail_->SetMultiLine(true);
-    welcome_detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    auto* sources = welcome_->AddChildView(std::make_unique<views::View>());
-    auto* layout = sources->SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 8));
-    for (auto source : {migration::Source::kArc, migration::Source::kChrome}) {
-      const bool arc = source == migration::Source::kArc;
-      auto* button = sources->AddChildView(
-          MakeButton(arc ? u"From Arc" : u"From Chrome",
-                     base::BindRepeating(
-                         [](base::WeakPtr<BrowserWindowInterface> owner,
-                            migration::Source source) {
-                           if (owner)
-                             migration::ShowProfilePicker(owner.get(), source);
-                         },
-                         browser_->GetWeakPtr(), source)));
-      button->SetLabelStyle(views::style::STYLE_BODY_3_BOLD);
-      button->SetMinSize(gfx::Size(0, 36));
-      button->GetViewAccessibility().SetName(arc ? u"Import from Arc"
-                                                 : u"Import from Chrome");
-      layout->SetFlexForView(button, 1);
-      welcome_sources_.push_back(button);
-    }
-    gfx::Size source_size;
-    for (const auto& button : welcome_sources_)
-      source_size.SetToMax(button->GetPreferredSize());
-    for (auto& button : welcome_sources_)
-      button->SetPreferredSize(source_size);
-    welcome_tour_ = welcome_->AddChildView(
-        MakeButton(u"Take the Dandy tour",
-                   base::BindRepeating(&Sidebar::OpenTour,
-                                       weak_factory_.GetWeakPtr())));
-    welcome_tour_->SetTooltipText(
-        u"Explore tabs, site protection and optional assistants.");
-    welcome_skip_ = welcome_->AddChildView(MakeButton(
-        u"Start fresh", base::BindRepeating(&Sidebar::DismissWelcome,
+  void AddBetaNotice(views::View* contents) {
+    beta_notice_ = contents->AddChildView(std::make_unique<views::View>());
+    auto* layout = beta_notice_->SetLayoutManager(
+        std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(2, 9), 4));
+    beta_warning_ = beta_notice_->AddChildView(std::make_unique<views::Label>(
+        u"This beta has no live download checks. Try non-sensitive pages."));
+    beta_warning_->SetMultiLine(true);
+    beta_warning_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    layout->SetFlexForView(beta_warning_, 1);
+    dismiss_notice_ = beta_notice_->AddChildView(
+        MakeButton(u"", base::BindRepeating(&Sidebar::DismissBetaNotice,
                                             weak_factory_.GetWeakPtr())));
-    welcome_skip_->SetTooltipText(u"Import later from Space options");
-    welcome_assistant_ = welcome_->AddChildView(
-        MakeButton(u"Set up Codex or Claude Code",
-                   base::BindRepeating(&Sidebar::RunCommandBarAction,
-                                       weak_factory_.GetWeakPtr(),
-                                       CommandBarAction::kModelAccess)));
-    welcome_assistant_->SetTooltipText(
-        u"Open Model access. You choose what to share.");
+    dismiss_notice_->SetMinSize(gfx::Size(32, 32));
+    dismiss_notice_->SetTooltipText(u"Dismiss beta notice");
+    dismiss_notice_->GetViewAccessibility().SetName(u"Dismiss beta notice");
+  }
+
+  void DismissBetaNotice() {
+    beta_notice_->SetVisible(false);
+    new_tab_->RequestFocus();
   }
 
   void AddWhatsNew() {
     auto* state = g_browser_process->local_state();
     if (state->GetInteger(kHighlightsSeen) >= kHighlightsRevision) {
-      return;
-    }
-    // A pre-existing Space catalog distinguishes an upgrade from a clean
-    // install, even when the first-run experience was suppressed.
-    if (state->GetDict(kSpacesPref).empty()) {
-      state->SetInteger(kHighlightsSeen, kHighlightsRevision);
       return;
     }
     highlights_ = AddChildView(std::make_unique<views::View>());
@@ -1204,9 +1158,9 @@ class Sidebar final : public views::View,
     dismiss_highlights_->GetViewAccessibility().SetName(u"Dismiss What’s new");
     // One acknowledgement covers every window and Space on this installation.
     highlights_changes_.Init(state);
-    highlights_changes_.Add(kHighlightsSeen,
-                            base::BindRepeating(&Sidebar::RefreshWhatsNew,
-                                                weak_factory_.GetWeakPtr()));
+    highlights_changes_.AddMultiple(
+        {kHighlightsSeen, kShowTipsPref},
+        base::BindRepeating(&Sidebar::RefreshWhatsNew, weak_factory_.GetWeakPtr()));
     RefreshWhatsNew();
   }
 
@@ -1214,9 +1168,9 @@ class Sidebar final : public views::View,
     if (!highlights_) {
       return;
     }
-    const int seen =
-        g_browser_process->local_state()->GetInteger(kHighlightsSeen);
-    highlights_->SetVisible(seen < kHighlightsRevision);
+    auto* state = g_browser_process->local_state();
+    highlights_->SetVisible(state->GetBoolean(kShowTipsPref) &&
+                            state->GetInteger(kHighlightsSeen) < kHighlightsRevision);
     if (!highlights_->GetVisible()) {
       return;
     }
@@ -1258,37 +1212,6 @@ class Sidebar final : public views::View,
                                   WindowOpenDisposition::kNewForegroundTab,
                                   ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false);
     return browser_->OpenURL(params, {}) != nullptr;
-  }
-
-  void DismissWelcome() {
-    welcome_->SetVisible(false);
-    new_tab_->RequestFocus();
-    SetStatus("Import later from Space options (···).");
-  }
-
-  void UpdateWelcome() {
-    if (!welcome_ || !welcome_->GetVisible())
-      return;
-    if (WorkspaceController::Get().Spaces().size() > 1) {
-      welcome_->SetVisible(false);
-      return;
-    }
-    welcome_title_->SetEnabledColor(palette_.ink);
-    welcome_title_->SetBackgroundColor(palette_.surface);
-    welcome_detail_->SetEnabledColor(palette_.muted);
-    welcome_detail_->SetBackgroundColor(palette_.surface);
-    for (auto& button : welcome_sources_) {
-      button->SetBackground(
-          views::CreateRoundedRectBackground(palette_.selected, 9));
-      button->SetEnabledTextColors(palette_.ink);
-    }
-    welcome_tour_->SetEnabledTextColors(palette_.ink);
-    welcome_tour_->SetBackground(
-        views::CreateRoundedRectBackground(palette_.selected, 9));
-    welcome_assistant_->SetEnabledTextColors(palette_.muted);
-    welcome_skip_->SetEnabledTextColors(palette_.selected);
-    welcome_skip_->SetBackground(
-        views::CreateRoundedRectBackground(palette_.ink, 9));
   }
 
   void OpenAllSpaces() { SpaceMenu(all_spaces_, true); }
@@ -2491,7 +2414,14 @@ class Sidebar final : public views::View,
                                   ui::NativeTheme::PreferredColorScheme::kDark);
     SetBackground(views::CreateSolidBackground(palette_.surface));
     scroll_->SetBackgroundColor(palette_.surface);
-    UpdateWelcome();
+    if (beta_notice_ && beta_notice_->GetVisible()) {
+      beta_warning_->SetEnabledColor(palette_.muted);
+      beta_warning_->SetBackgroundColor(palette_.surface);
+      dismiss_notice_->SetImageModel(
+          views::Button::STATE_NORMAL,
+          ui::ImageModel::FromVectorIcon(vector_icons::kCloseIcon,
+                                         palette_.muted, 14));
+    }
     RefreshWhatsNew();
     saved_rows_->SetBackground(views::CreateSolidBackground(palette_.surface));
     temporary_rows_->SetBackground(
@@ -3492,13 +3422,9 @@ class Sidebar final : public views::View,
   raw_ptr<views::View> dock_ = nullptr;
   raw_ptr<views::BoxLayout> dock_layout_ = nullptr;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
-  raw_ptr<views::View> welcome_ = nullptr;
-  raw_ptr<views::Label> welcome_title_ = nullptr;
-  raw_ptr<views::Label> welcome_detail_ = nullptr;
-  std::vector<raw_ptr<views::LabelButton>> welcome_sources_;
-  raw_ptr<views::LabelButton> welcome_tour_ = nullptr;
-  raw_ptr<views::LabelButton> welcome_assistant_ = nullptr;
-  raw_ptr<views::LabelButton> welcome_skip_ = nullptr;
+  raw_ptr<views::View> beta_notice_ = nullptr;
+  raw_ptr<views::Label> beta_warning_ = nullptr;
+  raw_ptr<views::LabelButton> dismiss_notice_ = nullptr;
   raw_ptr<views::Label> saved_heading_ = nullptr;
   raw_ptr<views::Label> empty_saved_ = nullptr;
   raw_ptr<views::Label> temporary_heading_ = nullptr;

@@ -66,7 +66,7 @@ These earlier comparisons don't establish a Beta 19 speed, privacy or cost advan
 
 Leave your default browser unchanged. Use public pages. Google site checks are optional in Beta 19. Live download verdicts are unavailable. Keep sensitive tasks in your usual browser.
 
-1. On an Apple Silicon Mac running macOS 13 or newer, [install the beta](PUBLIC_RELEASE.md) and choose **Start fresh**. Open two pages in one Space.
+1. On an Apple Silicon Mac running macOS 13 or newer, [install the beta](PUBLIC_RELEASE.md) and open two pages in one Space.
 2. Press **⇧⌘A** and search for the other page. Press **⌥Return** to read both side by side.
 3. Return to separate tabs. Press **⌘N**, choose a different page in each window and reorder a tab. Do both sidebars update while each window keeps its own selection?
 4. If you still have Arc data, open **Space options (…) → Import from Chrome or Arc…**. Preview one profile. Cancel before importing. Would you have to rebuild anything you rely on?

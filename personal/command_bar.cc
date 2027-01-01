@@ -248,7 +248,7 @@ const std::array kActions = {
                      u"change icon symbol emblem", raw_ref(vector_icons::kWorkIcon),
                      [](const ActionContext& c) { return c.writable; }},
     ActionDefinition{CommandBarAction::kAppearance, u"Appearance",
-                     u"smart tab names sidebar labels font zoom",
+                     u"smart tab names sidebar labels font zoom customize dandy show occasional tips",
                      raw_ref(vector_icons::kSettingsIcon),
                      [](const ActionContext&) { return true; }},
     ActionDefinition{CommandBarAction::kSpaceOptions, u"Space options…",

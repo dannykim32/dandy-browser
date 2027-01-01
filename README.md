@@ -43,7 +43,7 @@ Apple Silicon · macOS 13+ · Signed and notarized · No Dandy account required
 
 ## Try it in a minute
 
-1. Drag **Dandy** into **Applications** and choose **Start fresh**. Leave your default browser alone.
+1. Drag **Dandy** into **Applications** and open it. If your version offers **Start fresh**, choose it to skip setup.
 2. Open two public pages in the same Space. Press **⇧⌘A** and type a word from the other page’s title. Press **⌥Return** to see them side by side. [Tab search](docs/BETA_13.md#find-a-tab-in-this-space) stays local.
 3. Press **⌘N** to open a second window in the same Space. Open a third page there and watch it appear in both sidebars.
 

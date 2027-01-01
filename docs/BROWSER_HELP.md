@@ -2,11 +2,15 @@
 
 ## How do I get started?
 
-Choose “Take the Dandy tour” in Welcome or “Take the tour” on New Tab. To reopen it, press ⌘T, type `>tour` and press Return. Try a split view, compare optional site protections and see how to connect an assistant. Opening the tour changes no settings.
+Type an address to start browsing. No browser account, import or assistant is required. Choose “Take the tour” on New Tab or press ⌘T, type `>tour` and press Return. The tour shows how to pin a page, find a tab and change a Space color. Opening it changes no settings.
 
 ## How do I reopen What’s new?
 
-Press ⌘T, type `>whats new` and press Return. After an upgrade with new highlights, look just above New tab in the sidebar. Open the highlights or click × to dismiss the reminder across windows and Spaces. Reading the highlights leaves your settings unchanged.
+Press ⌘T, type `>whats new` and press Return. You can also find What’s new and the tour under Settings → Appearance.
+
+## How do I turn occasional tips on or off?
+
+Choose Customize Dandy on New Tab or press ⌘T and enter `>tips`. In Settings → Appearance, turn Show occasional tips on or off. It starts off. When enabled, What’s new appears in the sidebar for new release highlights. Open it or click × to dismiss those highlights across all Spaces on this Mac. Security warnings and update notices stay available either way.
 
 ## How do I keep the phishing list current?
 

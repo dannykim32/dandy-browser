@@ -7,6 +7,9 @@
 #include <string_view>
 
 namespace personal {
+// Local State, shared by all Spaces on this installation.
+inline constexpr char kShowTipsPref[] = "personal.show_occasional_tips";
+
 inline constexpr std::array<std::string_view, 6> kThemeKeys = {
     "", "lavender", "mint", "sky", "rose", "sand"};
 inline constexpr std::array<std::u16string_view, 6> kThemeNames = {

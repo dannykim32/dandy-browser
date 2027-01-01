@@ -208,12 +208,16 @@ source_set("space_appearance_settings") {
     "space_appearance_settings.h",
     "space_choices.h",
   ]
-  public_deps = [ "//content/public/browser" ]
+  public_deps = [
+    "//components/prefs",
+    "//content/public/browser",
+  ]
   deps = [
     ":browser_import",
     ":identity",
     ":workspace",
     "//base",
+    "//chrome/browser:browser_process",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/tabs:tab_strip",
@@ -409,9 +413,11 @@ test("workspace_browser_tests") {
     "//components/content_settings/core/browser",
     "//components/content_settings/core/common",
     "//components/history/core/common",
+    "//components/network_time",
     "//components/prefs",
     "//components/sessions",
     "//components/security_interstitials/content:security_interstitial_page",
+    "//components/ssl_errors",
     "//components/tabs:public",
     "//content/test:test_support",
     "//crypto",

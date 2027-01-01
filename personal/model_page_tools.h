@@ -43,6 +43,7 @@ class ModelPageTools final : public content::WebContentsObserver {
   void Reset();
   struct Target {
     int node;
+    int scope_node;
     int region_node;
     std::string role, name, region, destination, context;
     bool operator==(const Target&) const = default;

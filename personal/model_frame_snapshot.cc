@@ -8,6 +8,7 @@
 #include "content/browser/renderer_host/render_frame_host_impl.h"
 #include "content/public/browser/web_contents.h"
 #include "mojo/public/cpp/bindings/callback_helpers.h"
+#include "personal/model_draft_mode.h"
 #include "third_party/blink/public/mojom/frame/frame.mojom.h"
 #include "ui/accessibility/ax_mode.h"
 #include "ui/accessibility/ax_tree_update.h"
@@ -33,6 +34,10 @@ void CaptureModelFrame(content::RenderFrameHost& frame,
   auto params = blink::mojom::SnapshotAccessibilityTreeParams::New();
   params->ax_mode = ui::AXMode::kWebContents | ui::AXMode::kExtendedProperties |
                     ui::AXMode::kScreenReader;
+  if (auto* tab = content::WebContents::FromRenderFrameHost(&frame);
+      tab && IsModelTaskTab(tab)) {
+    params->ax_mode |= kModelDraftRestrictions;
+  }
   params->max_nodes = kModelPageNodeLimit;
   params->timeout = base::Seconds(2);
   static_cast<content::RenderFrameHostImpl&>(frame).RequestAXTreeSnapshot(

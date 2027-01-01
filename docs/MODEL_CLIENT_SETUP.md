@@ -6,7 +6,7 @@ An upgrade can start Python through a different symlink. Dandy accepts that chan
 
 ## Pair from Settings
 
-1. Select the space you want to share. Open **Settings** with **⌘,** and select **Model access** in the Settings navigation. You can also enter `chrome://settings/modelAccess` or press **⌘T**, type `>model` and press Return. Development builds also link to this walkthrough from Welcome and New Tab. Opening the guide grants no access.
+1. Select the space you want to share. Open **Settings** with **⌘,** and select **Model access** in the Settings navigation. You can also enter `chrome://settings/modelAccess` or press **⌘T**, type `>model` and press Return. You can also select **Take the tour** on New Tab and follow it to **Optional assistants**. Opening the tour grants no access.
 2. For browsing from chat, select **Browse in assistant tabs** under **Page actions**. For questions about a tab you already have open, select **Read current page** or choose one of the listed sites to allow clicks on that site.
 3. Click **Connect** beside **Codex** or **Claude Code**. Open a new chat in that assistant. In Beta 14, use **Copy prompt** in step 3 of the walkthrough to get an example tailored to your selection. For example, ask “Open the Python tutorial at https://docs.python.org/3/tutorial/ and tell me which chapter covers errors.” Leave Dandy running. Leave the paired Space open. You can switch to another regular Space while the assistant works in [background tabs](#background-tabs-after-beta-13).
 4. To change access, choose a new **Page actions** mode and click **Update access** beside the intended assistant. The original seven-day expiry stays in place. Other assistants keep their own settings. Old page references expire, so ask the assistant to find the page or open it again. **Revoke** ends access.
@@ -105,6 +105,12 @@ The assistant can find accessible controls by name, fill ordinary single-line te
 
 Existing pairings keep their original access. To enable browsing on an existing pairing, choose **Browse in assistant tabs** and click **Update access** beside that assistant. Older builds without this button require **Revoke** and **Connect**.
 
+### Draft a reply
+
+Ask the assistant to verify the visible sender and target, draft the supplied text and stop. When a page opens a modal dialog, page tools focus on that dialog. For a delayed composer, use `find_controls` or `outline_page` with a name in `query` and an optional `wait_ms` from 0 to 8,000. Omit `offset` while waiting. A wait repeats only the inspection.
+
+In assistant tabs, `fill_field` accepts up to 512 UTF-8 bytes of nonsecret single-line text. A named, empty rich textbox can offer `fillable: true`. Dandy uses native editing events and never presses Enter. Existing rich drafts stay private and cannot be overwritten. A site can respond to input immediately, including saving a draft. A `dispatched` result means Dandy attempted the action. Inspect the surrounding text and button state again. The editor contents are omitted, so the assistant cannot verify the exact text by reading the field. Sending requires a separate action.
+
 ### Cite a page or post
 
 Try “Find the NASA post about the launch on X. Give me a direct link to the post and verify it before you finish.” Dandy can inspect multiple links on the loaded page in one request. It doesn't need an X embed service.
@@ -124,7 +130,7 @@ These optional arguments are for the installed connector. The assistant chooses 
 - When a phrase spans inline formatting, Beta 12 can include `nearby` with the first three text matches in assistant tabs. Read the fragments in order. Each group includes the matched fragment and stays within a short paragraph or plain text run. It never combines table rows or includes editor values.
 - Look for `context` on unnamed fields and nearby buttons. For example, `What is [field] % of …` marks the first field. These hints use nearby static labels and omit field values. Reuse other unchanged controls from the search after filling a field. Search again after a click, navigation or stale reference.
 - Pass `read_after` to `fill_field` or `activate_control` with a short phrase expected to appear only after the change. The connector dispatches the action once and looks for matching text. The default polling budget is 1,500 ms. Set `wait_ms` from 0 to 8,000 to change that polling budget. You can also pass `wait_ms` with just a `query` to `read_section`. A match can include text that was already there. Verify the result in context. If the observation is unavailable, inspect the page before deciding whether to act again.
-- For a batch, pass `plan` with 2–16 distinct short, nonsecret labels and the first `task` label on the first open. Include the corresponding `task` on later opens. The connector reports `unopened` and `needs_read` for this connection. A nonempty excerpt or matching read counts as evidence of a read. Clicking or filling calls for another read. Empty lists do not prove the answers are correct. Finish the checklist before starting another, or explicitly use `discard_plan: true` on an open to abandon it. Disconnecting also clears it.
+- For a batch, pass `plan` with 2–16 distinct short, nonsecret labels and the first `task` label on the first open. Include the corresponding `task` on later opens. The connector reports `unopened` and `needs_read` on opens, reads, clicks and fills for this connection. After all tasks are read, the next successful open without a task label clears the old checklist. A nonempty excerpt or matching read counts as evidence of a read. Clicking or filling calls for another read. Empty lists do not prove the answers are correct. Finish the checklist before starting another, or explicitly use `discard_plan: true` on an open to abandon it. Disconnecting also clears it.
 
 ## One-time access
 
@@ -194,8 +200,8 @@ claude --restricted --tools '' --strict-mcp-config \
 | Operation | What the model receives or can do | Browser permission |
 |---|---|---|
 | `open_page` | Open a URL or follow a direct link by reference in the background. Preview, find controls or read matching text. For a one-off text lookup, optionally release the new tab after a complete match. | Browse in assistant tabs |
-| `fill_field` | Set an ordinary text or search input by a fresh control reference. | Browse in assistant tabs |
-| `outline_page` | Headings, landmarks, forms and tables with references. Optional name filter. | Selected page or site interaction |
+| `fill_field` | Fill a text or search input or an eligible empty rich textbox by a fresh control reference. | Browse in assistant tabs |
+| `outline_page` | Headings, landmarks, dialogs, forms and tables with references. Optional name filter. | Selected page or site interaction |
 | `find_controls` | Links, buttons and fields with role, region and available state. Assistant tabs may include nearby form context. A link to another origin can include its destination origin. | Selected page or site interaction |
 | `read_section` | A query alone searches text and table rows across the page. A section reference restricts the read to that section. | Selected page or site interaction |
 | `activate_control` | Dispatch the default action on a link or button using a valid reference. | Site interaction |

@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Draft a reply</title>
+<main>
+  <article>
+    <p>Background post</p>
+    <button id="openReply">Open reply</button>
+    <div id="inlineEditor" contenteditable="true" role="textbox" aria-label="Inline draft"></div>
+    <button id="background">Background action</button>
+  </article>
+</main>
+<dialog id="compose" aria-label="Compose">
+  <p>Replying as Fictional Sender</p>
+  <div id="draft" contenteditable="true" role="textbox" aria-label="Post text"
+       aria-multiline="true"><div><span><br></span></div></div>
+  <button id="reply" disabled>Reply</button>
+  <button id="cancel">Cancel</button>
+  <div role="textbox" aria-label="Role alone"></div>
+  <div role="textbox" aria-label="Read only" aria-readonly="true" contenteditable="true"></div>
+  <div role="textbox" aria-label="Disabled" aria-disabled="true" contenteditable="true"></div>
+  <div role="textbox" aria-label="Hidden" contenteditable="true" hidden></div>
+  <div role="textbox" aria-label="Inert" contenteditable="true" inert></div>
+  <div role="textbox" aria-label="Existing" contenteditable="true"><b>private-marker</b></div>
+  <div role="textbox" aria-label="Outer" contenteditable="true">
+    <div role="textbox" aria-label="Inner" contenteditable="true"></div>
+  </div>
+  <input id="password" type="password" aria-label="Account password">
+  <div id="lock" role="textbox" contenteditable="true" aria-label="Lock before input"></div>
+  <div id="disable" role="textbox" contenteditable="true" aria-label="Disable on input"></div>
+  <div id="redirect" role="textbox" contenteditable="true" aria-label="Redirect"></div>
+  <div id="veto" role="textbox" contenteditable="true" aria-label="Veto"></div>
+</dialog>
+<script>
+let actions = 0, edits = 0, keys = 0;
+const compose = document.querySelector('#compose');
+const draft = document.querySelector('#draft');
+const reply = document.querySelector('#reply');
+document.addEventListener('keydown', () => ++keys);
+document.querySelector('#background').onclick = reply.onclick = () => ++actions;
+document.querySelector('#openReply').onclick = () => {
+  setTimeout(() => { compose.showModal(); draft.focus(); }, 40);
+};
+document.querySelector('#cancel').onclick = () => compose.close();
+document.querySelector('#lock').onbeforeinput = event => event.target.setAttribute('aria-readonly', 'true');
+document.querySelector('#disable').onbeforeinput = event => event.target.setAttribute('aria-disabled', 'true');
+document.querySelector('#redirect').onbeforeinput = () => document.querySelector('#password').focus();
+document.querySelector('#veto').onbeforeinput = event => event.preventDefault();
+draft.oninput = event => {
+  if (event.isTrusted && event.inputType === 'insertText') {
+    ++edits;
+    reply.disabled = !draft.textContent;
+  }
+};
+</script>

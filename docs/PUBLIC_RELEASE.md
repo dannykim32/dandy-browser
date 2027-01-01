@@ -18,7 +18,7 @@ If you see **Google API keys are missing**, the message comes from Chromium. Dan
 
 ## First launch
 
-Choose **From Arc** or **From Chrome** in the sidebar, or **Start fresh** to browse immediately. You can review what transfers before confirming. If you already use Dandy, your existing Spaces stay in place. Open **Space options (…) → Import from Chrome or Arc…** for the same choices. [Transfer guide and limitations](BROWSER_IMPORT.md)
+Type an address to start browsing. If your version shows a welcome panel, **Start fresh** skips setup. No account or import is required. Your existing Spaces stay in place on upgrade. To preview an import at any time, open **Space options (…) → Import from Chrome or Arc…**. [Transfer guide and limitations](BROWSER_IMPORT.md)
 
 ## Update or remove
 

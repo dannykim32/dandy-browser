@@ -2,11 +2,16 @@
 // SPDX-License-Identifier: MPL-2.0
 #include <atomic>
 
+#include "base/test/scoped_feature_list.h"
+#include "base/test/simple_test_clock.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "components/network_time/network_time_tracker.h"
 #include "components/security_interstitials/content/security_interstitial_tab_helper.h"
+#include "components/security_interstitials/content/ssl_error_handler.h"
+#include "components/ssl_errors/error_classification.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/site_instance.h"
 #include "content/public/test/browser_test.h"
@@ -103,6 +108,83 @@ IN_PROC_BROWSER_TEST_F(BrowserSecurityTest, ExpiredCertificateRemainsBlocked) {
   // Never bypass the warning. A normal subsequent navigation must recover.
   ASSERT_TRUE(content::NavigateToURL(contents, GURL("about:blank")));
   EXPECT_FALSE(interstitial->IsDisplayingInterstitial());
+}
+
+class CertificateDateHelpTest : public BrowserSecurityTest {
+ public:
+  CertificateDateHelpTest() {
+    features_.InitAndDisableFeature(network_time::kNetworkTimeServiceQuerying);
+  }
+
+  void TearDownOnMainThread() override {
+    SSLErrorHandler::SetClockForTesting(nullptr);
+    ssl_errors::SetBuildTimeForTesting(base::Time());
+    BrowserSecurityTest::TearDownOnMainThread();
+  }
+
+ protected:
+  base::SimpleTestClock clock_;
+
+ private:
+  base::test::ScopedFeatureList features_;
+};
+
+IN_PROC_BROWSER_TEST_F(CertificateDateHelpTest,
+                       ClockSkewAndExpiredCertificate) {
+  net::EmbeddedTestServer server(net::EmbeddedTestServer::TYPE_HTTPS);
+  server.SetSSLConfig(net::EmbeddedTestServer::CERT_EXPIRED);
+  server.ServeFilesFromSourceDirectory("chrome/test/data");
+  ASSERT_TRUE(server.Start());
+  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+  const auto url = server.GetURL("/title1.html");
+
+  // Mid-2025. Only the SSL handler sees this clock. Neither the OS nor the
+  // certificate verifier changes time, so the same expired cert fails each run.
+  const auto build = base::Time::FromSecondsSinceUnixEpoch(1751328000);
+  ssl_errors::SetBuildTimeForTesting(build);
+  SSLErrorHandler::SetClockForTesting(&clock_);
+  for (int days : {-367, 367, 0}) {
+    SCOPED_TRACE(days);
+    clock_.SetNow(build + base::Days(days));
+    ASSERT_FALSE(content::NavigateToURL(contents, url));
+    auto* helper =
+        security_interstitials::SecurityInterstitialTabHelper::FromWebContents(
+            contents);
+    ASSERT_TRUE(helper && helper->IsDisplayingInterstitial());
+    EXPECT_EQ(
+        "net::ERR_CERT_DATE_INVALID",
+        content::EvalJs(contents,
+                        "document.querySelector('#error-code').textContent"));
+    EXPECT_EQ(
+        url.host(),
+        content::EvalJs(
+            contents,
+            "document.querySelector('#main-message strong').textContent"));
+    EXPECT_EQ(days != 0,
+              content::EvalJs(contents,
+                              "document.body.classList.contains('bad-clock')"));
+    const auto message =
+        content::EvalJs(contents,
+                        "document.querySelector('#main-message p').textContent")
+            .ExtractString();
+    EXPECT_NE(std::string::npos, message.find("time zone"));
+    if (days) {
+      EXPECT_NE(std::string::npos, message.find(days < 0 ? "2024" : "2026"));
+      EXPECT_EQ("Open Date & Time",
+                content::EvalJs(
+                    contents,
+                    "document.querySelector('#primary-button').textContent"));
+      EXPECT_EQ(false, content::EvalJs(contents,
+                                       "window.loadTimeDataRaw.overridable"));
+    } else {
+      EXPECT_NE(std::string::npos, message.find("Attackers"));
+      EXPECT_NE(std::string::npos, message.find("may have expired"));
+      EXPECT_EQ(true,
+                content::EvalJs(
+                    contents, "!!document.querySelector('#learn-more-link')"));
+    }
+    ASSERT_TRUE(content::NavigateToURL(contents, GURL("about:blank")));
+  }
 }
 }  // namespace
 }  // namespace personal

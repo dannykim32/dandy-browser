@@ -31,21 +31,21 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
   <li><span>Edit the current address</span><kbd>⌘ L</kbd></li>
   <li><span>Find a command</span><kbd>⌘ T &nbsp;then&nbsp; &gt;</kbd></li>
 </ul>
-<a href="#spaces">Take the tour · Tabs, privacy and assistants <span aria-hidden="true">→</span></a>
-<a href="chrome://settings/modelAccess">Use Dandy with Codex or Claude Code <span aria-hidden="true">→</span></a>
+<a href="chrome://settings/appearance">Customize Dandy</a>
+<a href="#spaces">Take the tour</a>
 </main>
 <article aria-label="Dandy tour">
 <header><strong>Dandy</strong><a href="#home">Back to New Tab</a></header>
 <section id="spaces" tabindex="-1">
 <small>1 / 3 &nbsp; · &nbsp; Spaces</small>
-<h2>Keep two pages in view.</h2>
-<p>Give each project a Space. Press <kbd>⌘ D</kbd> to pin a page you’ll need again.</p>
-<p class="try"><b>Try it</b> Open two pages. Press <kbd>⇧ ⌘ A</kbd> to find the other tab, then <kbd>⌥ Return</kbd> to open it alongside this one.</p>
-<p>To undo the split, right-click either tab and choose <b>Show tabs separately</b>.</p>
+<h2>Save a page and find it again.</h2>
+<p>Open a page you want to keep. Press <kbd>⌘ D</kbd> to pin it. Close the tab and click its name under <b>Pinned</b> to reopen it.</p>
+<p class="try"><b>Find a tab</b> Press <kbd>⇧ ⌘ A</kbd>, type part of the title and press <kbd>Return</kbd>. Use <kbd>⌥ Return</kbd> to open it alongside another page.</p>
+<p>In <a href="chrome://settings/appearance">Appearance</a>, try a different Space color. Choose <b>Original</b> to switch back. You can also turn on <b>Show occasional tips</b> for release highlights.</p>
 <details><summary>Too many tabs with similar titles?</summary>
 <p>In <a href="chrome://settings/appearance">Appearance</a>, turn on smart tab names for this Space. Dandy can shorten two documentation titles to “SELECT · PostgreSQL” and “UPDATE · PostgreSQL” on your Mac. Hover to see the original.</p></details>
 <details><summary>Want your GitHub reviews in the sidebar?</summary>
-<p id="github">Sign into GitHub in this Space. Choose <b>Space options (···) → Add GitHub PR folder…</b> to see your pull requests and review requests separately. Dandy checks GitHub periodically using this profile’s sign-in.</p></details>
+<p id="github">Sign into GitHub in this Space. Choose <b>Space options (···) → Add GitHub PR folder…</b> to see your pull requests and review requests separately. Dandy checks GitHub periodically using this profile’s sign-in. Choose <b>Hide GitHub PR folder</b> in Space options to stop checks for this Space.</p></details>
 <details><summary>Need a second window?</summary>
 <p>In <b>··· → Windows</b>, open this Space again to share a tab list, or choose a different Space. Each window can show a different page.</p>
 <p>Right-click a background tab and choose <b>Open in second window</b> to pick the page yourself. <b>Return to one window</b> keeps your tabs.</p>
@@ -55,7 +55,7 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <p>Try public pages first. This beta lacks live download checks and some streaming services won’t play.</p>
 <p>In Space options (···), preview a Chrome or Arc import before saving. For Firefox, export bookmarks as HTML and import that file in the <a href="chrome://bookmarks/">bookmark manager</a>.</p>
 <p>Spaces that share a profile share sign-ins. Choose separate profiles to keep accounts apart.</p></details>
-<nav><a href="#privacy">Choose site protection →</a></nav>
+<nav><a href="#privacy">Site protection →</a></nav>
 </section>
 <section id="privacy" tabindex="-1">
 <small>2 / 3 &nbsp; · &nbsp; Privacy</small>
@@ -91,14 +91,14 @@ constexpr std::string_view kHtml = R"HTML(<!doctype html>
 <p>On a Mac, a local site set a cookie. We embedded it on another site to check whether it received that unpartitioned cookie. Then we clicked a link with a separate audit request, called a ping.</p>
 <p>We tested fresh headless profiles of Dandy Beta 12, Chrome 159 and Brave 1.101.68 after component startup. We repeated the checks separately with Firefox 162 and Dandy Beta 12.</p>
 <p>Brave also stopped two sample tracker connections that Dandy allowed. These tests cover specific defaults. Sites can still record clicks in other ways.</p></details>
-<nav><a href="#spaces">← Spaces</a><a href="#assistants">Try assistant tabs →</a></nav>
+<nav><a href="#spaces">← Spaces</a><a href="#assistants">Optional assistants →</a></nav>
 </section>
 <section id="assistants" tabindex="-1">
 <small>3 / 3 &nbsp; · &nbsp; Assistant tabs</small>
-<h2>Research in the background.</h2>
-<p>Ask Codex or Claude Code to compare pages in separate tabs while you keep working.</p>
-<p class="try"><b>Try it</b> In <a href="chrome://settings/modelAccess">Model access</a>, choose “Read current page” and connect. Open a public article and ask “What are the three main points on this page?”</p>
-<p>For background tasks, choose “Browse in assistant tabs”. Your assistant can act on sites where this profile is signed in. Your model provider can receive page content. Revoke access in Model access.</p>
+<h2>Choose what to share.</h2>
+<p>Browsing needs no account or assistant. If you connect Codex or Claude Code in <a href="chrome://settings/modelAccess">Model access</a>, your model provider can receive page content, including signed-in information.</p>
+<p><b>Read current page</b> lets your assistant read the active page in the paired Space. <b>Browse in assistant tabs</b> also lets it open pages and act on sites using this profile’s sign-ins.</p>
+<p>Access lasts seven days. Choose <b>Revoke</b> in Model access to end it sooner.</p>
 <details><summary>How much page content does an assistant need?</summary>
 <figure><figcaption>Browser tokens per chat · median</figcaption>
 <div>Dandy <b>4,157</b></div><div>agent-browser on Chrome <b>21,360</b></div></figure>

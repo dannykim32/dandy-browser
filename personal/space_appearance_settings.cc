@@ -3,9 +3,11 @@
 #include "personal/space_appearance_settings.h"
 
 #include "base/functional/bind.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
@@ -43,6 +45,7 @@ void SpaceAppearanceSettings::RegisterMessages() {
 
 void SpaceAppearanceSettings::OnJavascriptDisallowed() {
   changed_ = {};
+  tips_changes_.Reset();
 }
 
 BrowserWindowInterface* SpaceAppearanceSettings::Owner() {
@@ -58,8 +61,13 @@ BrowserWindowInterface* SpaceAppearanceSettings::Owner() {
 
 void SpaceAppearanceSettings::Watch(const base::ListValue& args) {
   AllowJavascript();
-  changed_ = WorkspaceController::Get().Observe(base::BindRepeating(
-      &SpaceAppearanceSettings::Send, base::Unretained(this)));
+  auto send = base::BindRepeating(&SpaceAppearanceSettings::Send,
+                                  base::Unretained(this));
+  changed_ = WorkspaceController::Get().Observe(send);
+  if (tips_changes_.IsEmpty()) {
+    tips_changes_.Init(g_browser_process->local_state());
+    tips_changes_.Add(kShowTipsPref, send);
+  }
   Send();
 }
 
@@ -72,6 +80,7 @@ void SpaceAppearanceSettings::Send() {
     state.Set("color", space.theme);
     state.Set("icon", space.icon);
     state.Set("smart", space.smart_tab_names);
+    state.Set("tips", g_browser_process->local_state()->GetBoolean(kShowTipsPref));
     state.Set("colors", Choices(kThemeKeys, kThemeNames));
     state.Set("icons", Choices(kIconKeys, kIconNames));
   }
@@ -112,6 +121,8 @@ void SpaceAppearanceSettings::Change(const base::ListValue& args) {
       workspace.SetIcon(owner, value.GetString());
     else if (key == "smart" && value.is_bool())
       workspace.SetSmartTabNames(owner, value.GetBool());
+    else if (key == "tips" && value.is_bool())
+      g_browser_process->local_state()->SetBoolean(kShowTipsPref, value.GetBool());
   }
   // Also restore the actual value if validation refused a change.
   Send();

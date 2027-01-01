@@ -1659,6 +1659,122 @@ IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, LookupLifetimeAndDetach) {
   RevokeModelPairing(browser(), "codex");
 }
 
+IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest, ChatDraftsOnlyInActiveDialog) {
+  auto* strip = browser()->GetTabStripModel();
+  auto* foreground = strip->GetActiveWebContents();
+  AuthorizeModelPairing(browser(), "codex", "assistant-tabs");
+  auto record = PairedEndpoint(browser()->GetProfile());
+  base::SequenceBound<LocalPeer> peer(
+      runner(), base::FilePath(*record.FindString("endpoint")));
+  ASSERT_EQ(Call(peer, PairedHello(*record.FindString("token"))).FindBool("ok"),
+            true);
+  auto url = embedded_test_server()->GetURL("/agent_drafts.html");
+  ASSERT_EQ(Call(peer, Tool("open_page", base::DictValue().Set("url", url.spec())))
+                .FindBool("ok"),
+            true);
+  auto* task = strip->GetWebContentsAt(strip->count() - 1);
+  ASSERT_NE(task, foreground);
+  ASSERT_TRUE(content::WaitForLoadStop(task));
+  auto controls = [&]() {
+    return Call(peer, Tool("find_controls", base::DictValue()));
+  };
+  auto click = [&](const std::string& ref) {
+    return Call(peer, Tool("activate_control", base::DictValue().Set("ref", ref)))
+        .FindBool("ok");
+  };
+  auto fill = [&](const std::string& ref) {
+    return Call(peer, Tool("fill_field", base::DictValue()
+                                            .Set("ref", ref)
+                                            .Set("text", "Synthetic reply")))
+        .FindBool("ok");
+  };
+  auto main = controls();
+  const auto inline_ref = Ref(main, "Inline draft");
+  ASSERT_FALSE(inline_ref.empty()) << main;
+  ASSERT_EQ(click(Ref(main, "Open reply")), true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !Ref(controls(), "Post text", "Compose").empty();
+  }));
+  auto modal = controls();
+  EXPECT_EQ(modal.DebugString().find("Background"), std::string::npos);
+  EXPECT_EQ(modal.DebugString().find("private-marker"), std::string::npos);
+  EXPECT_EQ(modal.DebugString().find("Hidden"), std::string::npos);
+  EXPECT_EQ(modal.DebugString().find("Inert"), std::string::npos);
+  for (auto* name : {"Reply", "Role alone", "Disabled", "Read only", "Existing",
+                     "Account password", "Outer", "Inner"}) {
+    EXPECT_TRUE(Ref(modal, name).empty()) << name << modal;
+  }
+  auto outline = Call(peer, Tool("outline_page", base::DictValue()));
+  auto dialog_ref = Ref(outline, "Compose");
+  ASSERT_FALSE(dialog_ref.empty()) << outline;
+  auto read = Call(peer, Tool("read_section",
+                              base::DictValue().Set("ref", dialog_ref)));
+  EXPECT_NE(read.DebugString().find("Fictional Sender"), std::string::npos);
+  EXPECT_EQ(read.DebugString().find("private-marker"), std::string::npos);
+  EXPECT_EQ(read.DebugString().find("Background"), std::string::npos);
+  EXPECT_EQ(fill(Ref(modal, "Lock before input")), true);
+  EXPECT_EQ(fill(Ref(modal, "Disable on input")), true);
+  EXPECT_EQ(fill(Ref(modal, "Redirect")), true);
+  EXPECT_EQ(fill(Ref(modal, "Veto")), true);
+  auto ref = Ref(modal, "Post text");
+  auto alias = Ref(controls(), "Post text");
+  ASSERT_FALSE(alias.empty());
+  ASSERT_EQ(fill(ref), true);
+  EXPECT_EQ(fill(alias), false);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !Ref(controls(), "Reply").empty();
+  }));
+  EXPECT_EQ(content::EvalJs(task, "draft.textContent"), "Synthetic reply");
+  EXPECT_EQ(content::EvalJs(task, "edits"), 1);
+  EXPECT_EQ(content::EvalJs(task, R"(
+    document.querySelector('#lock').getAttribute('aria-readonly') === 'true' &&
+    document.querySelector('#disable').getAttribute('aria-disabled') === 'true' &&
+    !document.querySelector('#lock').textContent &&
+    !document.querySelector('#disable').textContent
+  )"), true);
+  EXPECT_EQ(content::EvalJs(task, "document.querySelector('#password').value"), "");
+  EXPECT_EQ(content::EvalJs(task, "document.querySelector('#redirect').textContent"), "");
+  EXPECT_EQ(content::EvalJs(task, "document.querySelector('#veto').textContent"), "");
+  EXPECT_TRUE(Ref(controls(), "Post text").empty());
+  auto search = Call(peer, Tool("read_section",
+                                base::DictValue().Set("query", "Synthetic reply")));
+  ASSERT_TRUE(Items(search));
+  EXPECT_TRUE(Items(search)->empty());
+  ASSERT_EQ(click(Ref(controls(), "Cancel")), true);
+  ASSERT_TRUE(base::test::RunUntil([&] {
+    return !Ref(controls(), "Inline draft").empty();
+  }));
+
+  // An ARIA dialog may be outside main without an inert attribute. A fresh
+  // snapshot must invalidate background references even without a click.
+  auto background = controls();
+  ASSERT_TRUE(content::ExecJs(task, R"(
+    const overlay = document.createElement('div');
+    overlay.id = 'test-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Overlay');
+    overlay.innerHTML = '<button>Dismiss</button>';
+    document.body.append(overlay);
+    overlay.firstChild.focus();
+  )"));
+  auto preview = Call(peer, Tool("page_preview", base::DictValue()));
+  ASSERT_FALSE(Ref(preview, "Dismiss").empty()) << preview;
+  EXPECT_EQ(preview.DebugString().find("Background"), std::string::npos);
+  EXPECT_EQ(fill(Ref(background, "Inline draft")), false);
+  EXPECT_EQ(click(Ref(background, "Background action")), false);
+  ASSERT_TRUE(content::ExecJs(
+      task, "document.getElementById('test-overlay').remove()"));
+  auto fresh = Ref(controls(), "Inline draft");
+  ASSERT_FALSE(fresh.empty());
+  ASSERT_EQ(fill(fresh), true);
+  EXPECT_EQ(content::EvalJs(task, "document.querySelector('#inlineEditor').textContent"),
+            "Synthetic reply");
+  EXPECT_EQ(content::EvalJs(task, "actions + keys"), 0);
+  EXPECT_EQ(strip->GetActiveWebContents(), foreground);
+  RevokeModelPairing(browser(), "codex");
+}
+
 IN_PROC_BROWSER_TEST_F(ModelBridgeBrowserTest,
                        ChatStartsFlightSearchInBackgroundTab) {
   auto* strip = browser()->GetTabStripModel();

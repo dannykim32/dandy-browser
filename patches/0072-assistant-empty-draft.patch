@@ -1,0 +1,28 @@
+--- a/third_party/blink/renderer/modules/accessibility/ax_object.cc
++++ b/third_party/blink/renderer/modules/accessibility/ax_object.cc
+@@ -41,6 +41,7 @@
+ #include "base/numerics/safe_conversions.h"
+ #include "base/strings/string_util.h"
+ #include "build/build_config.h"
++#include "personal/model_draft_edit.h"
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/input/web_keyboard_event.h"
+ #include "third_party/blink/public/mojom/frame/user_activation_notification_type.mojom-blink.h"
+@@ -8210,6 +8211,17 @@
+     case ax::mojom::blink::Action::kIncrement:
+       return RequestIncrementAction();
+     case ax::mojom::blink::Action::kReplaceRanges:
++      // Only Dandy sends a value with both endpoints on an empty editor.
++      // Ordinary AX range replacements carry lists instead.
++      if (!action_data.value.empty() &&
++          action_data.anchor_node_id == action_data.target_node_id &&
++          action_data.focus_node_id == action_data.target_node_id &&
++          action_data.anchor_offset == 0 && action_data.focus_offset == 0 &&
++          !action_data.HasStringListAttribute(
++              ax::mojom::blink::StringListAttribute::
++                  kTextOperationReplacementStrings)) {
++        return InsertModelDraft(*this, action_data);
++      }
+       return RequestReplaceRangesAction(action_data);
+     case ax::mojom::blink::Action::kScrollToPoint:
+       return RequestScrollToGlobalPointAction(action_data.target_point);

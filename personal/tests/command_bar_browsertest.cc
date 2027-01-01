@@ -19,6 +19,7 @@
 #include "base/uuid.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/ui/browser_commands.h"
@@ -1737,8 +1738,10 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, OnlyExplicitCommandsRunActions) {
   EXPECT_TRUE(Named(bar.get(), u"Space color…"));
   bar->SetQueryForTesting(u">icon");
   EXPECT_TRUE(Named(bar.get(), u"Space icon…"));
-  bar->SetQueryForTesting(u">smart tab names");
-  EXPECT_TRUE(Named(bar.get(), u"Appearance"));
+  for (auto query : {u">smart tab names", u">customize dandy", u">tips"}) {
+    bar->SetQueryForTesting(query);
+    EXPECT_TRUE(Named(bar.get(), u"Appearance"));
+  }
   bar->SetQueryForTesting(u">version");
   EXPECT_TRUE(Named(bar.get(), u"About Dandy and updates"));
   bar->SetQueryForTesting(u">report");
@@ -1883,7 +1886,23 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, AppearanceFollowsCurrentSpace) {
       return false;
     })()
   )"));
+  auto* state = g_browser_process->local_state();
+  EXPECT_FALSE(state->GetBoolean("personal.show_occasional_tips"));
+  ASSERT_EQ(true, content::EvalJs(contents, R"(
+    !window.appearanceRoot.querySelector('#showTips').checked &&
+        !!window.appearanceRoot.querySelector('a[href="chrome://new-tab-page/#spaces"]') &&
+        !!window.appearanceRoot.querySelector('a[href="chrome://new-tab-page/#whats-new"]')
+  )"));
   ASSERT_TRUE(content::ExecJs(contents, R"(
+    window.appearanceRoot.querySelector('#showTips').click();
+  )"));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return state->GetBoolean("personal.show_occasional_tips"); }));
+  EXPECT_FALSE(workspace.SpaceForBrowser(browser()).smart_tab_names);
+  EXPECT_FALSE(browser()->GetProfile()->GetPrefs()->GetBoolean(
+      "search.suggest_enabled"));
+  ASSERT_TRUE(content::ExecJs(contents, R"(
+    window.appearanceRoot.querySelector('#showTips').click();
     for (const [id, value] of [['spaceColor', 'mint'], ['spaceIcon', 'book']]) {
       const el = window.appearanceRoot.querySelector('#' + id);
       el.value = value;
@@ -1897,6 +1916,7 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, AppearanceFollowsCurrentSpace) {
   }));
   ASSERT_TRUE(content::ExecJs(contents, R"(
     chrome.send('dandyChangeAppearance', ['another-space', 'color', 'rose']);
+    chrome.send('dandyChangeAppearance', ['another-space', 'tips', true]);
   )"));
   EXPECT_EQ("mint", workspace.SpaceForBrowser(browser()).theme);
   workspace.SetTheme(browser(), "sky");
@@ -1908,6 +1928,7 @@ IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, AppearanceFollowsCurrentSpace) {
       return color.value;
     })()
   )"));
+  EXPECT_FALSE(state->GetBoolean("personal.show_occasional_tips"));
 }
 
 IN_PROC_BROWSER_TEST_F(CommandBarBrowserTest, SavedActionsFollowCurrentIntent) {

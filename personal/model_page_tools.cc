@@ -41,20 +41,50 @@ std::string Clip(std::string_view text, size_t bytes) {
 bool Section(Role r) {
   return r == Role::kHeading || ui::IsLandmark(r) ||
          (ui::IsTableLike(r) && r != Role::kLayoutTable) || r == Role::kForm ||
-         r == Role::kRegion || r == Role::kArticle;
+         r == Role::kRegion || r == Role::kArticle || ui::IsDialog(r);
 }
 bool CanActivate(const Node& n) {
   return (ui::IsLink(n.GetRole()) || ui::IsButton(n.GetRole())) &&
          n.data().GetRestriction() != ax::mojom::Restriction::kDisabled &&
          !n.HasState(ax::mojom::State::kEditable);
 }
+// Empty rich textboxes may contain a line break and formatting wrappers.
+// Never descend into another editor or treat arbitrary controls as drafts.
+bool EmptyDraft(const Node& node, int& budget) {
+  for (const Node* child : node.GetAllChildren()) {
+    if (--budget < 0 || child->data().IsInvisible() ||
+        child->HasState(ax::mojom::State::kProtected) ||
+        child->data().IsTextField() ||
+        (child->GetRole() != Role::kGenericContainer &&
+         child->GetRole() != Role::kParagraph &&
+         child->GetRole() != Role::kLineBreak &&
+         child->GetRole() != Role::kNone) ||
+        !EmptyDraft(*child, budget)) {
+      return false;
+    }
+  }
+  return true;
+}
 bool CanFill(const Node& node) {
   const auto& type =
       node.GetStringAttribute(ax::mojom::StringAttribute::kInputType);
-  return (type == "text" || type == "search") && node.data().IsTextField() &&
-         node.HasState(ax::mojom::State::kEditable) &&
-         !node.HasState(ax::mojom::State::kProtected) &&
-         node.data().GetRestriction() == ax::mojom::Restriction::kNone;
+  if (!node.data().IsTextField() ||
+      !node.HasState(ax::mojom::State::kEditable) ||
+      node.HasState(ax::mojom::State::kProtected) ||
+      node.data().GetRestriction() != ax::mojom::Restriction::kNone) {
+    return false;
+  }
+  if (!type.empty()) {
+    return type == "text" || type == "search";
+  }
+  int budget = 32;
+  return node.GetRole() == Role::kTextField &&
+         node.data().IsNonAtomicTextField() &&
+         node.HasState(ax::mojom::State::kRichlyEditable) &&
+         node.HasState(ax::mojom::State::kFocusable) &&
+         node.GetNameFrom() != ax::mojom::NameFrom::kContents &&
+         !node.GetStringAttribute(ax::mojom::StringAttribute::kName).empty() &&
+         EmptyDraft(node, budget);
 }
 std::string Fold(std::string_view s) {
   return base::UTF16ToUTF8(base::i18n::ToLower(base::UTF8ToUTF16(s)));
@@ -78,6 +108,42 @@ bool Match(std::string_view name, const std::string& query) {
 bool PrivateSubtree(const Node& n) {
   return n.HasState(ax::mojom::State::kEditable) || n.data().IsTextField() ||
          n.HasState(ax::mojom::State::kProtected);
+}
+// A native top-layer dialog can have inert ancestors. On macOS Blink can
+// also prune everything outside a focused aria-modal, including its parents.
+// Look only for an exposed modal root in this frame. Never unhide surrounding
+// content or re-enter an editor. Ambiguous sibling modals require focus.
+Node* InspectionRoot(ui::AXTree& tree, const ui::AXTreeUpdate& snapshot) {
+  Node* modal = nullptr;
+  bool ambiguous = false;
+  const auto* focus = tree.GetFromId(snapshot.tree_data.focus_id);
+  for (const auto& data : snapshot.nodes) {
+    if (!ui::IsDialog(data.role) ||
+        !data.GetBoolAttribute(ax::mojom::BoolAttribute::kModal)) {
+      continue;
+    }
+    auto* candidate = tree.GetFromId(data.id);
+    if (!candidate || candidate->IsInvisibleOrIgnored()) {
+      continue;
+    }
+    int depth = 0;
+    for (auto* p = candidate; p; p = p->GetParent()) {
+      if (++depth > 100 || PrivateSubtree(*p)) {
+        return nullptr;
+      }
+    }
+    if (!modal || candidate->IsDescendantOf(modal)) {
+      modal = candidate;
+    } else if (!modal->IsDescendantOf(candidate)) {
+      if (focus && focus->IsDescendantOf(candidate)) {
+        modal = candidate;
+        ambiguous = false;
+      } else if (!focus || !focus->IsDescendantOf(modal)) {
+        ambiguous = true;
+      }
+    }
+  }
+  return ambiguous ? nullptr : (modal ? modal : tree.root());
 }
 // Preorder over one AX tree only. Skip editor descendants, hidden subtrees and
 // child-frame trees. Limit traversal even when a site has no matching nodes.
@@ -456,7 +522,10 @@ std::optional<base::DictValue> ModelPageTools::Run(
       !tree.Unserialize(snapshot) || !tree.root()) {
     return fail("This page has no available accessibility snapshot.");
   }
-  auto* root = tree.root();
+  auto* root = InspectionRoot(tree, snapshot);
+  if (!root) {
+    return fail("The active dialog is unclear. Inspect the page again.");
+  }
   Walk walk;
   walk.limited = snapshot.nodes.size() >= kNodeLimit;
   int remaining = kNodeLimit;
@@ -466,6 +535,7 @@ std::optional<base::DictValue> ModelPageTools::Run(
   auto target = [&](size_t index) {
     const Entry& e = walk.entries[index];
     return Target{e.node->id(),
+                  root->id(),
                   e.region ? e.region->id() : 0,
                   ui::ToString(e.node->GetRole()),
                   std::string(walk.Label(*e.node)),
@@ -511,6 +581,15 @@ std::optional<base::DictValue> ModelPageTools::Run(
       action.action =
           fill ? ax::mojom::Action::kSetValue : ax::mojom::Action::kDoDefault;
       if (fill) {
+        // Blink's kSetValue on a contenteditable just replaces innerText.
+        // The assistant-only, root-bound insertion is a single renderer
+        // action. Never send keys to the page's current focus.
+        if (e.node->HasState(ax::mojom::State::kRichlyEditable)) {
+          action.action = ax::mojom::Action::kReplaceRanges;
+          action.anchor_node_id = e.node->id();
+          action.focus_node_id = e.node->id();
+          action.anchor_offset = action.focus_offset = 0;
+        }
         action.value = *value;
       }
       action.target_tree_id = frame->GetAXTreeID();

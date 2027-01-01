@@ -11,10 +11,12 @@
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
+#include "chrome/browser/ui/view_ids.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/contents_web_view.h"
 #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "chrome/test/base/interactive_test_utils.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
@@ -107,18 +109,24 @@ class ImportWelcomeBrowserTest : public SidebarResizeBrowserTest {
   }
 };
 
-// Simulate an upgrade from a version which stored Spaces but had no
-// highlights preference. A fresh profile should only see the welcome panel.
+// Simulate an upgrade from a version with Spaces but no tips preference.
 IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_PRE_UpgradeHighlights) {
   WideWindow();
-  ASSERT_TRUE(FindSidebarButton(Region(), u"Start fresh"));
+  ASSERT_TRUE(FindSidebarButton(Region(), u"Dismiss beta notice"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Take the Dandy tour"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Set up Codex or Claude Code"));
   EXPECT_FALSE(FindSidebarButton(Region(), u"What’s new in Beta 19"));
   g_browser_process->local_state()->ClearPref("personal.whats_new_seen");
 }
 
 IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_UpgradeHighlights) {
   WideWindow();
-  EXPECT_FALSE(FindSidebarButton(Region(), u"Start fresh"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Dismiss beta notice"));
+  auto* state = g_browser_process->local_state();
+  EXPECT_FALSE(state->GetBoolean("personal.show_occasional_tips"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Dismiss What’s new"));
+  state->SetBoolean("personal.show_occasional_tips", true);
+  Layout();
   auto* open = FindSidebarButton(Region(), u"What’s new in Beta 19");
   auto* dismiss = FindSidebarButton(Region(), u"Dismiss What’s new");
   ASSERT_TRUE(open);
@@ -158,6 +166,8 @@ IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_UpgradeHighlights) {
 
 IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, UpgradeHighlights) {
   WideWindow();
+  EXPECT_TRUE(g_browser_process->local_state()->GetBoolean(
+      "personal.show_occasional_tips"));
   EXPECT_FALSE(FindSidebarButton(Region(), u"What’s new in Beta 19"));
   EXPECT_FALSE(FindSidebarButton(Region(), u"Dismiss What’s new"));
 }
@@ -175,6 +185,12 @@ IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest, DismissHighlights) {
   ASSERT_TRUE(mirror);
   auto* peer = BrowserView::GetBrowserViewForBrowser(mirror)
                    ->vertical_tab_strip_region_view_for_testing();
+  auto* state = g_browser_process->local_state();
+  EXPECT_FALSE(FindSidebarButton(peer, u"Dismiss What’s new"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Dismiss What’s new"));
+  EXPECT_EQ(17, state->GetInteger("personal.whats_new_seen"));
+  state->SetBoolean("personal.show_occasional_tips", true);
+  Layout();
   ASSERT_TRUE(FindSidebarButton(peer, u"Dismiss What’s new"));
   auto* dismiss = FindSidebarButton(Region(), u"Dismiss What’s new");
   ASSERT_TRUE(dismiss);
@@ -186,87 +202,71 @@ IN_PROC_BROWSER_TEST_F(SidebarResizeBrowserTest, DismissHighlights) {
   Layout();
   EXPECT_FALSE(FindSidebarButton(peer, u"Dismiss What’s new"));
   EXPECT_EQ(tabs->count(), count);
-  EXPECT_EQ(19, g_browser_process->local_state()->GetInteger(
-                    "personal.whats_new_seen"));
+  EXPECT_EQ(19, state->GetInteger("personal.whats_new_seen"));
+  state->SetBoolean("personal.show_occasional_tips", false);
+  state->SetBoolean("personal.show_occasional_tips", true);
+  EXPECT_FALSE(FindSidebarButton(peer, u"Dismiss What’s new"));
   EXPECT_FALSE(FindSidebarButton(Region(), u"What’s new in Beta 19"));
   EXPECT_TRUE(FindSidebarButton(Region(), u"＋ New tab"));
 }
 
-IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, OpensTourFromWelcome) {
-  WideWindow();
-  auto* tour = FindSidebarButton(Region(), u"Take the Dandy tour");
-  ASSERT_TRUE(tour);
-  ui::AXActionData press;
-  press.action = ax::mojom::Action::kDoDefault;
-  content::TestNavigationObserver navigation(
-      GURL("chrome://new-tab-page/#spaces"));
-  navigation.StartWatchingNewWebContents();
-  ASSERT_TRUE(tour->HandleAccessibleAction(press));
-  navigation.Wait();
-  auto* contents = browser()->GetTabStripModel()->GetActiveWebContents();
+class QuietStartBrowserTest : public ImportWelcomeBrowserTest {
+ public:
+  QuietStartBrowserTest() { set_open_about_blank_on_browser_launch(false); }
+  void SetUpDefaultCommandLine(base::CommandLine* command) override {
+    ImportWelcomeBrowserTest::SetUpDefaultCommandLine(command);
+    // Let Chromium run its actual first-run eligibility checks.
+    command->RemoveSwitch("no-first-run");
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(QuietStartBrowserTest, FirstTabReadyForTyping) {
+  auto* tabs = browser()->GetTabStripModel();
+  ASSERT_EQ(1, tabs->count());
+  auto* contents = tabs->GetActiveWebContents();
   ASSERT_TRUE(content::WaitForLoadStop(contents));
+  EXPECT_TRUE(base::test::RunUntil(
+      [&] { return ui_test_utils::IsViewFocused(browser(), VIEW_ID_OMNIBOX); }));
   EXPECT_EQ(true, content::EvalJs(contents, R"JS(
-    !!document.querySelector('#spaces:target')?.offsetHeight &&
-        document.scripts.length === 0 &&
-        document.querySelectorAll('article[aria-label="Dandy tour"] section').length === 3 &&
-        !document.querySelector('article input, article button, article form')
+    !!document.querySelector('main a[href="chrome://settings/appearance"]')
+        ?.offsetHeight && !document.querySelector('article').offsetHeight
   )JS"));
-  ASSERT_TRUE(content::ExecJs(contents, R"JS(
-    document.querySelector('#spaces nav a').click();
-  )JS"));
-  EXPECT_EQ(true, content::EvalJs(contents, R"JS(
-    !!document.querySelector('#privacy:target')?.offsetHeight &&
-        document.querySelector('#privacy').innerText.includes('off by default') &&
-        document.querySelector('#privacy').innerText.includes('Google Safe Browsing')
-  )JS"));
-  content::TestNavigationObserver settings(contents);
-  ASSERT_TRUE(content::ExecJs(contents, R"JS(
-    document.querySelector('#privacy .choice a').click();
-  )JS"));
-  settings.Wait();
-  EXPECT_EQ(GURL("chrome://settings/efficiency"),
-            contents->GetLastCommittedURL());
+  EXPECT_FALSE(browser()->GetProfile()->GetPrefs()->GetBoolean(
+      "search.suggest_enabled"));
+  EXPECT_FALSE(g_browser_process->local_state()->GetBoolean(
+      "personal.show_occasional_tips"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Import from Arc"));
+  EXPECT_TRUE(FindSidebarButton(Region(), u"Space options"));
 }
 
-IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_WelcomeAppearsOnce) {
+IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, PRE_BetaNoticeAppearsOnce) {
   WideWindow();
   const auto spaces = WorkspaceController::Get().Spaces();
   ASSERT_EQ(1u, spaces.size());
   for (int width : {kSidebarWidth, kSidebarMaxWidth}) {
     if (width != Region()->width())
       Widen(width - Region()->width(), true);
-    ASSERT_EQ(width, Region()->width());
-    for (auto name : {u"Import from Arc", u"Import from Chrome",
-                      u"Take the Dandy tour", u"Set up Codex or Claude Code",
-                      u"Start fresh"}) {
-      SCOPED_TRACE(testing::Message() << name << " at " << width);
-      auto* button = FindSidebarButton(Region(), name);
-      ASSERT_TRUE(button);
-      EXPECT_TRUE(button->IsDrawn());
-      EXPECT_GE(button->height(), 32);
-      EXPECT_TRUE(
-          Region()->GetBoundsInScreen().Contains(button->GetBoundsInScreen()));
-      EXPECT_EQ(gfx::ALIGN_CENTER, button->GetHorizontalAlignment());
-      EXPECT_GE(button->width(), button->GetPreferredSize().width());
-    }
-    EXPECT_NEAR(FindSidebarButton(Region(), u"Import from Arc")->width(),
-                FindSidebarButton(Region(), u"Import from Chrome")->width(), 1);
+    auto* dismiss = FindSidebarButton(Region(), u"Dismiss beta notice");
+    ASSERT_TRUE(dismiss);
+    EXPECT_GE(dismiss->height(), 32);
+    EXPECT_TRUE(
+        Region()->GetBoundsInScreen().Contains(dismiss->GetBoundsInScreen()));
   }
   ui::AXActionData press;
   press.action = ax::mojom::Action::kDoDefault;
-  ASSERT_TRUE(FindSidebarButton(Region(), u"Start fresh")
+  ASSERT_TRUE(FindSidebarButton(Region(), u"Dismiss beta notice")
                   ->HandleAccessibleAction(press));
   Layout();
-  EXPECT_FALSE(FindSidebarButton(Region(), u"Import from Arc"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Dismiss beta notice"));
   EXPECT_TRUE(FindSidebarButton(Region(), u"Space options"));
   EXPECT_EQ(spaces.size(), WorkspaceController::Get().Spaces().size());
 }
 
-IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, WelcomeAppearsOnce) {
+IN_PROC_BROWSER_TEST_F(ImportWelcomeBrowserTest, BetaNoticeAppearsOnce) {
   WideWindow();
   EXPECT_FALSE(FindSidebarButton(Region(), u"What’s new in Beta 19"));
   EXPECT_FALSE(FindSidebarButton(Region(), u"Import from Chrome"));
-  EXPECT_FALSE(FindSidebarButton(Region(), u"Start fresh"));
+  EXPECT_FALSE(FindSidebarButton(Region(), u"Dismiss beta notice"));
   EXPECT_TRUE(FindSidebarButton(Region(), u"Space options"));
   EXPECT_EQ(1u, WorkspaceController::Get().Spaces().size());
 }

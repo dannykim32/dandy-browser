@@ -236,6 +236,30 @@ class ModelBridgeAdapterTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bridge.validate_arguments("open_page", {"url": origin, "timeout_ms": bad})
 
+    def test_completed_plan_does_not_follow_unrelated_pages(self):
+        host, call = self.workflow(lambda _: {"ok": True, "data": {
+            "origin": "https://example.org", "items": [{"text": "found"}]}},
+            capabilities={"task_slots": True})
+        plan = ["a", "b", "c", "d", "e"]
+        for i, label in enumerate(plan):
+            call("open_page", url="https://example.org/" + label, preview=False,
+                 task=label, **({"plan": plan} if i == 0 else {}))
+            progress = call("read_section", query="found")["progress"]
+            self.assertEqual(progress, {"unopened": plan[i + 1:], "needs_read": []})
+        self.assertNotIn("progress", call("open_page", url="https://example.org/next",
+                                         preview=False))
+        self.assertNotIn("task_slot", host.messages[-1]["params"])
+        self.assertNotIn("progress", call("read_section", query="found"))
+        with self.assertRaisesRegex(bridge.BridgeError, "plan"):
+            call("open_page", url="https://example.org/e", task="e", preview=False)
+
+    def test_plan_labels_stay_out_of_unrelated_results(self):
+        progress = bridge.TaskProgress()
+        progress.states = {"pending": "needs_read"}
+        for method in ("get_links", "find_settings", "outline_page", "find_controls"):
+            self.assertEqual(progress.record(method, {}, {"items": []}), {"items": []})
+        self.assertEqual(progress.states, {"pending": "needs_read"})
+
     def test_task_slots_are_private_to_a_plan(self):
         host, call = self.workflow(lambda _: {}, capabilities={"task_slots": True})
         def start(label, **kwargs):
@@ -402,6 +426,48 @@ class ModelBridgeAdapterTest(unittest.TestCase):
             with self.assertRaises(bridge.BridgeError):
                 call("read_section", query="ready", wait_ms=1000)
             self.assertEqual([m["method"] for m in host.messages], ["hello", "open_page", "read_section"])
+
+    def test_wait_for_delayed_dialog_without_replaying_action(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        for method, label in [("find_controls", "Post text"), ("outline_page", "Reply")]:
+            hit = {**empty, "items": [{"name": label, "ref": "r" * 36}]}
+            replies = iter([{"status": "dispatched"}, empty, hit])
+            host, call = self.workflow(lambda _: {"ok": True, "data": next(replies)})
+            with self.assertRaises(bridge.BridgeError):
+                call(method, query=label, wait_ms=500)
+            call("open_page", url=origin, preview=False)
+            call("activate_control", ref="b" * 36)
+            with mock.patch.object(bridge.time, "sleep") as pause:
+                self.assertEqual(call(method, query=label, wait_ms=500), hit)
+            self.assertEqual(pause.call_count, 1)
+            self.assertEqual([m["method"] for m in host.messages],
+                             ["hello", "open_page", "activate_control", method, method])
+            self.assertTrue(all(m["params"] == {"query": label} for m in host.messages[3:]))
+
+    def test_wait_for_controls_or_outline_is_bounded_and_fails_closed(self):
+        origin = "https://example.org"
+        empty = {"origin": origin, "items": [], "scan_limited": False}
+        for method in ("outline_page", "find_controls"):
+            self.assertNotIn("wait_ms", bridge.schema(method, False)["properties"])
+            for invalid in [{"wait_ms": 1}, {"query": "q", "wait_ms": 1, "offset": 1},
+                            {"query": "q", "wait_ms": 8001}, {"query": "q", "wait_ms": True},
+                            {"query": "q", "read_after": "q"}]:
+                with self.assertRaises(ValueError):
+                    bridge.validate_arguments(method, invalid)
+            for data in [empty, {**empty, "scan_limited": True}, {**empty, "next_offset": 12}]:
+                host, call = self.workflow(lambda _: {"ok": True, "data": data})
+                call("open_page", url=origin, preview=False)
+                result = call(method, query="q", wait_ms=0 if data == empty else 500)
+                self.assertEqual(result, data)
+                self.assertEqual(len(host.messages), 3)
+            for reply in [b"", {"ok": False, "error": "Page access expired."},
+                          {"ok": True, "data": {**empty, "origin": "https://other.example"}}]:
+                host, call = self.workflow(lambda _: reply)
+                call("open_page", url=origin, preview=False)
+                with self.assertRaises(bridge.BridgeError):
+                    call(method, query="q", wait_ms=500)
+                self.assertEqual(len(host.messages), 3)
 
     def test_dispatch_once_then_wait_for_fresh_text(self):
         replies = iter([{"ok": True, "data": {"status": "dispatched"}},
@@ -954,6 +1020,8 @@ class ModelBridgeAdapterTest(unittest.TestCase):
                            ("default search engine", "search_engine"),
                            ("manage extensions", "extensions"),
                            ("disable site icons", "site_icons"),
+                           ("turn off occasional tips", "occasional_tips"),
+                           ("hide release highlights", "occasional_tips"),
                            ("turn on site breach notices", "site_breach_notices"),
                            ("create a space", "profiles"),
                            ("make a new space", "profiles"),

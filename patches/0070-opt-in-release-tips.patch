@@ -1,0 +1,110 @@
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1833,6 +1833,7 @@
+   registry->RegisterTimePref("personal.site_protection.next_check",
+                              base::Time());
+   registry->RegisterIntegerPref("personal.whats_new_seen", 0);
++  registry->RegisterBooleanPref("personal.show_occasional_tips", false);
+   // Call outs to individual subsystems that register Local State (browser-wide)
+   // prefs en masse. See RegisterProfilePrefs for per-profile prefs. Please
+   // keep this list alphabetized.
+@@ -1917,7 +1918,12 @@
+                              base::Time(), PrefRegistry::LOSSY_PREF);
+   registry->RegisterBooleanPref(
+       policy::policy_prefs::kIntensiveWakeUpThrottlingEnabled, false);
++#if BUILDFLAG(IS_MAC)
++  // Dandy's optional local release tips never enable Chromium promotions.
++  registry->RegisterBooleanPref(prefs::kPromotionsEnabled, false);
++#else
+   registry->RegisterBooleanPref(prefs::kPromotionsEnabled, true);
++#endif
+ #if BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   registry->RegisterBooleanPref(prefs::kFeatureNotificationsEnabled, true);
+ #endif  // BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
+diff --git a/chrome/browser/resources/settings/appearance_page/appearance_page.ts b/chrome/browser/resources/settings/appearance_page/appearance_page.ts
+--- a/chrome/browser/resources/settings/appearance_page/appearance_page.ts
++++ b/chrome/browser/resources/settings/appearance_page/appearance_page.ts
+@@ -338,6 +338,7 @@
+   // <if expr="is_macosx">
+   protected accessor spaceAppearance_: {
+     id: string, name: string, color: string, icon: string, smart: boolean,
++    tips: boolean,
+     colors: Array<{key: string, name: string}>,
+     icons: Array<{key: string, name: string}>,
+   }|null = null;
+@@ -346,6 +347,11 @@
+     const select = event.target as HTMLSelectElement;
+     chrome.send('dandyChangeAppearance',
+                 [this.spaceAppearance_!.id, select.name, select.value]);
++  }
++
++  protected onTipsChange_(event: CustomEvent<boolean>) {
++    chrome.send('dandyChangeAppearance',
++                [this.spaceAppearance_!.id, 'tips', event.detail]);
+   }
+ 
+   protected onSmartNamesChange_(event: CustomEvent<boolean>) {
+diff --git a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
+--- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
++++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
+@@ -49,6 +49,21 @@
+         <cr-toggle id="smartNames" aria-labelledby="smartLabel"
+             aria-describedby="smartHint" .checked="${this.spaceAppearance_.smart}"
+             @change="${this.onSmartNamesChange_}"></cr-toggle>
++      </div>
++      <div class="cr-row">
++        <div class="flex cr-padded-text">
++          <div id="tipsLabel">Show occasional tips</div>
++          <div class="secondary" id="tipsHint">
++            Show What’s new in the sidebar across all Spaces on this Mac.
++          </div>
++        </div>
++        <cr-toggle id="showTips" aria-labelledby="tipsLabel"
++            aria-describedby="tipsHint" .checked="${this.spaceAppearance_.tips}"
++            @change="${this.onTipsChange_}"></cr-toggle>
++      </div>
++      <div class="cr-row">
++        <a class="flex" href="chrome://new-tab-page/#spaces">Take the Dandy tour</a>
++        <a href="chrome://new-tab-page/#whats-new">What’s new</a>
+       </div>
+     ` : ''}
+ </if>
+diff --git a/chrome/browser/ui/startup/first_run_service.cc b/chrome/browser/ui/startup/first_run_service.cc
+--- a/chrome/browser/ui/startup/first_run_service.cc
++++ b/chrome/browser/ui/startup/first_run_service.cc
+@@ -310,6 +310,17 @@
+ // Helpers ---------------------------------------------------------------------
+ 
+ bool ShouldOpenFirstRun(Profile* profile) {
++#if BUILDFLAG(IS_MAC)
++  // Dandy starts in the browser. Don't treat the quiet default as enterprise
++  // policy, which would also give a personal profile an enterprise name.
++  if (const auto* state = g_browser_process->local_state()) {
++    const auto* promos = state->FindPreference(prefs::kPromotionsEnabled);
++    if (promos && promos->IsDefaultValue() && !promos->GetValue()->GetBool() &&
++        !signin_util::IsForceSigninEnabled()) {
++      return false;
++    }
++  }
++#endif
+   return IsFirstRunEligibleProcess() && IsFirstRunEligibleProfile(profile) &&
+          !IsFirstRunMarkedFinishedInPrefs();
+ }
+diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
+--- a/chrome/browser/ui/startup/infobar_utils.cc
++++ b/chrome/browser/ui/startup/infobar_utils.cc
+@@ -319,6 +319,13 @@
+   }
+ #endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+ 
++#if BUILDFLAG(IS_MAC)
++  // Keep the default-browser, pin and PDF offers separate from recovery above.
++  if (!g_browser_process->local_state()->GetBoolean(prefs::kPromotionsEnabled)) {
++    return;
++  }
++#endif
++
+   // The default browser prompt should only be shown after the first run.
+   if (is_first_run == chrome::startup::IsFirstRun::kNo) {
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
